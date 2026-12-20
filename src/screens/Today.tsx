@@ -5,6 +5,7 @@ import { dateKo, endOfDay, hm, startOfDay } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
+import DayRing from "./DayRing";
 import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
@@ -21,6 +22,14 @@ function Left() {
 export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
+  // 타임라인 보기: 목록 / 원형 (v0.9.53). 이 기기에 기억해요
+  const [view, setView] = useState<"list" | "ring">(() => {
+    try { return localStorage.getItem("harusari:todayView") === "ring" ? "ring" : "list"; } catch { return "list"; }
+  });
+  const pickView = (v: "list" | "ring") => {
+    setView(v);
+    try { localStorage.setItem("harusari:todayView", v); } catch { /* 기억 못 해도 괜찮아요 */ }
+  };
   const now = useNow();
   const ds = startOfDay(now);
   const passed = ((now - ds) / (endOfDay(now) - ds)) * 100;
@@ -65,8 +74,25 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
 
       <div className="flex items-baseline justify-between pt-1">
         <h2 className="text-[17px] font-bold">오늘 타임라인</h2>
+        <div className="ml-2 mr-auto flex self-center rounded-full bg-[#EFECE5] p-0.5 text-[13px]" role="tablist">
+          {(["list", "ring"] as const).map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => pickView(v)} className={`min-h-7 rounded-full px-2.5 ${view === v ? "bg-white font-bold shadow-sm" : "text-sub"}`}>
+              {v === "list" ? "목록" : "원형"}
+            </button>
+          ))}
+        </div>
         <button onClick={() => onLog({ kind: "new" })} className="min-h-11 text-sm font-medium text-accent">+ 기록 추가</button>
       </div>
+      {view === "ring" ? (
+        <Card className="px-3.5">
+          <DayRing
+            items={timeline}
+            ds={ds}
+            now={now}
+            onPick={(it) => onLog(it.kind === "block" ? { kind: "edit", id: it.block.id } : { kind: "range", start: it.start, end: it.end })}
+          />
+        </Card>
+      ) : (
       <Card className="px-3.5 py-1.5">
         {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${ahead.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
         {timeline.map((it, i) => {
@@ -131,6 +157,7 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
           );
         })}
       </Card>
+      )}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </div>
   );

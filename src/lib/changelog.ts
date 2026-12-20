@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.53",
+    date: "12/20",
+    title: "오늘 타임라인 원형 보기",
+    items: [{ tag: "새로움", text: "오늘 타임라인을 원형으로도 볼 수 있어요. 24시간 한 바퀴에 분류 색으로 칠해지고, 아래에 분류별 합계가 나와요" }]
+  },
+  {
     version: "v0.9.52",
     date: "12/20",
     title: "남은 시간 초까지",
