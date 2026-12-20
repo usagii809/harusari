@@ -3,10 +3,11 @@
  *
  * 1분마다 한 번 깨어나서(Cron) 지금 보낼 알림이 있는지 보고, 있으면 탱이 기기들에 웹 푸시를 보내요.
  *   - 일정 10분 전 (시간 일정 중 "10분 전 알림"을 켠 것만, 방해 금지 시간에도 울려요: 직접 켠 알림이라서)
+ *   - 지금 하는 일의 끝 예정(until) 10분 전 "10분 뒤 …에 끝나요" (앱 v0.10. 빠른 입력에서 지금을 걸쳐 고르거나 일정이 자동 시작되면 생겨요)
  *   - 매시 정각 09:00 ~ 23:00: 지난 한 시간에 빈 칸이 있을 때만 (지금 하는 일이 이어지고 있으면 안 울려요)
  *     12시만 제목이 "점심 식사하셨어요?"이고, 누르면 빠른 입력에 식사가 골라져 있어요 (?log=1&cat=meal)
  *   - 밤 10시: 위 시간 알림 + 내일 브리핑을 하나로 (내일 일정이 없으면 브리핑은 빼요)
- *   - 아침 8시: 00:00 ~ 08:00에 빈 칸이 있으면 "수면으로 채울까요?"
+ *   - 아침 8시: 00:00 ~ 08:00에 빈 칸이 있으면 "일어나셨어요?" → 누르면 앱이 누른 시각까지 수면을 채워요 (앱 v0.10)
  *   - 챙기기 (v0.9.0, 나 → 챙기기에서 정한 시각):
  *     영양제는 매일 그 시각에 "영양제 드셨어요?" (그날 이미 먹었으면 안 울려요) → 누르면 ?care=항목 id
  *     식물은 물 주는 요일 그 시각에 "식물 물 줄 시간이에요" (그날 물 준 식물은 빼고, 같은 시각 식물은 한 알림으로) → ?care=plant
@@ -35,7 +36,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-20e";
+const VERSION = "2026-12-21a";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -127,7 +128,9 @@ async function tick(env, at) {
     const token = await idToken(env, auth, cached, now);
     const plans = await syncPlans(env, token, store, now);
     const care = await syncCare(env, token, careStore, now);
-    const msgs = await decide(now, plans, (from, to, opts) => coveredMs(token, from, to, now, opts), care);
+    // 지금 하는 일 (끝 예정 알림 · 정각 빈 칸 계산에 같이 써요). 1분에 읽기 한 번
+    const running = await runQuery(token, "blocks", { unaryFilter: { op: "IS_NULL", field: { fieldPath: "end" } } });
+    const msgs = await decide(now, plans, (from, to, opts) => coveredMs(token, from, to, now, { ...opts, running, plans }), care, running);
     let changed = !!st.error;
     if (msgs.length) {
       const r = await sendAll(env, subs, msgs);
@@ -153,9 +156,22 @@ async function tick(env, at) {
  * 지금(now) 보낼 알림들. covered(from, to)는 그 사이 기록된 시간(ms)을 돌려줘요 (정각에만 불러요)
  * 테스트하기 쉽게 Firestore · KV 없이 계산만 해요.
  */
-async function decide(now, plans, covered, care = []) {
+async function decide(now, plans, covered, care = [], running = []) {
   const out = [];
   const t = kst(now);
+
+  // 0) 지금 하는 일의 끝 예정 10분 전 (방해 금지 시간에도: 직접 정한 시각이라서)
+  for (const { id, data } of running) {
+    if (data.deleted === true || data.end !== null || typeof data.until !== "number") continue;
+    if (Math.floor((data.until - 10 * MIN) / MIN) * MIN !== now) continue;
+    out.push({
+      title: data.memo || "지금 하는 일",
+      body: `10분 뒤 ${kst(data.until).hm}에 끝나요`,
+      tag: `until-${id}`,
+      url: "./",
+      ttl: 600
+    });
+  }
 
   // 1) 일정 10분 전 (자정 넘어가는 일정도: 00:05 일정은 전날 23:55에)
   const soon = kst(now + 10 * MIN);
@@ -164,7 +180,7 @@ async function decide(now, plans, covered, care = []) {
     if (occStartOn(p, soon.key) === null) continue;
     out.push({
       title: p.title,
-      // "독서 끝"처럼 제목이 "끝"으로 끝나면 끝나는 시각이에요 (빠른 입력에서 지금을 걸쳐 고르면 생겨요, 앱 v0.9.41)
+      // "독서 끝"처럼 제목이 "끝"으로 끝나면 끝나는 시각이에요 (앱 v0.9.41 ~ v0.9.56에 생긴 옛 일정. v0.10 앱이 열리면 지워요)
       body: `10분 뒤 ${p.time}에 ${/\s끝$/.test(p.title) ? "끝나요" : "시작해요"}${p.memo ? ` · ${p.memo}` : ""}`,
       tag: `plan-${p.id}`,
       url: "./",
@@ -183,11 +199,12 @@ async function decide(now, plans, covered, care = []) {
     // 일어났어요로 수면을 끝낸 뒤는 깨어 있던 시간이라 빈 칸으로 안 셈해요 (앱 v0.9.56)
     const gap = DND_END * HOUR - (await covered(from, now, { wake: true }));
     if (gap >= 10 * MIN) {
+      // 누르면 앱이 누른 시각까지 수면을 채워요 (8시까지만 채우면 8시 15분에 일어났을 때 안 맞아서, 탱이 #32)
       out.push({
         title: "좋은 아침이에요",
-        body: `밤사이 비어 있는 ${durKo(gap)}을 수면으로 채울까요? 눌러서 확인해 주세요`,
+        body: "일어나셨어요? 눌러서 주무신 시간을 채워 주세요",
         tag: "sleep",
-        url: `./?sleep=${t.key}`,
+        url: `./?wake=${t.key}`,
         ttl: 4 * 3600
       });
     }
@@ -265,6 +282,7 @@ function briefLines(plans, key) {
   const allDay = [];
   const timed = [];
   for (const p of plans) {
+    if (p.slot) continue; // 빠른 입력 예약은 브리핑에 안 넣어요 (앱 v0.10)
     const s = occStartOn(p, key);
     if (s === null) continue;
     if (p.allDay) {
@@ -361,10 +379,13 @@ async function syncCare(env, token, store, now) {
   return Object.values(items);
 }
 
-/** from ~ to 사이에 기록된 시간 (ms). 지금 하는 일(end가 null)은 지금까지로 */
+/**
+ * from ~ to 사이에 기록된 시간 (ms). 지금 하는 일(end가 null)은 지금까지로, 끝 예정(until)이 지났으면 그때까지 (앱 v0.10)
+ * 분류 있는 시간 일정 · 예약은 앱을 열면 저절로 기록이 되니까 채운 걸로 봐요 (opts.plans)
+ */
 async function coveredMs(token, from, to, now, opts = {}) {
   const [running, ended] = await Promise.all([
-    runQuery(token, "blocks", { unaryFilter: { op: "IS_NULL", field: { fieldPath: "end" } } }),
+    opts.running ? opts.running : runQuery(token, "blocks", { unaryFilter: { op: "IS_NULL", field: { fieldPath: "end" } } }),
     runQuery(token, "blocks", { fieldFilter: { field: { fieldPath: "end" }, op: "GREATER_THAN", value: { integerValue: String(from) } } })
   ]);
   const seen = new Set();
@@ -373,9 +394,23 @@ async function coveredMs(token, from, to, now, opts = {}) {
     if (seen.has(id) || data.deleted === true || typeof data.start !== "number") continue;
     seen.add(id);
     const s = Math.max(data.start, from);
-    const e = Math.min(typeof data.end === "number" ? data.end : now, to);
+    const end = typeof data.end === "number" ? data.end : typeof data.until === "number" ? Math.min(data.until, now) : now;
+    const e = Math.min(end, to);
     if (e > s) spans.push([s, e]);
     if (opts.wake && data.cat === "sleep" && typeof data.end === "number" && data.end > from && data.end < to) spans.push([data.end, to]);
+  }
+  for (const p of opts.plans || []) {
+    if (p.allDay || !p.cat) continue;
+    for (const key of new Set([kst(from).key, kst(to - 1).key])) {
+      if (occStartOn(p, key) !== key) continue;
+      const [y, m, d] = parts(key);
+      const [h, mi] = p.time.split(":").map(Number);
+      const ps = Date.UTC(y, m - 1, d, h, mi) - KST;
+      const pe = ps + Math.max(5, p.minutes || 60) * MIN;
+      const s = Math.max(ps, from);
+      const e = Math.min(pe, to, now);
+      if (e > s) spans.push([s, e]);
+    }
   }
   return unionMs(spans);
 }
@@ -443,6 +478,9 @@ function docToPlan(id, d) {
   } else {
     p.time = d.time;
     p.remind = d.remind === true;
+    p.minutes = typeof d.minutes === "number" && d.minutes > 0 ? d.minutes : 60;
+    if (typeof d.cat === "string" && d.cat) p.cat = d.cat;
+    if (d.slot === true) p.slot = true;
   }
   return p;
 }

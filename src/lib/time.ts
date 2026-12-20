@@ -1,14 +1,14 @@
-// 시간 계산 (모두 기기의 현지 시간 기준 · 기록 단위 10분)
+// 시간 계산 (모두 기기의 현지 시간 기준 · 기록 단위 5분, v0.10 · 예전엔 10분)
 export const MIN = 60_000;
-export const STEP = 10 * MIN;
+export const STEP = 5 * MIN;
 export const HOUR = 60 * MIN;
 export const DAY = 24 * HOUR;
 
-/** 가장 가까운 10분으로 (11:34 → 11:30, 11:35 → 11:40) */
+/** 가장 가까운 5분으로 (11:32 → 11:30, 11:33 → 11:35) */
 export const roundStep = (t: number) => Math.round(t / STEP) * STEP;
-/** 10분 단위로 내림 */
+/** 5분 단위로 내림 */
 export const floorStep = (t: number) => Math.floor(t / STEP) * STEP;
-/** 10분 단위로 올림 (11:31 → 11:40, 11:30 → 11:30) */
+/** 5분 단위로 올림 (11:31 → 11:35, 11:30 → 11:30) */
 export const ceilStep = (t: number) => Math.ceil(t / STEP) * STEP;
 
 export function startOfDay(t: number): number {

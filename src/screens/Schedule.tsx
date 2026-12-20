@@ -35,7 +35,7 @@ function TimedRow({ o, onClick, label, last }: { o: Occ; onClick: () => void; la
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium">{o.plan.title}</span>
         <span className="block truncate text-xs text-sub">
-          {[label ? (o.plan.allDay ? "종일" : hm(o.start)) : "", planInfo(o), o.plan.memo].filter(Boolean).join(" · ")}
+          {[label ? (o.plan.allDay ? "종일" : hm(o.start)) : "", o.plan.started?.includes(o.startKey) ? "시작됨" : "", planInfo(o), o.plan.memo].filter(Boolean).join(" · ")}
         </span>
       </span>
     </button>
@@ -44,7 +44,9 @@ function TimedRow({ o, onClick, label, last }: { o: Occ; onClick: () => void; la
 
 /** initialDate: 알림(밤 10시 브리핑)을 눌러 들어오면 그 날짜(내일)를 골라둬요 */
 export default function Schedule({ initialDate }: { initialDate?: string }) {
-  const { plans } = useData();
+  const { plans: all } = useData();
+  // 빠른 입력 예약은 일정 탭에 안 나와요 (타임라인에만, v0.10)
+  const plans = useMemo(() => all.filter((p) => !p.slot), [all]);
   const now = useNow(60_000);
   const today = keyOf(now);
   const [sel, setSel] = useState(initialDate ?? today);

@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, running, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, wakeUp } from "../lib/blocks";
+import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, wakeUp } from "../lib/blocks";
 import { dateKo, durKo, endOfDay, floorStep, hm, startOfDay, STEP } from "../lib/time";
-import { setBlocks, useData, useNow } from "../lib/store";
+import { getData, setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
 import DayRing from "./DayRing";
@@ -19,7 +19,8 @@ function Left() {
   return <span className="text-accent tabular-nums">{Math.floor(s / 3600)}:{p(Math.floor(s / 60) % 60)}:{p(s % 60)}</span>;
 }
 
-export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
+/** wake: 아침 8시 알림을 눌러 왔어요 (일어났어요를 대신 눌러줘요, v0.10 탱이 #32). 하고 나면 onWoke */
+export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogTarget) => void; wake?: boolean; onWoke?: () => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const [pickSleep, setPickSleep] = useState(false);
@@ -34,18 +35,26 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
   const now = useNow();
   const ds = startOfDay(now);
   const passed = ((now - ds) / (endOfDay(now) - ds)) * 100;
-  const cur = running(blocks);
   const timeline = dayTimeline(blocks, now, now);
   const todayKey = keyOf(now);
   const todayPlans = useMemo(() => plansOn(plans, todayKey), [plans, todayKey]);
-  // 아직 안 끝난 오늘 시간 일정은 타임라인 끝에 "예정"으로 미리 자리를 잡아둬요
-  const ahead = todayPlans.timed.filter((o) => o.end > now);
+  // 아직 안 끝난 오늘 시간 일정 · 예약은 타임라인 뒤에 이어서 (v0.10: "예정" 글자 · 시작 버튼 없이, 시간이 되면 저절로 기록이 돼요)
+  // 이미 기록으로 바뀐 회차는 빼요
+  const ahead = todayPlans.timed.filter((o) => o.end > now && !o.plan.started?.includes(o.startKey));
   const sleepBtn = sleepButton(blocks, now);
   const onSleep = () => {
     if (sleepBtn === "sleep") setBlocks((b) => switchTo(b, SLEEP, Date.now()));
-    else if (sleepBtn === "wake") setBlocks((b) => wakeUp(b, Date.now()));
+    else if (sleepBtn === "wake" || sleepBtn === "extend") setBlocks((b) => wakeUp(b, Date.now()));
     else if (sleepBtn === "pick") setPickSleep(true);
   };
+  // 아침 8시 알림 "일어나셨어요?"를 누르면: 수면 중이면 끝내고, 아침에 끝난 수면은 지금까지 늘리고, 없으면 잔 시각 고르기
+  useEffect(() => {
+    if (!wake) return;
+    onWoke?.();
+    const b = sleepButton(getData().blocks, Date.now());
+    if (b === "wake" || b === "extend") setBlocks((x) => wakeUp(x, Date.now()));
+    else if (b === "pick") setPickSleep(true);
+  }, [wake, onWoke]);
 
   return (
     <div className="flex flex-col gap-3.5 pt-6">
@@ -111,7 +120,9 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
         {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${ahead.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
         {timeline.map((it, i) => {
           const last = i === timeline.length - 1 && ahead.length === 0;
-          const time = `${hm(it.start)}–${it.kind === "block" && it.block.end === null ? "지금" : hm(it.end, ds)}`;
+          const run = it.kind === "block" && it.block.end === null;
+          // 끝 예정이 있는 지금 하는 일은 그 시각까지 (v0.10)
+          const time = `${hm(it.start)}–${run ? (it.block.until ? hm(it.block.until, ds) : "지금") : hm(it.end, ds)}`;
           if (it.kind === "gap") {
             return (
               <button
@@ -139,35 +150,31 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
                 <span className="block text-[15px] font-medium">{label(b.cat, b.sub)}</span>
                 {b.memo && <span className="block truncate text-xs text-sub">{b.memo}</span>}
               </span>
-              <span className="shrink-0 text-xs text-sub">{ratingLabel(b.rating)}</span>
+              <span className={`shrink-0 text-xs ${b.end === null ? "font-bold text-accent" : "text-sub"}`}>{b.end === null ? "지금" : ratingLabel(b.rating)}</span>
             </button>
           );
         })}
         {ahead.map((o, i) => {
           const c = o.plan.cat;
-          // 10분 전부터 끝날 때까지, 분류가 있으면 바로 "지금 하는 일"로 시작할 수 있어요
-          const canStart = !!c && now >= o.start - 10 * 60_000 && cur?.cat !== c;
+          const slot = !!o.plan.slot;
+          // 예약 · 분류 있는 일정은 기록처럼 분류 색(연하게), 그냥 일정은 점선. 예약은 빠른 입력에서 고쳐요
           return (
-            <div key={o.plan.id} className={`flex items-center gap-3 py-2.5 ${i === ahead.length - 1 ? "" : "border-b border-[#EFECE5]"}`}>
-              <button onClick={() => setPlanId(o.plan.id)} className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left">
-                <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>
-                <span className="w-1 self-stretch rounded-full border border-dashed border-lavStrong" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium">{o.plan.title}</span>
-                  <span className="block truncate text-xs text-sub">{planInfo(o) || "일정"}</span>
-                </span>
-              </button>
-              {canStart ? (
-                <button
-                  onClick={() => setBlocks((b) => switchTo(b, c, Date.now(), o.plan.title === cat(c).name ? "" : o.plan.title))}
-                  className="min-h-9 shrink-0 rounded-lg bg-lav px-3 text-[13px] font-bold text-lavInk"
-                >
-                  시작
-                </button>
+            <button
+              key={o.plan.id}
+              onClick={() => (slot ? onLog({ kind: "plan", id: o.plan.id }) : setPlanId(o.plan.id))}
+              className={`flex w-full items-center gap-3 py-2.5 text-left ${i === ahead.length - 1 ? "" : "border-b border-[#EFECE5]"}`}
+            >
+              <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>
+              {c ? (
+                <span className="w-1 self-stretch rounded-full opacity-50" style={{ background: cat(c).color }} />
               ) : (
-                <span className="shrink-0 text-xs text-lavStrong">예정</span>
+                <span className="w-1 self-stretch rounded-full border border-dashed border-lavStrong" />
               )}
-            </div>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium text-[#77736B]">{slot && c ? label(c, o.plan.sub) : o.plan.title}</span>
+                {(slot ? o.plan.memo : planInfo(o)) && <span className="block truncate text-xs text-sub">{slot ? o.plan.memo : planInfo(o)}</span>}
+              </span>
+            </button>
           );
         })}
       </Card>

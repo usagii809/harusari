@@ -12,6 +12,11 @@ const LENGTHS = [30, 60, 90, 120, 180];
 const lenKo = (m: number) => (m < 60 ? `${m}분` : m % 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m / 60}시간`);
 
 const field = "h-[46px] w-full rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong";
+/**
+ * 날짜 · 시각 칸: 아이폰 사파리는 date · time 칸이 자기 폭을 고집해서 두 칸짜리 줄에서 밖으로 삐져나와요 (탱이 #6).
+ * min-w-0 + appearance-none으로 칸 폭에 맞추고, 글자는 왼쪽으로
+ */
+const dtField = `${field} block min-w-0 appearance-none text-left [&::-webkit-date-and-time-value]:text-left`;
 
 /** 일정 추가 · 고치기 */
 export default function PlanSheet({ target, onClose }: { target: PlanTarget; onClose: () => void }) {
@@ -45,6 +50,8 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
     if (problem) return;
     const p: Plan = {
       id: editing?.id ?? newId(),
+      // 자동 시작한 회차는 그대로 (고쳐도 다시 채워지지 않게)
+      ...(editing?.started ? { started: editing.started } : {}),
       title: title.trim(),
       allDay,
       date,
@@ -86,26 +93,26 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         {allDay ? (
           <>
             <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor="plan-date" className="text-[13px] text-sub">시작 날짜</label>
-                <input id="plan-date" type="date" value={date} onChange={(e) => { setDate(e.target.value); if (!endDate || endDate < e.target.value) setEndDate(e.target.value); }} className={field} />
+                <input id="plan-date" type="date" value={date} onChange={(e) => { setDate(e.target.value); if (!endDate || endDate < e.target.value) setEndDate(e.target.value); }} className={dtField} />
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor="plan-end" className="text-[13px] text-sub">끝 날짜</label>
-                <input id="plan-end" type="date" min={date} value={end} onChange={(e) => setEndDate(e.target.value)} className={field} />
+                <input id="plan-end" type="date" min={date} value={end} onChange={(e) => setEndDate(e.target.value)} className={dtField} />
               </div>
             </div>
           </>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor="plan-date" className="text-[13px] text-sub">날짜</label>
-                <input id="plan-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} />
+                <input id="plan-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={dtField} />
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor="plan-time" className="text-[13px] text-sub">시작</label>
-                <input id="plan-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={field} />
+                <input id="plan-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={dtField} />
               </div>
             </div>
             <div className="flex flex-col gap-1.5">

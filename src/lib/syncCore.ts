@@ -1,7 +1,7 @@
 // 동기화 계산 (Firebase 없이 테스트할 수 있는 부분)
 //
 // 저장 구조: users/{uid}/blocks/{기록 id} 문서 하나 = 기록 한 칸
-//   { start, end, cat, sub, memo, rating, deleted, u }  (sub는 v0.6.0부터, 없으면 null)
+//   { start, end, until, cat, sub, memo, rating, deleted, u }  (sub는 v0.6.0부터, until은 v0.10부터, 없으면 null)
 //   - u: 서버가 찍는 마지막 수정 시각. 앱을 열면 "u가 지난번 이후인 문서"만 받아와요 (읽기 횟수 아끼기)
 //   - 지운 기록은 문서를 없애지 않고 deleted: true 로 남겨요. 그래야 다른 기기도 지운 걸 알아요
 // users/{uid}/meta/profile 문서 하나 = 목표 · 이름 · 분류 목록(cats, v0.7.0. 없으면 null = 기본 목록)
@@ -19,6 +19,7 @@ const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
 export interface BlockDoc {
   start: number;
   end: number | null;
+  until: number | null;
   cat: string;
   sub: string | null;
   memo: string;
@@ -29,7 +30,7 @@ export interface BlockDoc {
 export interface RemoteDoc { id: string; data: Record<string, unknown> }
 
 export const sameBlock = (a: Block, b: Block) =>
-  a === b || (a.start === b.start && a.end === b.end && a.cat === b.cat && (a.sub ?? null) === (b.sub ?? null) && a.memo === b.memo && (a.rating ?? null) === (b.rating ?? null));
+  a === b || (a.start === b.start && a.end === b.end && (a.until ?? null) === (b.until ?? null) && a.cat === b.cat && (a.sub ?? null) === (b.sub ?? null) && a.memo === b.memo && (a.rating ?? null) === (b.rating ?? null));
 
 /** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 기록 id */
 export function changedIds(prev: Block[], next: Block[]): string[] {
@@ -48,6 +49,7 @@ export function changedIds(prev: Block[], next: Block[]): string[] {
 export const blockToDoc = (b: Block): BlockDoc => ({
   start: b.start,
   end: b.end,
+  until: b.end === null ? b.until ?? null : null,
   cat: b.cat,
   sub: b.sub ?? null,
   memo: b.memo,
@@ -58,9 +60,10 @@ export const blockToDoc = (b: Block): BlockDoc => ({
 /** 서버 문서 → 기록. 지운 기록이거나 모양이 이상하면 null */
 export function docToBlock(id: string, d: Record<string, unknown>): Block | null {
   if (d.deleted === true) return null;
-  const { start, end, cat, sub, memo, rating } = d;
+  const { start, end, until, cat, sub, memo, rating } = d;
   if (typeof start !== "number" || !(end === null || typeof end === "number") || typeof cat !== "string") return null;
   const b: Block = { id, start, end, cat, memo: typeof memo === "string" ? memo : "" };
+  if (end === null && typeof until === "number" && until > start) b.until = until;
   if (typeof sub === "string" && sub) b.sub = sub;
   if (typeof rating === "string" && (RATINGS as string[]).includes(rating)) b.rating = rating as Rating;
   return b;
@@ -97,7 +100,11 @@ export function fixRunning(blocks: Block[]): Block[] {
   if (runs.length < 2) return blocks;
   const keep = runs.reduce((a, b) => (b.start > a.start ? b : a));
   return blocks
-    .map((b) => (b.end === null && b !== keep ? { ...b, end: Math.max(b.start, keep.start) } : b))
+    .map((b) => {
+      if (b.end !== null || b === keep) return b;
+      const { until: _u, ...rest } = b;
+      return { ...rest, end: Math.max(b.start, keep.start) };
+    })
     .filter((b) => b.end === null || b.end > b.start);
 }
 
@@ -158,6 +165,9 @@ export interface PlanDoc {
   memo: string;
   remind: boolean;
   cat: string | null;
+  sub: string | null;
+  slot: boolean;
+  started: string[];
   deleted: false;
 }
 
@@ -172,6 +182,9 @@ export const planToDoc = (p: Plan): PlanDoc => ({
   memo: p.memo,
   remind: !p.allDay && !!p.remind,
   cat: p.allDay ? null : p.cat ?? null,
+  sub: p.allDay ? null : p.sub ?? null,
+  slot: !p.allDay && !!p.slot,
+  started: p.started ?? [],
   deleted: false
 });
 
@@ -180,7 +193,7 @@ export const samePlan = (a: Plan, b: Plan) => a === b || JSON.stringify(planToDo
 /** 서버 문서 → 일정. 지운 일정이거나 모양이 이상하면 null */
 export function docToPlan(id: string, d: Record<string, unknown>): Plan | null {
   if (d.deleted === true) return null;
-  const { title, allDay, date, endDate, time, minutes, repeat, memo, remind, cat } = d;
+  const { title, allDay, date, endDate, time, minutes, repeat, memo, remind, cat, sub, slot, started } = d;
   if (typeof title !== "string" || typeof allDay !== "boolean" || !isKey(date)) return null;
   if (!allDay && !isTime(time)) return null;
   const p: Plan = {
@@ -198,6 +211,12 @@ export function docToPlan(id: string, d: Record<string, unknown>): Plan | null {
     p.minutes = typeof minutes === "number" && minutes > 0 ? minutes : 60;
     if (remind === true) p.remind = true;
     if (typeof cat === "string" && cat) p.cat = cat;
+    if (typeof sub === "string" && sub) p.sub = sub;
+    if (slot === true) p.slot = true;
+  }
+  if (Array.isArray(started)) {
+    const keys = started.filter(isKey);
+    if (keys.length) p.started = keys.slice(-20);
   }
   return p;
 }

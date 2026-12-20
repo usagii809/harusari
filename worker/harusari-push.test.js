@@ -159,6 +159,42 @@ describe("일정 10분 전", () => {
   });
 });
 
+describe("끝 예정 · 자동 시작 (앱 v0.10)", () => {
+  it("지금 하는 일의 끝 예정 10분 전에 \"끝나요\"", async () => {
+    const { dev, env } = await setup();
+    db.blocks = [{ id: "r", data: { start: at("2026-12-21", "20:30"), end: null, until: at("2026-12-21", "23:00"), cat: "project", memo: "하루살이", deleted: false, u: new Date() } }];
+    await tick(env, at("2026-12-21", "22:49"));
+    expect(pushes).toHaveLength(0);
+    await tick(env, at("2026-12-21", "22:50"));
+    expect(pushes).toHaveLength(1);
+    const n = await open(dev, pushes[0].body);
+    expect(n).toEqual({ title: "하루살이", body: "10분 뒤 23:00에 끝나요", tag: "until-r", url: "./" });
+  });
+
+  it("정각: 끝 예정이 지난 지금 하는 일은 그때까지만 채운 걸로", async () => {
+    const { dev, env } = await setup();
+    db.blocks = [{ id: "r", data: { start: at("2026-12-21", "13:00"), end: null, until: at("2026-12-21", "14:30"), cat: "work", memo: "", deleted: false, u: new Date() } }];
+    await tick(env, at("2026-12-21", "15:00"));
+    const n = await open(dev, pushes[0].body);
+    expect(n.body).toBe("14:00~15:00 중 30분이 비어 있어요. 눌러서 바로 기록해 주세요");
+  });
+
+  it("정각: 분류 있는 일정 시간은 채운 걸로 봐요 (앱을 열면 저절로 기록돼서)", async () => {
+    const { env } = await setup();
+    db.plans = [plan("m", { title: "회의", date: "2026-12-21", time: "14:00", minutes: 60, cat: "work" })];
+    await tick(env, at("2026-12-21", "15:00"));
+    expect(pushes).toHaveLength(0);
+  });
+
+  it("예약은 브리핑에 안 넣어요", async () => {
+    const { env } = await setup();
+    db.blocks = [block("b", at("2026-12-21", "20:00"), null)];
+    db.plans = [plan("s", { title: "씻기", date: "2026-12-22", time: "07:00", cat: "wash", slot: true })];
+    await tick(env, at("2026-12-21", "22:00"));
+    expect(pushes).toHaveLength(0);
+  });
+});
+
 describe("매시 정각", () => {
   it("빈 칸이 있으면 몇 분 비었는지 알려줘요", async () => {
     const { dev, env } = await setup();
@@ -192,11 +228,11 @@ describe("매시 정각", () => {
     expect(pushes).toHaveLength(0);
   });
 
-  it("지운 기록은 빈 칸으로 봐요 · 정각이 아니면 기록을 읽지 않아요", async () => {
+  it("지운 기록은 빈 칸으로 봐요 · 정각이 아니면 지금 하는 일만 읽어요 (끝 예정 알림용, 앱 v0.10)", async () => {
     const { env } = await setup();
     db.blocks = [{ id: "b1", data: { deleted: true, u: new Date() } }];
     await tick(env, at("2026-12-21", "15:01"));
-    expect(queries.filter((q) => q.from[0].collectionId === "blocks")).toHaveLength(0);
+    expect(queries.filter((q) => q.from[0].collectionId === "blocks")).toHaveLength(1);
     await tick(env, at("2026-12-21", "15:00"));
     expect(pushes).toHaveLength(1);
   });
@@ -209,13 +245,13 @@ describe("매시 정각", () => {
 });
 
 describe("아침 8시 · 밤 10시", () => {
-  it("8시: 밤사이 빈 칸을 수면으로 채울지 물어봐요", async () => {
+  it("8시: 밤사이 빈 칸이 있으면 일어나셨는지 물어봐요 (누르면 누른 시각까지 수면, 앱 v0.10)", async () => {
     const { dev, env } = await setup();
     db.blocks = [block("s", at("2026-12-21", "02:00"), at("2026-12-21", "08:00"), "sleep")];
     await tick(env, at("2026-12-21", "08:00"));
     const n = await open(dev, pushes[0].body);
-    expect(n.body).toBe("밤사이 비어 있는 2시간을 수면으로 채울까요? 눌러서 확인해 주세요");
-    expect(n.url).toBe("./?sleep=2026-12-21");
+    expect(n.body).toBe("일어나셨어요? 눌러서 주무신 시간을 채워 주세요");
+    expect(n.url).toBe("./?wake=2026-12-21");
   });
 
   it("8시: 일어났어요로 수면을 끝냈으면 그 뒤는 안 물어봐요", async () => {

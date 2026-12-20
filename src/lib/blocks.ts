@@ -9,6 +9,12 @@ export const running = (blocks: Block[]) => blocks.find((b) => b.end === null);
 /** 칸의 끝 (진행 중이면 지금) */
 export const endOf = (b: Block, now: number) => b.end ?? Math.max(b.start, now);
 
+/** t에 끝낸 칸 (끝 예정 until은 진행 중인 칸에만 있어서 같이 떼요, v0.10) */
+export function close(b: Block, t: number): Block {
+  const { until: _u, ...rest } = b;
+  return { ...rest, end: t };
+}
+
 /**
  * 새 칸을 넣어요. 겹치는 기존 칸은 그 부분만 잘라내요 (앞뒤로 남는 건 그대로).
  * 진행 중인 칸이 새 칸과 겹치면: 새 칸 끝부터 다시 시작해요 (새 칸이 진행 중 칸을 덮으면 진행 중 칸이 새 칸 뒤로 밀려요).
@@ -25,7 +31,7 @@ export function place(blocks: Block[], add: Block[]): Block[] {
       const be = b.end ?? Infinity;
       if (be <= ns || bs >= ne) { next.push(b); continue; }
       // 겹침: 앞부분
-      if (bs < ns) next.push({ ...b, end: ns });
+      if (bs < ns) next.push(close(b, ns));
       // 뒷부분
       if (be > ne) next.push({ ...b, id: bs < ns ? newId() : b.id, start: ne });
     }
@@ -36,7 +42,7 @@ export function place(blocks: Block[], add: Block[]): Block[] {
   const runs = out.filter((b) => b.end === null);
   if (runs.length > 1) {
     const keep = runs.reduce((a, b) => (b.start > a.start ? b : a));
-    out = out.map((b) => (b.end === null && b !== keep ? { ...b, end: Math.max(b.start, keep.start) } : b));
+    out = out.map((b) => (b.end === null && b !== keep ? close(b, Math.max(b.start, keep.start)) : b));
   }
   return out.filter((b) => b.end === null || b.end > b.start).sort((a, b) => a.start - b.start);
 }
@@ -47,18 +53,18 @@ export const withSub = (b: Block, sub = ""): Block => {
   return sub ? { ...rest, sub } : rest;
 };
 
-/** "지금 하는 일"을 바꿔요: 진행 중인 칸을 지금(10분 반올림)에 끝내고 새로 시작 */
+/** "지금 하는 일"을 바꿔요: 진행 중인 칸을 지금(5분 반올림)에 끝내고 새로 시작 */
 export function switchTo(blocks: Block[], cat: string, now: number, memo = ""): Block[] {
   const cur = running(blocks);
   let t = roundStep(now);
   if (cur) {
     if (cur.cat === cat) return blocks;
-    // 시작한 지 10분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때). 세부는 분류에 딸려서 같이 지워요
+    // 시작한 지 5분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때). 세부는 분류에 딸려서 같이 지워요
     if (t <= cur.start) return blocks.map((b) => (b.id === cur.id ? withSub({ ...b, cat, memo }) : b));
   } else {
     t = floorStep(now);
   }
-  const ended = blocks.map((b) => (b.end === null ? { ...b, end: t } : b));
+  const ended = blocks.map((b) => (b.end === null ? close(b, t) : b));
   return place(ended, [{ id: newId(), start: t, end: null, cat, memo }]);
 }
 
@@ -81,14 +87,14 @@ export function startAt(blocks: Block[], cat: string, t: number, sub = "", memo 
       return place(blocks.filter((b) => b.id !== cur.id), [nb]);
     }
   }
-  const ended = blocks.map((b) => (b.end === null ? { ...b, end: t } : b));
+  const ended = blocks.map((b) => (b.end === null ? close(b, t) : b));
   return place(ended, [withSub({ id: newId(), start: t, end: null, cat, memo }, sub)]);
 }
 
 /** 진행 중인 칸 끝내기 */
 export function stopRunning(blocks: Block[], now: number): Block[] {
   return blocks
-    .map((b) => (b.end === null ? { ...b, end: Math.max(b.start + STEP, roundStep(now)) } : b))
+    .map((b) => (b.end === null ? close(b, Math.max(b.start + STEP, roundStep(now))) : b))
     .filter((b) => b.end === null || b.end > b.start);
 }
 
@@ -262,25 +268,44 @@ export const WAKE_TO = 12;
 export const SLEEP = "sleep";
 
 /**
+ * 아침에 이어 붙일 수 있는 수면: 마지막 기록이 오늘 04시 뒤에 끝난 수면이고 그 뒤로 아무 기록도 없을 때 (v0.10, 탱이 #32)
+ * 아침 8시 알림으로 08:00까지 채웠는데 실제로는 08:15에 일어났을 때, 누른 시각까지 늘리려고
+ */
+export function sleepToExtend(blocks: Block[], now: number): Block | null {
+  if (running(blocks)) return null;
+  const from = startOfDay(now) + WAKE_FROM * 3_600_000;
+  let last: Block | null = null;
+  for (const b of blocks) if (b.end !== null && b.start < now && (!last || (b.end as number) > (last.end as number))) last = b;
+  if (!last || last.cat !== SLEEP || (last.end as number) <= from || (last.end as number) >= floorStep(now)) return null;
+  return last;
+}
+
+/**
  * 오늘 화면 맨 위 버튼 하나
  * - "wake": 수면이 지금 하는 일 → 누르면 지금 끝내요
+ * - "extend": 아침에 끝난 수면 뒤로 아무 기록이 없어요 → 누르면 그 수면을 지금까지 늘려요 (v0.10)
  * - "pick": 아침인데 수면 기록이 없어요 → 잔 시각을 골라 그때 ~ 지금을 수면으로
  * - "sleep": 그 밖 → 누르면 수면을 지금 하는 일로 시작
  * - null: 아침인데 이미 일어난 기록이 있어요 (아침에 "잘 거예요"는 안 보여요)
  */
-export function sleepButton(blocks: Block[], now: number): "wake" | "pick" | "sleep" | null {
+export function sleepButton(blocks: Block[], now: number): "wake" | "extend" | "pick" | "sleep" | null {
   if (running(blocks)?.cat === SLEEP) return "wake";
   const h = new Date(now).getHours();
   if (h < WAKE_FROM || h >= WAKE_TO) return "sleep";
+  if (sleepToExtend(blocks, now)) return "extend";
   const since = startOfDay(now) + WAKE_FROM * 3_600_000 - 12 * 3_600_000;
   const slept = blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > since);
   return slept ? null : "pick";
 }
 
-/** 일어났어요 (수면이 켜져 있을 때): 지금(10분 반올림)에 끝내요 */
-export const wakeUp = (blocks: Block[], now: number) => (running(blocks)?.cat === SLEEP ? stopRunning(blocks, now) : blocks);
+/** 일어났어요: 수면이 켜져 있으면 지금(5분 반올림)에 끝내요. 아침에 끝난 수면 뒤가 비어 있으면 지금(5분 내림)까지 늘려요 */
+export function wakeUp(blocks: Block[], now: number): Block[] {
+  if (running(blocks)?.cat === SLEEP) return stopRunning(blocks, now);
+  const s = sleepToExtend(blocks, now);
+  return s ? place(blocks, [{ ...s, end: floorStep(now) }]) : blocks;
+}
 
-/** 잔 시각 고르기의 범위: 전날 18:00 ~ 지금 10분 전 */
+/** 잔 시각 고르기의 범위: 전날 18:00 ~ 지금 5분 전 */
 export function sleepRange(now: number): [number, number] {
   return [startOfDay(now) - 6 * 3_600_000, Math.max(startOfDay(now) - 6 * 3_600_000, floorStep(now) - STEP)];
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { fillGaps, gapsIn } from "./lib/blocks";
+import { settle } from "./lib/auto";
+import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
-import { isKey, keyKo, parseKey } from "./lib/plans";
+import { isKey } from "./lib/plans";
 import { keepPushAlive } from "./lib/push";
-import { getData, setBlocks, useData } from "./lib/store";
-import { durKo, HOUR } from "./lib/time";
+import { update, useData } from "./lib/store";
 import { useSync } from "./lib/syncState";
 import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable } from "./lib/version";
 import Login, { Splash } from "./screens/Login";
@@ -42,8 +42,41 @@ export default function App() {
   );
 }
 
+/** 자동 시작은 이 기기에서 처음 켠 시각 뒤 회차만 (옛 일정이 한꺼번에 채워지지 않게) */
+function autoFrom(): number {
+  const KEY = "harusari:autoFrom";
+  try {
+    const v = Number(localStorage.getItem(KEY));
+    if (v > 0) return v;
+    const now = Date.now();
+    localStorage.setItem(KEY, String(now));
+    return now;
+  } catch { return Date.now(); }
+}
+
+/**
+ * 끝 예정이 지난 지금 하는 일 끝내기 · 분류 있는 일정 · 예약 자동 시작 (v0.10, auto.ts)
+ * 처음 맞추는 중에는 기다려요 (다른 기기에서 지운 일정을 채우지 않게). 20초마다 · 다시 볼 때
+ */
+function useAutoSettle() {
+  const sync = useSync();
+  const ready = sync.status !== "loading" && sync.status !== "linking";
+  useEffect(() => {
+    if (!ready) return;
+    const from = autoFrom();
+    const run = () => update((d) => settle(d, Date.now(), { autoFrom: from, catName: (id) => cat(id).name }));
+    run();
+    const id = setInterval(run, 20_000);
+    document.addEventListener("visibilitychange", run);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", run); };
+  }, [ready]);
+}
+
 function Main() {
   const data = useData();
+  useAutoSettle();
+  /** 아침 8시 알림을 눌러 왔어요 (오늘 화면이 일어났어요를 대신 누르고 끄면 false) */
+  const [wake, setWake] = useState(false);
   const [tab, setTab] = useState<Tab>("today");
   const [log, setLog] = useState<LogTarget | null>(null);
   const [notes, setNotes] = useState(false);
@@ -52,17 +85,18 @@ function Main() {
   const [care, setCare] = useState<string | null>(null);
 
   // 알림을 누르면 주소에 할 일이 붙어서 열려요 (앱이 이미 열려 있으면 서비스 워커가 메시지로 알려줘요)
-  // ?log=1 빠른 입력 (&cat=분류면 그 분류가 골라져 있어요, 12시 점심 알림) · ?plan=날짜 일정 탭에서 그날 · ?sleep=날짜 그날 00~08시 빈 칸을 수면으로 채울지
+  // ?log=1 빠른 입력 (&cat=분류면 그 분류가 골라져 있어요, 12시 점심 알림) · ?plan=날짜 일정 탭에서 그날
+  // ?wake=날짜 아침 8시 "일어나셨어요?" → 일어났어요 (v0.10. 예전 알림의 ?sleep=날짜도 같이)
   // ?care=항목 id · plant 챙기기 창 (영양제 · 식물 알림)
   useEffect(() => {
     const open = (search: string) => {
       const q = new URLSearchParams(search);
       const plan = q.get("plan");
-      const sleep = q.get("sleep");
+      const wakeKey = q.get("wake") ?? q.get("sleep");
       if (q.has("care")) { setTab("me"); setLog(null); setCare(q.get("care") ?? ""); }
       else if (q.has("log")) setLog({ kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) });
       else if (isKey(plan)) { setPlanDate(plan); setTab("schedule"); }
-      else if (isKey(sleep)) { setTab("today"); setTimeout(() => askSleep(sleep), 300); }
+      else if (isKey(wakeKey)) { setTab("today"); setLog(null); setWake(true); }
     };
     if (location.search) {
       open(location.search);
@@ -98,7 +132,7 @@ function Main() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col">
       <main className="safe-top flex-1 px-5 pb-28">
-        {tab === "today" && <Today onLog={setLog} />}
+        {tab === "today" && <Today onLog={setLog} wake={wake} onWoke={() => setWake(false)} />}
         {tab === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
         {tab === "goals" && <Goals />}
         {tab === "review" && <Review />}
@@ -129,18 +163,4 @@ function Main() {
       {care !== null && <Care key={care} focus={care || undefined} onClose={() => setCare(null)} />}
     </div>
   );
-}
-
-/** 아침 8시 알림: 그날 00:00 ~ 08:00 빈 칸을 수면으로 채울까요? */
-function askSleep(key: string) {
-  const from = parseKey(key);
-  const now = Date.now();
-  // 일어났어요로 수면을 끝냈으면 그 뒤는 깨어 있던 시간이라 안 채워요 (v0.9.56)
-  const woke = getData().blocks.filter((b) => b.cat === "sleep" && b.end !== null && b.end > from && b.end < from + 8 * HOUR);
-  const to = woke.length ? Math.max(...woke.map((b) => b.end as number)) : from + 8 * HOUR;
-  const gaps = gapsIn(getData().blocks, from, to, now);
-  const total = gaps.reduce((n, [s, e]) => n + e - s, 0);
-  if (!total) return;
-  if (!confirm(`${keyKo(key)} 00:00 ~ 08:00 중 비어 있는 ${durKo(total)}을 수면으로 채울까요?`)) return;
-  setBlocks((b) => fillGaps(b, from, to, "sleep", now));
 }

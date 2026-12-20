@@ -6,10 +6,15 @@ export type Rating = "best" | "good" | "meh" | "worst";
 /** 기록 한 칸: start ~ end. end가 null이면 "지금 하는 일" (진행 중) */
 export interface Block {
   id: string;
-  /** 시작 시각 (ms) · 항상 10분 단위 */
+  /** 시작 시각 (ms) · 5분 단위 (v0.10 전 기록은 10분 단위) */
   start: number;
-  /** 끝 시각 (ms) · 10분 단위 · null이면 진행 중 */
+  /** 끝 시각 (ms) · 5분 단위 · null이면 진행 중 */
   end: number | null;
+  /**
+   * 진행 중인 칸의 끝 예정 (ms, v0.10). 빠른 입력에서 지금을 걸쳐 고르거나 일정이 자동 시작되면 생겨요.
+   * 타임라인에 이 시각까지 이어서 그려지고, 이 시각이 되면 저절로 끝나요 (auto.ts settle). 끝난 칸에는 없어요
+   */
+  until?: number;
   /** 분류 id (categories.ts) */
   cat: string;
   /** 세부 id (분류 목록의 subs, 예: meal → lunch). 안 골라도 돼요 (v0.6.0) */
@@ -73,8 +78,17 @@ export interface Plan {
   memo: string;
   /** 시간 일정: 10분 전 알림 */
   remind?: boolean;
-  /** 시간 일정: 시작할 때 "지금 하는 일"로 바로 바꿀 분류 (없어도 돼요) */
+  /** 시간 일정: 시작 시각이 되면 이 분류로 "지금 하는 일"이 저절로 바뀌어요 (v0.10, 예전엔 시작 버튼) */
   cat?: string;
+  /** 세부 (예약만, v0.10) */
+  sub?: string;
+  /**
+   * 예약 (v0.10): 빠른 입력에서 지금 뒤에 넣은 칸. 일정 탭 · 브리핑에는 안 나오고 타임라인에만 이어서 보여요.
+   * 시작 시각이 되면 기록으로 바뀌면서 지워져요 (찌꺼기가 안 남게). memo = 기록 비고, title = 비고 또는 분류 이름
+   */
+  slot?: boolean;
+  /** 자동 시작한 회차의 첫날들 "YYYY-MM-DD" (최근 20개). 시작한 기록을 지워도 다시 안 생기게 */
+  started?: string[];
 }
 
 /**

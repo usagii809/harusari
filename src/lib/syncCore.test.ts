@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppData, Block, CareItem, Plan } from "./types";
-import { applyRemoteCare, careToDoc, changedCareIds, docToCare, applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
+import { sameBlock, applyRemoteCare, careToDoc, changedCareIds, docToCare, applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
 import { cleanCats } from "./catsCore";
 
 const H = 3_600_000;
@@ -231,5 +231,18 @@ describe("챙기기 문서", () => {
     expect(applyRemoteCare([pill, plant], remote, new Set())).toEqual([next]);
     const same = [pill];
     expect(applyRemoteCare(same, [{ id: "a", data: { ...careToDoc(pill) } }], new Set())).toBe(same);
+  });
+});
+
+describe("v0.10: 끝 예정 · 예약 · 자동 시작한 회차도 서버에 같이", () => {
+  it("기록 until은 진행 중일 때만 오가요", () => {
+    const b: Block = { id: "r", start: 1000, end: null, until: 5000, cat: "read", memo: "" };
+    expect(docToBlock("r", blockToDoc(b) as unknown as Record<string, unknown>)).toEqual(b);
+    expect(blockToDoc({ ...b, end: 3000 }).until).toBeNull();
+    expect(sameBlock(b, { ...b, until: 6000 })).toBe(false);
+  });
+  it("일정 slot · sub · started", () => {
+    const p: Plan = { id: "s", title: "씻기 · 양치", allDay: false, date: "2026-12-21", time: "23:00", minutes: 10, repeat: "none", memo: "", remind: true, cat: "wash", sub: "teeth", slot: true, started: ["2026-12-20"] };
+    expect(docToPlan("s", planToDoc(p) as unknown as Record<string, unknown>)).toEqual(p);
   });
 });

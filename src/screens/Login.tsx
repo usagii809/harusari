@@ -34,7 +34,7 @@ export default function Login() {
       <div className="flex flex-col items-center gap-2 pb-4 pt-14 text-center">
         <img src="./icon-192.png" alt="" className="h-16 w-16 rounded-[18px]" />
         <h1 className="text-[28px] font-bold tracking-tight">하루살이</h1>
-        <p className="text-sm text-sub">오늘이 마지막인 것처럼, 10분씩 기록하는 하루</p>
+        <p className="text-sm text-sub">오늘이 마지막인 것처럼, 5분씩 기록하는 하루</p>
       </div>
 
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -78,7 +78,7 @@ export function Splash({ done = false }: { done?: boolean }) {
     <div className={`splash${done ? " is-done" : ""}`} role="status" aria-label="불러오는 중" aria-hidden={done}>
       <img className="splash-icon" src="./icon-192.png" alt="" />
       <div className="splash-title">하루살이</div>
-      <div className="splash-sub">오늘이 마지막인 것처럼, 10분씩 알차게</div>
+      <div className="splash-sub">오늘이 마지막인 것처럼, 5분씩 알차게</div>
       <div className="splash-dots" aria-hidden="true"><i /><i /><i /></div>
     </div>
   );

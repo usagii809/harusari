@@ -16,7 +16,7 @@ const FAVORITES = [];
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-20g";
+const WIDGET_VERSION = "2026-12-21a";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -26,7 +26,7 @@ const BASE = `https://firestore.googleapis.com/v1/${DOCS}`;
 const KC_REFRESH = "harusari.refreshToken";
 const KC_TOKEN = "harusari.idToken"; // { token, uid, exp }
 
-const STEP = 10 * 60_000;
+const STEP = 5 * 60_000; // 기록 단위 5분 (앱 v0.10, 예전엔 10분)
 
 // 앱의 src/lib/categories.ts DEFAULT_CATS와 같은 값 (계정에 분류 목록이 없을 때 · 못 읽었을 때 써요)
 const DEFAULT_CATS = [
@@ -87,13 +87,16 @@ function durKo(ms) {
 }
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
+/** 진행 중인 칸의 끝: 끝 예정(until)이 지났으면 그때, 아니면 지금 (앱 v0.10) */
+const liveEnd = (b, now) => (b.end !== null ? b.end : b.until && b.until <= now ? b.until : now);
+
 /** 오늘 0시부터 지금까지 기록한 시간 (ms) */
 function todayTotal(blocks, now) {
   const ds = startOfDay(now);
   let sum = 0;
   for (const b of blocks) {
     const s = Math.max(b.start, ds);
-    const e = Math.min(b.end === null ? now : b.end, now);
+    const e = Math.min(liveEnd(b, now), now);
     if (e > s) sum += e - s;
   }
   return sum;
@@ -101,18 +104,22 @@ function todayTotal(blocks, now) {
 
 /**
  * "지금 하는 일"을 cat으로 바꿀 때 쓸 문서들 (앱의 switchTo와 같은 규칙)
- * - 진행 중인 칸은 지금(10분 반올림)에 끝나고 새 칸이 시작해요
- * - 시작한 지 10분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때)
- * - 진행 중인 칸이 없으면 지금(10분 내림)부터 시작
+ * - 진행 중인 칸은 지금(5분 반올림)에 끝나고 새 칸이 시작해요
+ * - 시작한 지 5분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때)
+ * - 진행 중인 칸이 없으면 지금(5분 내림)부터 시작
+ * - 끝 예정(until)이 이미 지난 칸은 그 시각에 끝난 걸로 (앱 v0.10)
  */
 function switchPlan(blocks, cat, now) {
   const cur = blocks.find((b) => b.end === null);
+  if (cur && cur.until && cur.until <= now) {
+    return [{ ...cur, end: cur.until, until: null }, { id: newId(), start: floorStep(now), end: null, cat, memo: "" }];
+  }
   if (cur) {
     if (cur.cat === cat) return [];
     const t = roundStep(now);
     // 세부(sub)는 분류에 딸려서, 분류를 바꾸면 같이 지워요 (앱 v0.6.0과 같게)
     if (t <= cur.start) return [{ ...cur, cat, sub: null, memo: "" }];
-    return [{ ...cur, end: t }, { id: newId(), start: t, end: null, cat, memo: "" }];
+    return [{ ...cur, end: t, until: null }, { id: newId(), start: t, end: null, cat, memo: "" }];
   }
   return [{ id: newId(), start: floorStep(now), end: null, cat, memo: "" }];
 }
@@ -152,6 +159,7 @@ function docToBlock(doc) {
     id: doc.name.split("/").pop(),
     start,
     end: typeof end === "number" ? end : null,
+    until: typeof end === "number" ? null : decode(f.until),
     cat,
     sub: decode(f.sub) || null,
     memo: decode(f.memo) || "",
@@ -162,6 +170,8 @@ function blockFields(b) {
   return {
     start: encode(b.start),
     end: encode(b.end),
+    // 끝 예정도 같이 (문서를 통째로 다시 써서, 안 넣으면 앱에서 정한 끝 예정이 지워져요, 앱 v0.10)
+    until: encode(b.end === null ? b.until || null : null),
     cat: encode(b.cat),
     // 문서를 통째로 다시 써서, 세부도 같이 넣어야 앱에서 고른 세부가 안 지워져요 (v0.6.0)
     sub: encode(b.sub || null),
@@ -381,7 +391,7 @@ function mediumWidget(blocks, now) {
   const size = mediumSize();
   const GAP = 6;
   const btnH = Math.max(30, Math.min(38, Math.floor((size.h - 24 - 54 - 8 - GAP) / 2))); // 위 카드 약 50pt + 넉넉히 4pt
-  const cur = blocks.find((b) => b.end === null);
+  const cur = blocks.find((b) => b.end === null && !(b.until && b.until <= now));
   const favs = favorites(CATS);
   const w = new ListWidget();
   w.backgroundColor = C.ground;
@@ -435,7 +445,7 @@ function mediumWidget(blocks, now) {
 }
 
 function smallWidget(blocks, now) {
-  const cur = blocks.find((b) => b.end === null);
+  const cur = blocks.find((b) => b.end === null && !(b.until && b.until <= now));
   const w = new ListWidget();
   w.backgroundColor = C.ground;
   w.setPadding(14, 14, 14, 14);
@@ -454,7 +464,7 @@ function smallWidget(blocks, now) {
 
 /** 잠금 화면 (색은 iOS가 한 가지 톤으로 바꿔요) */
 function lockWidget(family, blocks, now) {
-  const cur = blocks.find((b) => b.end === null);
+  const cur = blocks.find((b) => b.end === null && !(b.until && b.until <= now));
   const w = new ListWidget();
   if (family === "accessoryInline") {
     text(w, cur ? `${catName(cur.cat)} ${durKo(now - cur.start)}째` : "하루살이 · 지금 하는 일 없음", 12, { color: Color.white() });
