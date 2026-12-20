@@ -11,6 +11,9 @@
 const FAVORITES = ["work", "project", "study", "read", "exercise", "meal", "rest", "chore"];
 // ==============================
 
+/** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
+const WIDGET_VERSION = "2026-12-20c";
+
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
 const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
@@ -148,6 +151,9 @@ async function http(url, { method = "GET", body, form, token } = {}) {
     req.body = JSON.stringify(body);
   }
   req.headers = headers;
+  // 헤더가 실제로 실렸는지 오류 알림에서 보여주려고 기록해둬요
+  let sentType = "";
+  try { sentType = (req.headers && req.headers["Content-Type"]) || "없음"; } catch (e) { sentType = "확인 못 함"; }
   // loadJSON 대신 글자로 받아서 풀어요 (서버가 JSON이 아닌 걸 돌려줘도 원인을 보여줄 수 있게)
   let raw;
   try {
@@ -162,6 +168,7 @@ async function http(url, { method = "GET", body, form, token } = {}) {
     const msg = (json && json.error && (json.error.message || json.error.status)) || String(code);
     const err = new Error(msg);
     err.code = code;
+    err.detail = `HTTP ${code} · 보낸 형식: ${sentType} · 위젯 ${WIDGET_VERSION}`;
     throw err;
   }
   return json;
@@ -193,8 +200,13 @@ async function signIn() {
     const b = new Alert();
     b.title = "로그인하지 못했어요";
     // 원인 코드도 같이 보여줘요 (안 될 때 캡처해서 보내면 바로 알 수 있게)
-    const why = /INVALID|PASSWORD|EMAIL|NOT_FOUND/.test(m) ? "이메일이나 비밀번호가 맞지 않아요" : /TOO_MANY/.test(m) ? "너무 여러 번 시도했어요. 잠시 뒤에 다시 해 주세요" : "";
-    b.message = why ? `${why}\n(${m})` : m;
+    const why = /^MISSING_/.test(m)
+      ? "요청이 서버에 제대로 전달되지 않았어요 (위젯 쪽 문제예요)"
+      : /INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(m)
+        ? "이메일이나 비밀번호가 맞지 않아요"
+        : /TOO_MANY/.test(m) ? "너무 여러 번 시도했어요. 잠시 뒤에 다시 해 주세요" : "";
+    // 캡처 한 장으로 원인을 알 수 있게: 원인 코드 · HTTP 상태 · 실제로 보낸 형식 · 위젯 버전
+    b.message = `${why ? why + "\n" : ""}(${m})${e.detail ? "\n" + e.detail : `\n위젯 ${WIDGET_VERSION}`}`;
     b.addAction("확인");
     await b.presentAlert();
     return false;
