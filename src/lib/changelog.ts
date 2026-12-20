@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.1.1",
+    date: "12/20",
+    title: "분류 다시 짜기",
+    items: [
+      { tag: "새로움", text: "프로젝트 · 씻기 · 취미 분류 추가 (13개)" },
+      { tag: "바뀜", text: "집안일 → 살림 (장보기도 여기에), 약속 → 모임" },
+      { tag: "바뀜", text: "휴식은 쉬려고 하는 것만, 게임 같은 건 취미로" }
+    ]
+  },
+  {
     version: "v0.1.0",
     date: "12/20",
     title: "하루살이 시작",
