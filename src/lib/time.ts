@@ -8,6 +8,8 @@ export const DAY = 24 * HOUR;
 export const roundStep = (t: number) => Math.round(t / STEP) * STEP;
 /** 10분 단위로 내림 */
 export const floorStep = (t: number) => Math.floor(t / STEP) * STEP;
+/** 10분 단위로 올림 (11:31 → 11:40, 11:30 → 11:30) */
+export const ceilStep = (t: number) => Math.ceil(t / STEP) * STEP;
 
 export function startOfDay(t: number): number {
   const d = new Date(t);

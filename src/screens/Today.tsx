@@ -258,7 +258,7 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
               </button>
               {canStart ? (
                 <button
-                  onClick={() => setBlocks((b) => switchTo(b, c, Date.now(), o.plan.title))}
+                  onClick={() => setBlocks((b) => switchTo(b, c, Date.now(), o.plan.title === cat(c).name ? "" : o.plan.title))}
                   className="min-h-9 shrink-0 rounded-lg bg-lav px-3 text-[13px] font-bold text-lavInk"
                 >
                   시작
