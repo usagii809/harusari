@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.10.59",
+    date: "12/21",
+    title: "일정 추가 문구",
+    items: [
+      { tag: "바뀜", text: "일정 탭의 \"+ 이날 추가\"를 \"+ 일정 추가\"로 바꿨어요" }
+    ]
+  },
+  {
     version: "v0.10.58",
     date: "12/21",
     title: "저장하면 오늘로 돌아와요",
