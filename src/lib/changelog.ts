@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.47",
+    date: "12/20",
+    title: "기록 늘리기: 지금 뒤로",
+    items: [
+      { tag: "새로움", text: "지금 하는 일이나 방금 끝난 기록을 눌러 끝 손잡이를 지금 뒤로 늘릴 수 있어요. 끝 시각 10분 전에 알려드려요" }
+    ]
+  },
+  {
     version: "v0.9.46",
     date: "12/20",
     title: "프로필 사진",

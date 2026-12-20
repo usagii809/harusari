@@ -129,13 +129,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // 고른 칸이 넘으면 안 되는 기록들 (고치는 기록 · 날을 넘는 기록 자신은 빼요)
   const walls = useMemo(() => others.filter((b) => b.id !== sel?.overId), [others, sel?.overId]);
-  const cur = running(blocks);
+  // 고치는 기록은 빼고 봐요 (지금 하는 일을 고칠 때는 그 칸이 늘릴 수 있는 칸이라서, v0.9.47)
+  const cur = running(walls);
   /**
-   * 지금을 걸쳐 고를 수 있는 아래쪽 끝 (오늘 새 칸일 때만, v0.9.41)
+   * 지금을 걸쳐 고를 수 있는 아래쪽 끝 (오늘만, v0.9.41 · 고칠 때도 v0.9.47)
    * 지금 하는 일이 있으면 그 시작, 없으면 지금에 닿은 빈 칸의 시작. 지금 바로 앞이 다 끝난 기록이면 null (걸칠 수 없어요)
    */
   const crossLo = (() => {
-    if (!isToday || sel?.editId || sel?.overId) return null;
+    if (!isToday || sel?.overId) return null;
     if (cur) return Math.max(ds, cur.start);
     if (recEnd <= ds) return ds;
     const r = roomAt(walls, recEnd - 1, now);
@@ -204,7 +205,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const h = (e.target as HTMLElement).closest<HTMLElement>("[data-h]")?.dataset.h;
     if (sel && (h === "start" || h === "end")) {
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { mode: sel.end === null ? "start" : h };
+      // 지금 하는 일의 끝 손잡이를 잡으면 끝을 지금으로 두고 늘려요 (지금 뒤로 끌면 끝 알림, v0.9.47)
+      if (h === "end" && sel.end === null) setSel({ ...sel, end: selEnd });
+      drag.current = { mode: h };
       return;
     }
     // 추가 모드가 아니면 화면 스크롤에 맡겨요 (손을 떼면 한 번 누르기로만 봐요)
@@ -354,7 +357,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     if (isCross && sel.end !== null) {
       const name = label(sel.cat, sel.sub);
       const memo = sel.memo.trim();
-      setBlocks((bs) => startAt(bs, sel.cat, sel.start, sel.sub, memo));
+      if (sel.editId) {
+        // 고치던 기록을 늘린 거면 그 칸(같은 id)을 시작부터 지금 하는 일로 (v0.9.47)
+        const id = sel.editId;
+        const nb = withSub({ id, start: sel.start, end: null, cat: sel.cat, memo, ...(sel.rating ? { rating: sel.rating } : {}) }, sel.sub);
+        setBlocks((bs) => place(bs.filter((b) => b.id !== id), [nb]));
+      } else setBlocks((bs) => startAt(bs, sel.cat, sel.start, sel.sub, memo));
       const p: Plan = {
         id: newId(),
         title: `${memo || name} 끝`, // Worker가 "끝"으로 끝나는 제목은 "10분 뒤 …에 끝나요"로 보내요
@@ -544,11 +552,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 <div data-h="start" className="pointer-events-auto absolute left-1/2 -ml-8 flex h-8 w-16 touch-none items-center justify-center" style={{ top: -handleOff - 8 }}>
                   <div className="flex h-4 w-11 items-center justify-center rounded-lg bg-lavStrong"><span className="h-0.5 w-[18px] rounded-sm bg-white" /></div>
                 </div>
-                {sel.end !== null && (
-                  <div data-h="end" className="pointer-events-auto absolute left-1/2 -ml-8 flex h-8 w-16 touch-none items-center justify-center" style={{ bottom: -handleOff - 8 }}>
-                    <div className="flex h-4 w-11 items-center justify-center rounded-lg bg-lavStrong"><span className="h-0.5 w-[18px] rounded-sm bg-white" /></div>
-                  </div>
-                )}
+                <div data-h="end" className="pointer-events-auto absolute left-1/2 -ml-8 flex h-8 w-16 touch-none items-center justify-center" style={{ bottom: -handleOff - 8 }}>
+                  <div className="flex h-4 w-11 items-center justify-center rounded-lg bg-lavStrong"><span className="h-0.5 w-[18px] rounded-sm bg-white" /></div>
+                </div>
               </div>
             )}
           </div>
@@ -572,8 +578,10 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
               <span className="text-[22px] font-bold leading-tight">{hm(sel.start)}</span>
             </button>
             <button
-              onClick={() => setWheel(wheel === "end" ? null : "end")}
-              disabled={sel.end === null}
+              onClick={() => {
+                if (sel.end === null) patch({ end: selEnd }); // 지금 하는 일도 끝을 정할 수 있어요 (v0.9.47)
+                setWheel(wheel === "end" ? null : "end");
+              }}
               aria-pressed={wheel === "end"}
               className={`flex h-14 flex-col items-start justify-center gap-px rounded-xl px-3.5 ${wheel === "end" ? "border-2 border-lavStrong bg-[#F7F4FD]" : "border border-line bg-white"}`}
             >
@@ -680,7 +688,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           )}
 
           <button onClick={save} disabled={!sel.cat} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-            {!sel.cat ? "분류를 골라주세요" : isCross ? "지금 하는 일로 시작" : isPlan ? "일정으로 넣기" : "저장"}
+            {!sel.cat ? "분류를 골라주세요" : isCross ? (sel.editId ? "저장" : "지금 하는 일로 시작") : isPlan ? "일정으로 넣기" : "저장"}
           </button>
           {sel.editId && <button onClick={remove} className="-mt-1 min-h-10 text-sm text-sub">이 기록 지우기</button>}
         </Card>
