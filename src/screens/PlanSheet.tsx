@@ -95,7 +95,6 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
                 <input id="plan-end" type="date" min={date} value={end} onChange={(e) => setEndDate(e.target.value)} className={field} />
               </div>
             </div>
-            <p className="text-xs leading-relaxed text-sub">{span > 1 ? `${span}일 동안 ` : ""}날짜 위에 띠로만 보이고, 타임라인 칸은 차지하지 않아요.</p>
           </>
         ) : (
           <>
@@ -135,13 +134,11 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
       <div className="flex flex-col gap-2">
         <div className="text-sm font-medium">반복</div>
         <Seg label="반복" value={repeat} options={REPEATS} onChange={setRepeat} />
-        {repeat === "yearly" && <p className="text-xs text-sub">생일처럼 해마다 같은 날짜에 보여요.</p>}
       </div>
 
       {!allDay && (
         <div className="flex flex-col gap-2">
-          <div className="text-sm font-medium">분류 <span className="font-normal text-sub">· 안 골라도 돼요</span></div>
-          <p className="-mt-1 text-xs leading-relaxed text-sub">고르면 일정 시간에 오늘 화면에서 바로 "지금 하는 일"로 시작할 수 있어요.</p>
+          <div className="text-sm font-medium">분류</div>
           <div className="grid grid-cols-4 gap-2">
             {[...visibleCats().filter((c) => c.id !== "sleep"), ...(cat && !visibleCats().some((c) => c.id === cat) ? [catOf(cat)] : [])].map((c) => (
               <button

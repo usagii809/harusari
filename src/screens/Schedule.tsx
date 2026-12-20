@@ -144,7 +144,6 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
               />
             ))}
           </Card>
-          <p className="text-center text-xs text-sub">두 달 안의 일정까지 보여요. 그 뒤는 달력에서 날짜를 눌러 보세요.</p>
         </>
       )}
 

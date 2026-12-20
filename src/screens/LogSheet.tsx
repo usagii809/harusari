@@ -582,18 +582,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             </button>
           </div>
 
-          {isCross && (
-            <div className="-mt-0.5 rounded-[10px] bg-lav px-3 py-2 text-[13px] leading-5 text-lavInk">
-              <b>지금 하는 일</b>로 시작하고, {hm(sel.end ?? 0, ds)} 10분 전에 끝 알림을 드려요
-            </div>
-          )}
-
-          {isPlan && (
-            <div className="-mt-0.5 rounded-[10px] bg-lav px-3 py-2 text-[13px] leading-5 text-lavInk">
-              지금 뒤 시간이라 <b>일정</b>으로 들어가요. 10분 전에 알려드리고, 오늘 화면 "예정"에서 바로 시작할 수 있어요
-            </div>
-          )}
-
           {wheel && (
             <div className="relative flex h-[132px] justify-center gap-2">
               <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
@@ -675,7 +663,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 placeholder={isPlan ? `일정 이름 · 안 적으면 "${label(sel.cat, sel.sub)}"` : sel.cat === "work" ? "예) 리콘 주간 점검 · 메일 작성" : "예) 유튜브 지식인사이드 · 경제 편"}
                 className="h-[46px] rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong"
               />
-              {!isPlan && !isCross && <div className="text-[13px] font-medium">이 시간은 어땠나요? <span className="font-normal text-sub">· 안 골라도 돼요</span></div>}
+              {!isPlan && !isCross && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}
               {!isPlan && !isCross && <div className="grid grid-cols-4 gap-1.5">
                 {RATINGS.map((r) => (
                   <button
@@ -701,16 +689,10 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           {adding ? (
             <>
               <div className="text-base font-bold text-ink">타임라인을 끌어서 골라주세요</div>
-              빈 곳을 위아래로 끌어요
-              <br />
-              지금 뒤는 일정, 지금을 걸치면 지금 하는 일로 시작해요
             </>
           ) : (
             <>
               <div className="text-base font-bold text-ink">{done || "시간을 골라주세요"}</div>
-              빈 시간을 한 번 누르거나, 오른쪽 위 추가를 누르고 끌어요
-              <br />
-              적은 칸을 누르면 고칠 수 있어요
             </>
           )}
         </Card>

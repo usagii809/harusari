@@ -24,9 +24,8 @@ export default function Goals() {
         <h1 className="text-[26px] font-bold tracking-tight">목표</h1>
         <button onClick={() => setEdit("new")} className="min-h-11 rounded-[10px] bg-lav px-3.5 text-sm font-medium">+ 새 목표</button>
       </div>
-      <p className="text-sm leading-relaxed text-sub">기록한 분류로 자동으로 채워져요. 카드를 누르면 고칠 수 있어요.</p>
       {goals.length === 0 && (
-        <Card className="p-4 text-sm leading-relaxed text-sub">아직 목표가 없어요. 독서 하루 30분처럼 하나 만들어 보세요.</Card>
+        <Card className="p-4 text-sm leading-relaxed text-sub">아직 목표가 없어요</Card>
       )}
       {goals.map((g) => {
         const p = goalProgress(g, blocks, now);

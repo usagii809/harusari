@@ -92,7 +92,7 @@ function NotifyCard() {
         setOn(true);
         // 켜는 순간 테스트 알림을 바로 보내요 (따로 누르는 버튼 없이, v0.9.40)
         const sent = await testPush();
-        setMsg(sent.startsWith("보냈어요") ? "켜졌어요. 확인용 알림을 보냈어요" : `켜졌어요. 확인용 알림은 못 보냈어요 (${sent})`);
+        if (!sent.startsWith("보냈어요")) setMsg(`확인용 알림을 못 보냈어요 (${sent})`); // 잘 가면 알림이 오니까 문구 없이
         pushStatus().then(setSt).catch(() => { /* 상태는 다음에 */ });
       }
     }
@@ -152,13 +152,11 @@ function careSummary(care: CareItem[]): string {
 }
 
 export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
-  const { name, blocks, care } = useData();
+  const { name, care } = useData();
   const [catsOpen, setCatsOpen] = useState(false);
   const { email } = useSync();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
-  const first = blocks.length ? Math.min(...blocks.map((b) => b.start)) : Date.now();
-  const daysWith = Math.max(1, Math.floor((Date.now() - first) / 86_400_000) + 1);
   const shown = name || "나";
 
   const backup = () => {
@@ -190,8 +188,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
           >
             {shown}
           </button>
-          <span className="text-[13px] text-lavInk">하루살이와 함께한 지 {daysWith}일째</span>
-          {email && <span className="truncate text-xs text-lavInk">{email}로 로그인했어요</span>}
+          {email && <span className="truncate text-xs text-lavInk">{email}</span>}
         </div>
       </div>
 

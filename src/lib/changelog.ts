@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.43",
+    date: "12/20",
+    title: "설명 문구 정리",
+    items: [
+      { tag: "바뀜", text: "화면 곳곳의 사용법 설명을 뺐어요 (나 · 챙기기 · 분류 관리 · 목표 · 일정 · 빠른 입력)" }
+    ]
+  },
+  {
     version: "v0.9.42",
     date: "12/20",
     title: "오늘 화면 정리",

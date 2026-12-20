@@ -101,7 +101,6 @@ function List({ list, onClose, onOpen, onAdd }: { list: Category[]; onClose: () 
       </div>
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">분류 관리</h1>
-        <p className="text-[13px] leading-5 text-sub">손잡이를 끌어 순서를 바꿔요 · 위에서 {WIDGET_SLOTS}개가 위젯 버튼이에요</p>
       </div>
 
       <div ref={box} className="rounded-2xl bg-white pl-3.5 pr-1.5">
@@ -146,7 +145,6 @@ function List({ list, onClose, onOpen, onAdd }: { list: Category[]; onClose: () 
       {hidden.length > 0 && (
         <div className="flex flex-col gap-1.5 pt-1">
           <div className="text-sm font-bold">숨긴 분류</div>
-          <p className="text-xs text-sub">빠른 입력에는 안 나오고, 이미 적은 기록은 그대로 보여요</p>
           <div className="rounded-2xl bg-white px-3.5">
             {hidden.map((c, i) => (
               <div key={c.id} className={`flex h-[52px] items-center gap-2.5 ${i === hidden.length - 1 ? "" : "border-b border-[#EFECE5]"}`}>
@@ -262,7 +260,7 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <div className="text-sm font-bold">세부 <span className="text-[13px] font-normal text-sub">· 안 만들어도 돼요</span></div>
+        <div className="text-sm font-bold">세부</div>
         <div className="rounded-2xl bg-white py-1 pl-3.5 pr-1.5">
           {subs.length === 0 && (
             <p className="py-3.5 text-[13px] leading-5 text-sub">
@@ -281,7 +279,6 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
           ))}
         </div>
         <button onClick={addSub} className="h-11 rounded-xl border-[1.5px] border-dashed border-lavLine bg-white text-sm font-bold text-lavInk">+ 세부 추가</button>
-        <p className="text-xs leading-[18px] text-sub">세부를 지워도 이미 적은 기록에는 이름이 남아요. 돌아보기에서 세부별로 나눠 볼 수 있어요</p>
         {hiddenSubs.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-xs text-sub">지운 세부 · 눌러서 되살리기</span>

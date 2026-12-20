@@ -83,7 +83,6 @@ export default function Care({ focus, onClose }: { focus?: string; onClose: () =
                   <Plants list={plants} editMode={editMode} onOpen={(id) => setEdit({ kind: "edit", id })} />
                   {editMode && <AddButton label="+ 식물 추가" onClick={() => setEdit({ kind: "new", type: "plant" })} />}
                 </section>
-                {!editMode && <p className="px-1 text-xs leading-relaxed text-sub">정한 시각에 알림이 와요. 이미 먹었거나 물을 줬으면 그날은 안 와요.</p>}
               </>
             )}
           </>
@@ -206,7 +205,6 @@ function Plants({ list, editMode, onOpen }: { list: CareItem[]; editMode: boolea
       {!editMode && waiting.length > 0 && (
         <div className="flex flex-col gap-2.5 rounded-2xl bg-lav p-4">
           <p className="text-[15px] font-bold text-ink">오늘 물 줄 식물이 {waiting.length}개 남았어요</p>
-          <p className="-mt-1 text-[13px] leading-relaxed text-lavInk">흙을 만져보고 마른 아이는 물 줬어요, 아직 촉촉하면 내일 다시를 눌러 주세요.</p>
           {waiting.length > 1 && (
             <button onClick={waterAll} className="h-11 rounded-[12px] bg-white text-sm font-bold text-lavInk">남은 {waiting.length}개 모두 물 줬어요</button>
           )}
@@ -367,7 +365,7 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
 
       {isPill && (
         <div className="flex flex-col gap-2">
-          <label htmlFor="care-what" className="text-sm font-medium">먹는 것 <span className="font-normal text-sub">· 알림에 같이 보여요</span></label>
+          <label htmlFor="care-what" className="text-sm font-medium">먹는 것</label>
           <input id="care-what" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="예) 종합비타민 · 오메가3" className={field} />
         </div>
       )}
