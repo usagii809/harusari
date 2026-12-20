@@ -12,7 +12,7 @@ const FAVORITES = ["work", "project", "study", "read", "exercise", "meal", "rest
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-20e";
+const WIDGET_VERSION = "2026-12-20f";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -84,7 +84,8 @@ function switchPlan(blocks, cat, now) {
   if (cur) {
     if (cur.cat === cat) return [];
     const t = roundStep(now);
-    if (t <= cur.start) return [{ ...cur, cat, memo: "" }];
+    // 세부(sub)는 분류에 딸려서, 분류를 바꾸면 같이 지워요 (앱 v0.6.0과 같게)
+    if (t <= cur.start) return [{ ...cur, cat, sub: null, memo: "" }];
     return [{ ...cur, end: t }, { id: newId(), start: t, end: null, cat, memo: "" }];
   }
   return [{ id: newId(), start: floorStep(now), end: null, cat, memo: "" }];
@@ -119,6 +120,7 @@ function docToBlock(doc) {
     start,
     end: typeof end === "number" ? end : null,
     cat,
+    sub: decode(f.sub) || null,
     memo: decode(f.memo) || "",
     rating: decode(f.rating) || null
   };
@@ -128,6 +130,8 @@ function blockFields(b) {
     start: encode(b.start),
     end: encode(b.end),
     cat: encode(b.cat),
+    // 문서를 통째로 다시 써서, 세부도 같이 넣어야 앱에서 고른 세부가 안 지워져요 (v0.6.0)
+    sub: encode(b.sub || null),
     memo: encode(b.memo || ""),
     rating: encode(b.rating || null),
     deleted: encode(false)

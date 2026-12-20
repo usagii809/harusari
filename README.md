@@ -27,7 +27,7 @@
 
 | 위치 | 내용 |
 |---|---|
-| `src/lib/blocks.ts` | 기록 칸 계산: 겹치면 자르기, 지금 하는 일 바꾸기, 타임라인, 합계, 목표 |
+| `src/lib/blocks.ts` | 기록 칸 계산: 겹치면 자르기, 지금 하는 일 바꾸기 · 시작 칩(startAt), 타임라인, 합계 · 세부별 합계, 목표, 비고 칩 |
 | `src/lib/time.ts` | 10분 단위 · 하루 · 주(월요일 시작) 계산 |
 | `src/lib/plans.ts` | 일정 계산: 날짜 문자열 · 반복(매주 · 매년) 펼치기 · 그날 일정 · 다가오는 일정 · 달력 칸. 테스트 있음 |
 | `src/lib/store.ts` | 저장 (localStorage) · 백업. 화면은 늘 이 기기 데이터를 봐요 |
@@ -40,7 +40,7 @@
 | `src/lib/push.ts` · `pushConfig.ts` | 이 기기를 알림 받을 기기로 Worker에 등록 · 테스트 알림 · 서버 상태 |
 | `public/push-sw.js` | 알림 받기 · 누르면 앱 열기 (서비스 워커에 붙어요) |
 | `widget/harusari.js` | 아이폰 위젯 (Scriptable). 설정법은 [docs/widget.md](docs/widget.md) |
-| `src/lib/categories.ts` | 분류 13개 · 평가 4단계 |
+| `src/lib/categories.ts` | 분류 13개 · 세부 기본값 · 평가 4단계 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
 | `docs/icon.svg` · `scripts/make-icons.sh` | 앱 아이콘 원본 (하루살이) · PNG 만들기 (`public/` 아이콘들) |
 | `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 일정 추가/고치기(PlanSheet) · 목표 · 돌아보기 · 나 · 로그인 · 업데이트 내역 |

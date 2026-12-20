@@ -20,6 +20,18 @@ export const endOfDay = (t: number) => {
   return d.getTime();
 };
 
+/** 정시로 내림 (13:20 → 13:00) */
+export function floorHour(t: number): number {
+  const d = new Date(t);
+  d.setMinutes(0, 0, 0);
+  return d.getTime();
+}
+/** 정시로 올림 (13:20 → 14:00, 13:00 → 13:00) */
+export const ceilHour = (t: number) => {
+  const f = floorHour(t);
+  return f === t ? t : f + HOUR;
+};
+
 /** 그 주 월요일 0시 */
 export function startOfWeek(t: number): number {
   const d = new Date(startOfDay(t));
@@ -60,6 +72,12 @@ const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 export function dateKo(t: number): string {
   const d = new Date(t);
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`;
+}
+
+/** 12월 20일 (일) */
+export function dateShort(t: number): string {
+  const d = new Date(t);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
 }
 
 /** 지난 한 시간 칸 (11:32 → 10:00~11:00) */

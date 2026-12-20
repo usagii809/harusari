@@ -1,7 +1,7 @@
 // 동기화 계산 (Firebase 없이 테스트할 수 있는 부분)
 //
 // 저장 구조: users/{uid}/blocks/{기록 id} 문서 하나 = 기록 한 칸
-//   { start, end, cat, memo, rating, deleted, u }
+//   { start, end, cat, sub, memo, rating, deleted, u }  (sub는 v0.6.0부터, 없으면 null)
 //   - u: 서버가 찍는 마지막 수정 시각. 앱을 열면 "u가 지난번 이후인 문서"만 받아와요 (읽기 횟수 아끼기)
 //   - 지운 기록은 문서를 없애지 않고 deleted: true 로 남겨요. 그래야 다른 기기도 지운 걸 알아요
 // users/{uid}/meta/profile 문서 하나 = 목표 · 이름
@@ -18,6 +18,7 @@ export interface BlockDoc {
   start: number;
   end: number | null;
   cat: string;
+  sub: string | null;
   memo: string;
   rating: Rating | null;
   deleted: false;
@@ -26,7 +27,7 @@ export interface BlockDoc {
 export interface RemoteDoc { id: string; data: Record<string, unknown> }
 
 export const sameBlock = (a: Block, b: Block) =>
-  a === b || (a.start === b.start && a.end === b.end && a.cat === b.cat && a.memo === b.memo && (a.rating ?? null) === (b.rating ?? null));
+  a === b || (a.start === b.start && a.end === b.end && a.cat === b.cat && (a.sub ?? null) === (b.sub ?? null) && a.memo === b.memo && (a.rating ?? null) === (b.rating ?? null));
 
 /** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 기록 id */
 export function changedIds(prev: Block[], next: Block[]): string[] {
@@ -46,6 +47,7 @@ export const blockToDoc = (b: Block): BlockDoc => ({
   start: b.start,
   end: b.end,
   cat: b.cat,
+  sub: b.sub ?? null,
   memo: b.memo,
   rating: b.rating ?? null,
   deleted: false
@@ -54,9 +56,10 @@ export const blockToDoc = (b: Block): BlockDoc => ({
 /** 서버 문서 → 기록. 지운 기록이거나 모양이 이상하면 null */
 export function docToBlock(id: string, d: Record<string, unknown>): Block | null {
   if (d.deleted === true) return null;
-  const { start, end, cat, memo, rating } = d;
+  const { start, end, cat, sub, memo, rating } = d;
   if (typeof start !== "number" || !(end === null || typeof end === "number") || typeof cat !== "string") return null;
   const b: Block = { id, start, end, cat, memo: typeof memo === "string" ? memo : "" };
+  if (typeof sub === "string" && sub) b.sub = sub;
   if (typeof rating === "string" && (RATINGS as string[]).includes(rating)) b.rating = rating as Rating;
   return b;
 }

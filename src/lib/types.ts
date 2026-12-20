@@ -12,6 +12,8 @@ export interface Block {
   end: number | null;
   /** 분류 id (categories.ts) */
   cat: string;
+  /** 세부 id (categories.ts의 SUBS, 예: meal → lunch). 안 골라도 돼요 (v0.6.0) */
+  sub?: string;
   /** 비고 */
   memo: string;
   rating?: Rating;
@@ -21,6 +23,12 @@ export interface Category {
   id: string;
   name: string;
   color: string;
+}
+
+/** 분류 밑 세부 (예: 운동 → 헬스 · 산책). id는 한 번 정하면 안 바꿔요 */
+export interface Sub {
+  id: string;
+  name: string;
 }
 
 /** 목표: 기록한 분류에서 자동으로 채워져요 */

@@ -41,19 +41,48 @@ export function place(blocks: Block[], add: Block[]): Block[] {
   return out.filter((b) => b.end === null || b.end > b.start).sort((a, b) => a.start - b.start);
 }
 
+/** 세부를 붙이거나 떼요 (빈 문자열이면 sub 칸을 아예 없애요) */
+export const withSub = (b: Block, sub = ""): Block => {
+  const { sub: _old, ...rest } = b;
+  return sub ? { ...rest, sub } : rest;
+};
+
 /** "지금 하는 일"을 바꿔요: 진행 중인 칸을 지금(10분 반올림)에 끝내고 새로 시작 */
 export function switchTo(blocks: Block[], cat: string, now: number, memo = ""): Block[] {
   const cur = running(blocks);
   let t = roundStep(now);
   if (cur) {
     if (cur.cat === cat) return blocks;
-    // 시작한 지 10분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때)
-    if (t <= cur.start) return blocks.map((b) => (b.id === cur.id ? { ...b, cat, memo } : b));
+    // 시작한 지 10분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때). 세부는 분류에 딸려서 같이 지워요
+    if (t <= cur.start) return blocks.map((b) => (b.id === cur.id ? withSub({ ...b, cat, memo }) : b));
   } else {
     t = floorStep(now);
   }
   const ended = blocks.map((b) => (b.end === null ? { ...b, end: t } : b));
   return place(ended, [{ id: newId(), start: t, end: null, cat, memo }]);
+}
+
+/** "지금 / 10분 전 / 30분 전"의 기준 시각: 진행 중인 칸이 있으면 반올림(switchTo와 같게), 없으면 내림 */
+export const startBase = (blocks: Block[], now: number) => (running(blocks) ? roundStep(now) : floorStep(now));
+
+/**
+ * t부터 cat(세부 sub)을 "지금 하는 일"로 시작해요 (오늘 화면 시작 칩, v0.6.0)
+ * - 진행 중인 칸은 t에 끝나요. t가 그 칸 시작보다 앞이거나 같으면 그 칸을 통째로 바꿔요 (잘못 눌렀을 때 · "30분 전부터였어")
+ * - 같은 분류 · 같은 세부를 더 앞에서 시작하면 시작만 당겨요 (비고는 그대로)
+ * - t 뒤에 있던 다른 칸은 새 기록이 이겨요 (place)
+ */
+export function startAt(blocks: Block[], cat: string, t: number, sub = "", memo = ""): Block[] {
+  const cur = running(blocks);
+  if (cur) {
+    const same = cur.cat === cat && (cur.sub ?? "") === sub;
+    if (same && t >= cur.start) return blocks;
+    if (t <= cur.start) {
+      const nb = withSub({ ...cur, start: t, cat, memo: cur.cat === cat ? cur.memo : memo }, sub);
+      return place(blocks.filter((b) => b.id !== cur.id), [nb]);
+    }
+  }
+  const ended = blocks.map((b) => (b.end === null ? { ...b, end: t } : b));
+  return place(ended, [withSub({ id: newId(), start: t, end: null, cat, memo }, sub)]);
 }
 
 /** 진행 중인 칸 끝내기 */
@@ -158,6 +187,39 @@ export function goalProgress(g: Goal, blocks: Block[], now: number): GoalProgres
 export function frequentCats(blocks: Block[], now: number, all: string[]): string[] {
   const t = totals(blocks, now - 14 * 86_400_000, now, now);
   return all.slice().sort((a, b) => (t.get(b) ?? 0) - (t.get(a) ?? 0));
+}
+
+/** 범위 안에서 분류별 · 세부별 시간 (ms). 세부 없이 적은 건 빼요 (돌아보기) */
+export function subTotals(blocks: Block[], from: number, to: number, now: number): Map<string, Map<string, number>> {
+  const m = new Map<string, Map<string, number>>();
+  for (const b of clip(blocks, from, to, now)) {
+    if (!b.sub) continue;
+    const e = Math.min(b.end ?? now, to);
+    const inner = m.get(b.cat) ?? new Map<string, number>();
+    inner.set(b.sub, (inner.get(b.sub) ?? 0) + Math.max(0, e - b.start));
+    m.set(b.cat, inner);
+  }
+  return m;
+}
+
+/**
+ * 그 분류에서 자주 · 최근 쓴 비고 칩 (빠른 입력, v0.6.0)
+ * 지난 30일 동안 쓴 횟수가 많은 순, 같으면 최근 순. 회사처럼 비고를 하나하나 적는 분류에서 다시 고르기 쉽게
+ */
+export function catMemos(blocks: Block[], catId: string, now: number, limit = 5): string[] {
+  const since = now - 30 * 86_400_000;
+  const stat = new Map<string, { n: number; last: number }>();
+  for (const b of blocks) {
+    if (b.cat !== catId || b.start < since) continue;
+    const m = b.memo.trim();
+    if (!m) continue;
+    const s = stat.get(m) ?? { n: 0, last: 0 };
+    stat.set(m, { n: s.n + 1, last: Math.max(s.last, b.start) });
+  }
+  return [...stat.entries()]
+    .sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last)
+    .slice(0, limit)
+    .map(([m]) => m);
 }
 
 /** 같은 분류에서 최근에 쓴 비고 (자동완성) */

@@ -26,6 +26,15 @@ describe("문서 ↔ 기록", () => {
     const x: Block = { ...b("a", 0, H, "study", "지식인사이드"), rating: "best" };
     expect(docToBlock("a", { ...blockToDoc(x) })).toEqual(x);
   });
+  it("세부도 왕복해요. 세부가 바뀌면 바뀐 걸로 봐요", () => {
+    const x: Block = { ...b("a", 0, H, "meal"), sub: "lunch" };
+    expect(docToBlock("a", { ...blockToDoc(x) })).toEqual(x);
+    expect(changedIds([x], [{ ...x, sub: "dinner" }])).toEqual(["a"]);
+  });
+  it("옛 문서(sub 없음)와 sub: null은 세부 없이 읽어요", () => {
+    expect(docToBlock("a", { start: 0, end: H, cat: "read", memo: "" })).toEqual(b("a", 0, H));
+    expect(docToBlock("a", { ...blockToDoc(b("a", 0, H)), sub: null })).toEqual(b("a", 0, H));
+  });
   it("평가가 없으면 rating을 안 붙여요", () => {
     expect(docToBlock("a", { ...blockToDoc(b("a", 0, H)) })).toEqual(b("a", 0, H));
   });

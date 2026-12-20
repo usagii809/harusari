@@ -1,4 +1,4 @@
-import type { Category, Rating } from "./types";
+import type { Category, Rating, Sub } from "./types";
 
 // 분류는 "무엇으로"가 아니라 "무엇을 위해"로 나눠요 (기준: 나중에 돌아볼 때 뭐라고 묶어서 보고 싶은지)
 // - 유튜브 지식인사이드 → 공부 + 비고, 그냥 쇼츠 → 휴식 + 비고 "유튜브"
@@ -25,6 +25,33 @@ export const CATEGORIES: Category[] = [
 
 const byId = new Map(CATEGORIES.map((c) => [c.id, c]));
 export const cat = (id: string): Category => byId.get(id) ?? { id, name: id, color: "#C9CDD2" };
+
+// 세부: 분류 밑 한 단계 (v0.6.0). 기록에는 세부 id가 들어가요 (이름을 바꿔도 이미 적은 기록이 따라오게)
+// - 회사는 일이 너무 방대해서 세부 대신 비고에 적어요 (12/20 탱이)
+// - 지금은 기본값만. 추가 · 이름 바꾸기 · 지우기는 4-2에서 (계정에 저장)
+export const SUBS: Record<string, Sub[]> = {
+  meal: [{ id: "breakfast", name: "아침" }, { id: "lunch", name: "점심" }, { id: "dinner", name: "저녁" }, { id: "snack", name: "간식" }],
+  exercise: [{ id: "gym", name: "헬스" }, { id: "walk", name: "산책" }, { id: "run", name: "러닝" }],
+  rest: [{ id: "netflix", name: "넷플릭스" }, { id: "youtube", name: "유튜브" }, { id: "nap", name: "낮잠" }],
+  study: [{ id: "lecture", name: "강의" }, { id: "book", name: "책" }, { id: "video", name: "영상" }],
+  chore: [{ id: "dishes", name: "설거지" }, { id: "clean", name: "청소" }, { id: "groceries", name: "장보기" }],
+  hobby: [{ id: "game", name: "게임" }, { id: "pikmin", name: "피크민" }]
+};
+export const subsOf = (catId: string): Sub[] => SUBS[catId] ?? [];
+export const subName = (catId: string, subId?: string): string =>
+  subId ? subsOf(catId).find((s) => s.id === subId)?.name ?? subId : "";
+/** "식사 · 점심" (세부가 없으면 "식사") */
+export const label = (catId: string, subId?: string): string => {
+  const s = subName(catId, subId);
+  return s ? `${cat(catId).name} · ${s}` : cat(catId).name;
+};
+
+/** 받침이 있으면 "은", 없으면 "는" (회사는 · 운동은) */
+export function eunNeun(word: string): string {
+  const c = word.charCodeAt(word.length - 1);
+  if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? "은" : "는";
+  return "는";
+}
 
 export const RATINGS: { id: Rating; label: string }[] = [
   { id: "best", label: "최고예요" },

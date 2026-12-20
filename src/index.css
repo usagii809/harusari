@@ -17,3 +17,9 @@ button { -webkit-user-select: none; user-select: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* 시각 휠 (빠른 입력): 스크롤 막대 숨기기 */
+.wheel { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.wheel::-webkit-scrollbar { display: none; }
+.chips { scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }

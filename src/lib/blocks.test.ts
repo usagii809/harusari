@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, stopRunning, switchTo, totals } from "./blocks";
+import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, startAt, startBase, stopRunning, subTotals, switchTo, totals } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -135,5 +135,65 @@ describe("빈 칸 채우기 (아침 8시 수면 알림)", () => {
   it("빈 칸이 없으면 그대로", () => {
     const blocks = [blk("a", at(0), at(8), "sleep")];
     expect(fillGaps(blocks, at(0), at(8), "sleep", at(9))).toBe(blocks);
+  });
+});
+
+describe("startAt: 시작 칩 (지금 · 10분 전 · 30분 전)", () => {
+  const cut = (bs: Block[]) => bs.map((b) => [b.cat, b.sub ?? "", b.start, b.end]);
+  it("30분 전부터: 진행 중인 칸은 그때 끝나고 새 칸이 시작해요", () => {
+    const out = startAt([blk("w", at(9), null)], "meal", at(11, 50), "lunch");
+    expect(cut(out)).toEqual([["work", "", at(9), at(11, 50)], ["meal", "lunch", at(11, 50), null]]);
+  });
+  it("진행 중인 칸 시작보다 앞이면 그 칸을 통째로 바꿔요 (비고는 비워요)", () => {
+    const out = startAt([blk("a", at(11), at(12)), blk("w", at(12), null, "work", "메일")], "meal", at(11, 40));
+    expect(cut(out)).toEqual([["work", "", at(11), at(11, 40)], ["meal", "", at(11, 40), null]]);
+    expect(out[1].id).toBe("w");
+    expect(out[1].memo).toBe("");
+  });
+  it("같은 분류 · 같은 세부를 더 앞에서: 시작만 당기고 비고는 그대로", () => {
+    const out = startAt([blk("w", at(12), null, "work", "메일")], "work", at(11, 30));
+    expect(cut(out)).toEqual([["work", "", at(11, 30), null]]);
+    expect(out[0].memo).toBe("메일");
+  });
+  it("같은 분류 · 같은 세부를 지금 누르면 그대로", () => {
+    const bs = [blk("w", at(12), null)];
+    expect(startAt(bs, "work", at(12, 30))).toBe(bs);
+  });
+  it("세부만 바꿔도 새 칸으로 나눠요", () => {
+    const bs = [{ ...blk("e", at(18), null, "exercise"), sub: "walk" }];
+    expect(cut(startAt(bs, "exercise", at(18, 30), "run"))).toEqual([["exercise", "walk", at(18), at(18, 30)], ["exercise", "run", at(18, 30), null]]);
+  });
+  it("기준 시각: 진행 중이면 반올림, 없으면 내림", () => {
+    expect(startBase([blk("w", at(9), null)], at(12, 25))).toBe(at(12, 30));
+    expect(startBase([], at(12, 25))).toBe(at(12, 20));
+  });
+  it("잘못 눌러 분류만 바꾸면 세부도 같이 지워요 (switchTo)", () => {
+    const out = switchTo([{ ...blk("m", at(12), null, "meal"), sub: "lunch" }], "work", at(12, 4));
+    expect(out[0].cat).toBe("work");
+    expect(out[0].sub).toBeUndefined();
+  });
+});
+
+describe("세부 · 비고 칩", () => {
+  it("세부별 시간 (세부 없는 건 빼요)", () => {
+    const bs: Block[] = [
+      { ...blk("a", at(8), at(8, 30), "meal"), sub: "breakfast" },
+      { ...blk("b", at(12), at(13), "meal"), sub: "lunch" },
+      blk("c", at(15), at(15, 10), "meal")
+    ];
+    const t = subTotals(bs, at(0), at(24), at(23));
+    expect(t.get("meal")?.get("lunch")).toBe(60 * 60_000);
+    expect(t.get("meal")?.get("breakfast")).toBe(30 * 60_000);
+    expect(t.get("meal")?.size).toBe(2);
+  });
+  it("그 분류에서 자주 쓴 비고 먼저, 같으면 최근 것", () => {
+    const bs: Block[] = [
+      blk("a", at(9, 0, 18), at(10, 0, 18), "work", "리콘 주간 점검"),
+      blk("b", at(9, 0, 19), at(10, 0, 19), "work", "리콘 주간 점검"),
+      blk("c", at(11, 0, 19), at(12, 0, 19), "work", "메일 작성"),
+      blk("d", at(13, 0, 19), at(14, 0, 19), "work", "회의"),
+      blk("e", at(13, 0, 19), at(14, 0, 19), "read", "독서 메모")
+    ];
+    expect(catMemos(bs, "work", at(15))).toEqual(["리콘 주간 점검", "회의", "메일 작성"]);
   });
 });

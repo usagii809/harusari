@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { RATINGS, cat } from "../lib/categories";
-import { ratingTotals, totals } from "../lib/blocks";
+import { RATINGS, cat, subName } from "../lib/categories";
+import { ratingTotals, subTotals, totals } from "../lib/blocks";
 import { addDays, durKo, endOfDay, startOfDay, startOfWeek } from "../lib/time";
 import { useData, useNow } from "../lib/store";
 import { Card, Dot } from "../ui/parts";
@@ -17,6 +17,8 @@ export default function Review() {
   const t = [...totals(blocks, from, to, now).entries()].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...t.map(([, v]) => v));
   const r = ratingTotals(blocks, from, to, now);
+  const st = subTotals(blocks, from, to, now);
+  const fmt = (v: number) => (range === "day" ? durKo(v) : hours(v));
 
   return (
     <div className="flex flex-col gap-3 pt-6">
@@ -51,15 +53,27 @@ export default function Review() {
       <Card className="flex flex-col gap-2 p-4">
         <div className="text-sm font-medium">분류별 시간</div>
         {t.length === 0 && <div className="py-4 text-center text-sm text-sub">아직 기록이 없어요</div>}
-        {t.map(([c, v]) => (
-          <div key={c} className="flex items-center gap-2.5">
-            <span className="flex w-16 items-center gap-1.5 text-[13px]"><Dot id={c} />{cat(c).name}</span>
-            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#F1EEE8]">
-              <div className="h-full rounded-full" style={{ width: `${(v / max) * 100}%`, background: cat(c).color }} />
+        {t.map(([c, v]) => {
+          // 세부를 고른 기록이 있으면 아래에 세부별로 (세부 없이 적은 시간은 "그 밖")
+          const subs = [...(st.get(c) ?? new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1]);
+          const rest = v - subs.reduce((n, [, x]) => n + x, 0);
+          return (
+            <div key={c} className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex w-16 items-center gap-1.5 text-[13px]"><Dot id={c} />{cat(c).name}</span>
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#F1EEE8]">
+                  <div className="h-full rounded-full" style={{ width: `${(v / max) * 100}%`, background: cat(c).color }} />
+                </div>
+                <span className="w-20 text-right text-[13px]">{fmt(v)}</span>
+              </div>
+              {subs.length > 0 && (
+                <div className="pl-[74px] text-xs text-sub">
+                  {[...subs.map(([id, x]) => `${subName(c, id)} ${fmt(x)}`), ...(rest >= 60_000 ? [`그 밖 ${fmt(rest)}`] : [])].join(" · ")}
+                </div>
+              )}
             </div>
-            <span className="w-20 text-right text-[13px]">{range === "day" ? durKo(v) : hours(v)}</span>
-          </div>
-        ))}
+          );
+        })}
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">
