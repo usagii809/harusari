@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -10,17 +11,34 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 const sha = (process.env.GITHUB_SHA || (() => {
   try { return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return "local"; }
 })()).slice(0, 7);
+const version = `v${pkg.version}`;
+const builtAt = Date.now();
+
+/**
+ * 배포 결과에 version.json을 넣어요 (v0.9.38, 부자와 같은 방식).
+ * 앱이 열 때 · 다시 볼 때 캐시 없이 읽어서, 새 버전이면 바로 바꿔요 (src/lib/version.ts).
+ * 아이폰 홈 화면 앱은 서비스 워커 업데이트만 기다리면 몇 시간씩 예전 버전에 머물러서요.
+ * json이라 서비스 워커가 미리 저장(precache)하지 않아요 (globPatterns에 없음)
+ */
+const versionFile = (): Plugin => ({
+  name: "version-file",
+  apply: "build",
+  writeBundle(opts) {
+    writeFileSync(resolve(opts.dir || "dist", "version.json"), JSON.stringify({ version, sha, builtAt }));
+  }
+});
 
 // GitHub Pages(usagii809.github.io/harusari/) 하위 경로에서도 동작하도록 상대 경로로 빌드
 export default defineConfig({
   base: "./",
   define: {
-    __APP_VERSION__: JSON.stringify(`v${pkg.version}`),
+    __APP_VERSION__: JSON.stringify(version),
     __APP_SHA__: JSON.stringify(sha),
-    __APP_BUILT_AT__: JSON.stringify(Date.now())
+    __APP_BUILT_AT__: JSON.stringify(builtAt)
   },
   plugins: [
     react(),
+    versionFile(),
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // main.tsx에서 직접 등록해요 (새 버전이면 바로 새로고침)

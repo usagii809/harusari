@@ -179,7 +179,7 @@ function careSummary(care: CareItem[]): string {
   return `${parts.join(" · ")} ›`;
 }
 
-export default function Me({ onNotes, onCare, hasNew }: { onNotes: () => void; onCare: () => void; hasNew: boolean }) {
+export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
   const { name, blocks, care } = useData();
   const [catsOpen, setCatsOpen] = useState(false);
   const { email } = useSync();
@@ -253,6 +253,12 @@ export default function Me({ onNotes, onCare, hasNew }: { onNotes: () => void; o
       </Card>
 
       <Card className="overflow-hidden">
+        {newVersion && (
+          <button onClick={onUpdate} className="flex min-h-[52px] w-full items-center justify-between border-b border-[#EFECE5] bg-cream px-4 text-[15px]">
+            <span className="font-bold">새 버전 {newVersion} 받기</span>
+            <span className="text-sm text-accent">지금 업데이트 ›</span>
+          </button>
+        )}
         <button onClick={onNotes} className="flex min-h-[52px] w-full items-center justify-between px-4 text-[15px]">
           <span className="flex items-center gap-2">
             업데이트 내역

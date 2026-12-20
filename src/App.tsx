@@ -6,6 +6,7 @@ import { keepPushAlive } from "./lib/push";
 import { getData, setBlocks, useData } from "./lib/store";
 import { durKo, HOUR } from "./lib/time";
 import { useSync } from "./lib/syncState";
+import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable } from "./lib/version";
 import Login, { Splash } from "./screens/Login";
 import Today from "./screens/Today";
 import Schedule from "./screens/Schedule";
@@ -79,6 +80,21 @@ function Main() {
 
   const hasNew = data.seenVersion !== LATEST;
 
+  // 새 버전: 열 때 · 다시 볼 때 바로 바꿔요. 창이 열려 있거나 글자를 쓰는 중이면 나 탭에 점만 (나 → 새 버전 받기)
+  const busy = !!log || notes || care !== null;
+  const newVersion = useUpdateAvailable(() => {
+    const el = document.activeElement;
+    return !busy && !document.querySelector('[role="dialog"]') && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
+  });
+  const [toast, setToast] = useState("");
+  useEffect(() => {
+    const done = takeJustUpdated();
+    if (!done) return;
+    const show = setTimeout(() => setToast(`${APP_VERSION}로 ${done.auto ? "자동 " : ""}업데이트됐어요`), 700);
+    const hide = setTimeout(() => setToast(""), 4200);
+    return () => { clearTimeout(show); clearTimeout(hide); };
+  }, []);
+
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col">
       <main className="safe-top flex-1 px-5 pb-28">
@@ -86,7 +102,7 @@ function Main() {
         {tab === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
         {tab === "goals" && <Goals />}
         {tab === "review" && <Review />}
-        {tab === "me" && <Me onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} />}
+        {tab === "me" && <Me onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined)} />}
       </main>
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white">
         <div className="mx-auto grid max-w-md grid-cols-5">
@@ -98,11 +114,16 @@ function Main() {
               className={`relative h-14 text-[13px] ${tab === t.id ? "font-bold text-accent" : "text-sub"}`}
             >
               {t.label}
-              {t.id === "me" && hasNew && <span aria-label="새 업데이트" className="absolute right-[30%] top-3 h-1.5 w-1.5 rounded-full bg-peach" />}
+              {t.id === "me" && (hasNew || !!newVersion) && <span aria-label="새 업데이트" className="absolute right-[30%] top-3 h-1.5 w-1.5 rounded-full bg-peach" />}
             </button>
           ))}
         </div>
       </nav>
+      {toast && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 mx-auto w-fit max-w-[90%] rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg">
+          {toast}
+        </div>
+      )}
       {log && <LogSheet target={log} onClose={() => setLog(null)} />}
       {notes && <Notes onClose={() => setNotes(false)} />}
       {care !== null && <Care key={care} focus={care || undefined} onClose={() => setCare(null)} />}

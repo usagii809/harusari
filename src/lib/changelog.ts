@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.38",
+    date: "12/20",
+    title: "자동 업데이트",
+    items: [
+      { tag: "고침", text: "새 버전이 나와도 예전 버전에 오래 머물던 문제를 고쳤어요. 이제 앱을 열거나 다시 볼 때마다 새 버전을 확인하고 바로 바꿔요" },
+      { tag: "새로움", text: "창을 열어두고 쓰는 중이라 바로 못 바꾸면 나 탭에 점이 생기고, 나 → \"새 버전 받기\"로 바꿀 수 있어요. 업데이트되면 잠깐 알려드려요" }
+    ]
+  },
+  {
     version: "v0.9.37",
     date: "12/20",
     title: "챙기기: 영양제 · 식물 물 주기",
