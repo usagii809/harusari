@@ -12,7 +12,7 @@ const FAVORITES = ["work", "project", "study", "read", "exercise", "meal", "rest
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-20d";
+const WIDGET_VERSION = "2026-12-20e";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -312,6 +312,7 @@ function nowLine(cur, now) {
 function mediumSize() {
   let sw = 390;
   try { const s = Device.screenSize(); sw = Math.round(Math.min(s.width, s.height)); } catch (e) { /* 기본값 */ }
+  if (sw >= 440) return { w: 378, h: 177 }; // 16 · 17 Pro Max
   if (sw >= 428) return { w: 364, h: 170 }; // Pro Max · Plus
   if (sw >= 414) return { w: 360, h: 169 };
   if (sw >= 390) return { w: 338, h: 158 }; // 기본 · Pro
@@ -324,7 +325,6 @@ function mediumWidget(blocks, now) {
   // 버튼 4개가 위젯 폭을 꽉 채우고, 남는 높이만큼 버튼을 키워요 (폰마다 위젯 크기가 달라서)
   const size = mediumSize();
   const GAP = 6;
-  const btnW = Math.floor((size.w - 24 - 2 - GAP * 3) / 4); // 좌우 여백 12씩 + 혹시 몰라 2pt
   const btnH = Math.max(30, Math.min(38, Math.floor((size.h - 24 - 54 - 8 - GAP) / 2))); // 위 카드 약 50pt + 넉넉히 4pt
   const cur = blocks.find((b) => b.end === null);
   const w = new ListWidget();
@@ -361,7 +361,8 @@ function mediumWidget(blocks, now) {
       const btn = line.addStack();
       btn.layoutHorizontally();
       btn.centerAlignContent();
-      btn.size = new Size(btnW, btnH);
+      // 폭은 0(자동): 버튼 안 양쪽 빈칸이 늘어나서 네 버튼이 줄 폭을 똑같이 나눠 가져요 (위 카드와 끝이 맞게)
+      btn.size = new Size(0, btnH);
       btn.cornerRadius = 10;
       btn.backgroundColor = C.card;
       if (cur && cur.cat === id) { btn.borderWidth = 2; btn.borderColor = C.strong; }
