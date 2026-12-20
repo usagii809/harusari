@@ -50,5 +50,6 @@
 2. Cloudflare Worker + Cron: 매시 알림 · 밤 10시 브리핑 · 10분 전 알림
 3. 일정 탭 (종일 · 시간 일정)
 4. 목표 추가 · 고치기, 분류 관리
-5. Scriptable 위젯 — `widget/harusari.js` · [docs/widget.md](docs/widget.md) 만듦 (12/20). 남은 것: 탱이 폰에서 설치 · 로그인 · 버튼 눌러보기 확인 (Scriptable은 여기서 못 돌려봐서 실제 화면은 아직 못 봄)
+5. Scriptable 위젯 — `widget/harusari.js` · [docs/widget.md](docs/widget.md). 폰에서 로그인 · 미리보기 성공 (12/20, 위젯 2026-12-20c). 남은 것: 홈 · 잠금 화면에 놓고 버튼 눌러보기, 화면 보고 다듬기
+   - 교훈: Scriptable `req.headers`는 객체를 다 만든 뒤 한 번에 넣어야 실려요. raw.githubusercontent 주소는 몇 분 캐시돼서, 새 버전을 줄 땐 커밋 고정 주소(`/<커밋>/widget/harusari.js`)를 줘요. 위젯을 고치면 `WIDGET_VERSION`도 올려요
 6. 챙기기: 영양제 · 식물 물 주기 (12/20 탱이 아이디어, 부가 기능) — 위젯을 끝낸 뒤 **처음부터 다시 물어보기** (어디에 둘지 · 영양제 횟수 · 식물 주기 · 알림, 탱이 요청)
