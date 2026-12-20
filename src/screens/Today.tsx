@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { visibleCats, cat, eunNeun, label, ratingLabel, subsOf } from "../lib/categories";
-import { dayTimeline, frequentCats, goalProgress, running, startAt, startBase, stopRunning, switchTo } from "../lib/blocks";
-import { HOUR, STEP, dateKo, dur, endOfDay, hm, startOfDay } from "../lib/time";
-import { getData, setBlocks, useData, useNow } from "../lib/store";
-import type { Block } from "../lib/types";
+import { useMemo, useState } from "react";
+import { cat, label, ratingLabel } from "../lib/categories";
+import { dayTimeline, goalProgress, running, stopRunning, switchTo } from "../lib/blocks";
+import { dateKo, dur, endOfDay, hm, startOfDay } from "../lib/time";
+import { setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
 import { AllDayBand } from "./Schedule";
@@ -12,59 +11,18 @@ import { goalTitle } from "./Goals";
 import type { LogTarget } from "./LogSheet";
 
 export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
-  const { blocks, goals, plans, cats } = useData();
+  const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const now = useNow();
   const ds = startOfDay(now);
   const left = endOfDay(now) - now;
   const passed = ((now - ds) / (endOfDay(now) - ds)) * 100;
   const cur = running(blocks);
-  const quick = useMemo(() => frequentCats(blocks, now, visibleCats().map((c) => c.id).filter((c) => c !== "sleep")).slice(0, 8), [blocks, now, cats]);
   const timeline = dayTimeline(blocks, now, now);
   const todayKey = keyOf(now);
   const todayPlans = useMemo(() => plansOn(plans, todayKey), [plans, todayKey]);
   // 아직 안 끝난 오늘 시간 일정은 타임라인 끝에 "예정"으로 미리 자리를 잡아둬요
   const ahead = todayPlans.timed.filter((o) => o.end > now);
-
-  // 시작 칩 (v0.6.0): 분류를 누르면 "언제부터 했어요?" → 지금 / 10분 전 / 30분 전 / 직접
-  const [pick, setPick] = useState<string | null>(null);
-  const [pickSub, setPickSub] = useState("");
-  const [custom, setCustom] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; prev: Block[] } | null>(null);
-  const toastTimer = useRef(0);
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
-  const base = startBase(blocks, now);
-  const openPick = (id: string) => {
-    setPick(pick === id ? null : id);
-    setPickSub("");
-    setCustom(false);
-    setToast(null);
-  };
-  const start = (t: number) => {
-    if (!pick) return;
-    const prev = getData().blocks;
-    const before = running(prev);
-    const next = startAt(prev, pick, t, pickSub);
-    setPick(null);
-    setCustom(false);
-    if (next === prev) return;
-    setBlocks(() => next);
-    const name = label(pick, pickSub);
-    const msg = before && t > before.start && !(before.cat === pick && (before.sub ?? "") === pickSub)
-      ? `${label(before.cat, before.sub)}${eunNeun(label(before.cat, before.sub))} ${hm(t)}에 끝났어요 · ${name} ${hm(t)}부터`
-      : `${name} ${hm(t)}부터 기록해요`;
-    setToast({ msg, prev });
-    clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
-  };
-  const undo = () => {
-    if (!toast) return;
-    setBlocks(() => toast.prev);
-    setToast(null);
-  };
-  // "직접": 10분 단위로 3시간 전까지 (그보다 앞은 + 기록 추가에서)
-  const customTimes: number[] = [];
-  for (let t = base - 2 * STEP; t >= Math.max(ds, base - 3 * HOUR); t -= STEP) customTimes.push(t);
 
   return (
     <div className="flex flex-col gap-3.5 pt-6">
@@ -81,7 +39,8 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
         )}
       </header>
 
-      <section className="flex flex-col gap-3.5 rounded-[18px] bg-lav p-[18px]" aria-label="지금 하는 일">
+      {/* 지금 하는 일 (v0.9.42: 분류 버튼 8개 · "언제부터" 칩은 뺐어요. 바꾸기는 위젯 · 빠른 입력에서) */}
+      <section className="rounded-[18px] bg-lav p-[18px]" aria-label="지금 하는 일">
         {cur ? (
           <div className="flex items-start justify-between gap-3">
             <button className="flex min-w-0 flex-col items-start gap-1 text-left" onClick={() => onLog({ kind: "edit", id: cur.id })}>
@@ -89,101 +48,21 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
               <span className="flex items-center gap-2 text-2xl font-bold"><Dot id={cur.cat} size={12} />{label(cur.cat, cur.sub)}</span>
               <span className="max-w-full truncate text-[13px] text-lavInk">{cur.memo || "비고 적기"}</span>
             </button>
-            <div className="shrink-0 text-right">
+            <div className="flex shrink-0 flex-col items-end">
               <div className="text-[28px] font-bold leading-tight">{dur(now - cur.start)}</div>
               <div className="text-xs text-lavInk">{hm(cur.start)}부터</div>
+              <button onClick={() => setBlocks((b) => stopRunning(b, now))} className="-mr-2 min-h-9 px-2 text-[13px] text-lavInk underline underline-offset-2">
+                끝내기
+              </button>
             </div>
           </div>
         ) : (
           <div className="flex flex-col gap-1">
             <span className="text-[13px] text-lavInk">지금 하는 일</span>
-            <span className="text-xl font-bold">아래에서 골라 시작해 보세요</span>
-          </div>
-        )}
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] text-lavInk">{cur ? "바꾸기" : "시작하기"}</span>
-          {cur && (
-            <button onClick={() => setBlocks((b) => stopRunning(b, now))} className="min-h-9 rounded-lg px-2 text-[13px] text-lavInk underline underline-offset-2">
-              끝내기
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {quick.map((id) => (
-            <button
-              key={id}
-              onClick={() => openPick(id)}
-              aria-pressed={pick === id}
-              aria-expanded={pick === id}
-              className={`flex h-11 items-center justify-center gap-1.5 rounded-[10px] bg-white text-sm ${pick === id ? "border-2 border-lavStrong font-bold" : cur?.cat === id ? "border border-lavStrong font-bold" : "border border-lavLine"}`}
-            >
-              <Dot id={id} />{cat(id).name}
-            </button>
-          ))}
-        </div>
-
-        {pick && (
-          <div className="flex flex-col gap-2.5 rounded-[14px] bg-white p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[15px] font-bold">{cat(pick).name} · 언제부터 했어요?</span>
-              <button onClick={() => setPick(null)} className="min-h-8 px-1 text-[13px] text-sub">취소</button>
-            </div>
-            {subsOf(pick).length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-sub">세부 · 안 골라도 돼요</span>
-                {subsOf(pick).map((x) => (
-                  <button
-                    key={x.id}
-                    onClick={() => setPickSub(pickSub === x.id ? "" : x.id)}
-                    aria-pressed={pickSub === x.id}
-                    className={`min-h-[30px] rounded-full px-2.5 text-[13px] ${pickSub === x.id ? "border-2 border-lavStrong bg-lav" : "border border-line bg-white"}`}
-                  >
-                    {x.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="grid grid-cols-4 gap-1.5">
-              {[
-                { label: "지금", t: base },
-                { label: "10분 전", t: base - STEP },
-                { label: "30분 전", t: base - 3 * STEP }
-              ].map((w, i) => (
-                <button
-                  key={w.label}
-                  onClick={() => start(w.t)}
-                  className={`flex h-[52px] flex-col items-center justify-center gap-px rounded-[10px] border border-line ${i === 0 ? "bg-cream" : "bg-white"}`}
-                >
-                  <span className="text-sm font-bold">{w.label}</span>
-                  <span className="text-xs text-sub">{hm(w.t)}</span>
-                </button>
-              ))}
-              <button
-                onClick={() => setCustom(!custom)}
-                aria-pressed={custom}
-                className={`flex h-[52px] flex-col items-center justify-center gap-px rounded-[10px] ${custom ? "border-2 border-lavStrong bg-white" : "border border-line bg-white"}`}
-              >
-                <span className="text-sm font-bold">직접</span>
-                <span className="text-xs text-sub">고르기</span>
-              </button>
-            </div>
-            {custom && (
-              <div className="chips -mx-3 flex gap-1.5 overflow-x-auto px-3">
-                {customTimes.map((t) => (
-                  <button key={t} onClick={() => start(t)} className="min-h-9 shrink-0 rounded-full border border-line bg-white px-3 text-sm">{hm(t)}</button>
-                ))}
-              </div>
-            )}
+            <span className="text-xl font-bold">지금 하는 일이 없어요</span>
           </div>
         )}
       </section>
-
-      {toast && (
-        <div role="status" className="flex items-center justify-between gap-2.5 rounded-xl bg-ink px-3.5 py-3 text-sm text-white">
-          <span>{toast.msg}</span>
-          <button onClick={undo} className="min-h-8 shrink-0 text-sm font-bold text-peach">되돌리기</button>
-        </div>
-      )}
 
       {goals.length > 0 && (
         <div className="grid grid-cols-2 gap-2.5">

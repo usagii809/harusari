@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.42",
+    date: "12/20",
+    title: "오늘 화면 정리",
+    items: [
+      { tag: "바뀜", text: "지금 하는 일 칸의 분류 버튼 8개와 \"언제부터 했어요?\"를 뺐어요. 그 바로 아래에 목표, 그 밑에 오늘 타임라인이 와요" },
+      { tag: "바뀜", text: "끝내기는 지금 하는 일 시간 아래로 옮겼어요. 바꾸기는 위젯이나 + 기록 추가에서 하면 돼요" }
+    ]
+  },
+  {
     version: "v0.9.41",
     date: "12/20",
     title: "빠른 입력: 지금을 걸쳐 고르기",
