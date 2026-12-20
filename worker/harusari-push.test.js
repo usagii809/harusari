@@ -135,6 +135,15 @@ describe("일정 10분 전", () => {
     expect(pushes[0].headers.Authorization).toMatch(/^vapid t=.+, k=B/);
   });
 
+  it("제목이 \"끝\"으로 끝나면 \"끝나요\" (빠른 입력에서 지금을 걸쳐 고른 칸의 끝 알림)", async () => {
+    const { dev, env } = await setup();
+    db.plans = [plan("e1", { title: "독서 끝", date: "2026-12-21", time: "21:00", minutes: 10, remind: true, memo: "18:30부터 독서" })];
+    await tick(env, at("2026-12-21", "20:50"));
+    expect(pushes).toHaveLength(1);
+    const n = await open(dev, pushes[0].body);
+    expect(n.body).toBe("10분 뒤 21:00에 끝나요 · 18:30부터 독서");
+  });
+
   it("자정 넘는 일정은 전날 밤에, 방해 금지 시간에도 울려요 · 매주 반복도", async () => {
     const { env } = await setup();
     db.plans = [

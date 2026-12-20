@@ -35,7 +35,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-20c";
+const VERSION = "2026-12-20d";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -164,7 +164,8 @@ async function decide(now, plans, covered, care = []) {
     if (occStartOn(p, soon.key) === null) continue;
     out.push({
       title: p.title,
-      body: `10분 뒤 ${p.time}에 시작해요${p.memo ? ` · ${p.memo}` : ""}`,
+      // "독서 끝"처럼 제목이 "끝"으로 끝나면 끝나는 시각이에요 (빠른 입력에서 지금을 걸쳐 고르면 생겨요, 앱 v0.9.41)
+      body: `10분 뒤 ${p.time}에 ${/\s끝$/.test(p.title) ? "끝나요" : "시작해요"}${p.memo ? ` · ${p.memo}` : ""}`,
       tag: `plan-${p.id}`,
       url: "./",
       ttl: 600

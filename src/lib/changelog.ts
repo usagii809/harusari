@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.41",
+    date: "12/20",
+    title: "빠른 입력: 지금을 걸쳐 고르기",
+    items: [
+      { tag: "새로움", text: "빠른 입력에서 지금 앞뒤로 길게 고를 수 있어요. 고른 시작부터 \"지금 하는 일\"로 바뀌고, 끝 시각 10분 전에 \"독서 끝\"처럼 알려드려요" },
+      { tag: "바뀜", text: "지금 하는 일 안에서 고르면 끝이 지금 뒤로 넘어가요. 지금 하는 일을 중간만 덮어쓰지 않게요" }
+    ]
+  },
+  {
     version: "v0.9.40",
     date: "12/20",
     title: "나 화면 정리",

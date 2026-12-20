@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, roomAt, running, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, roomAt, running, startAt, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { keyOf, plansOn } from "../lib/plans";
 import { setBlocks, setPlans, useData, useNow } from "../lib/store";
@@ -18,7 +18,10 @@ import PlanSheet from "./PlanSheet";
 // - 끌어서 새 칸 고르기는 오른쪽 위 "추가"를 누른 뒤에만 (v0.8.34). 그 전엔 타임라인 안을 끌어도 화면이 스크롤돼요.
 //   한 번 누르기(빈 시간 · 기록 · 일정) · 손잡이 끌기는 언제나 돼요. 끌어서 고르면 추가 모드는 저절로 꺼져요
 // - 지금 뒤 시간도 고를 수 있고, 그건 기록이 아니라 일정(plans)으로 저장돼요 (v0.8.34, 12/20 탱이).
-//   기록은 지금(10분 내림)까지, 일정은 지금(10분 올림)부터. 한 칸이 둘에 걸치지는 않아요
+//   기록은 지금(10분 내림)까지, 일정은 지금(10분 올림)부터
+// - 지금을 걸쳐 고르면 (예: 21:00~24:00 독서, 지금 21:30) 시작부터 "지금 하는 일"로 켜고, 끝 시각에 "독서 끝" 일정을 넣어
+//   10분 전에 알려드려요 (v0.9.41, 12/20 탱이). 지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고,
+//   그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 
 export type LogTarget = { kind: "new"; cat?: string } | { kind: "range"; start: number; end: number } | { kind: "edit"; id: string };
 
@@ -126,11 +129,33 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // 고른 칸이 넘으면 안 되는 기록들 (고치는 기록 · 날을 넘는 기록 자신은 빼요)
   const walls = useMemo(() => others.filter((b) => b.id !== sel?.overId), [others, sel?.overId]);
+  const cur = running(blocks);
+  /**
+   * 지금을 걸쳐 고를 수 있는 아래쪽 끝 (오늘 새 칸일 때만, v0.9.41)
+   * 지금 하는 일이 있으면 그 시작, 없으면 지금에 닿은 빈 칸의 시작. 지금 바로 앞이 다 끝난 기록이면 null (걸칠 수 없어요)
+   */
+  const crossLo = (() => {
+    if (!isToday || sel?.editId || sel?.overId) return null;
+    if (cur) return Math.max(ds, cur.start);
+    if (recEnd <= ds) return ds;
+    const r = roomAt(walls, recEnd - 1, now);
+    return r && r[1] >= recEnd ? Math.max(ds, r[0]) : null;
+  })();
+  /** 지금 하는 일 안에서 고르면 끝은 적어도 여기 (지금 다음 10분 칸) */
+  const minCross = Math.min(de, Math.max(planFrom, recEnd + STEP));
+  const forceCross = (s: Sel): Sel =>
+    cur && crossLo !== null && s.end !== null && s.start >= crossLo && s.start < recEnd && s.end < minCross ? { ...s, end: minCross } : s;
   /**
    * t가 들어 있는 빈 자리. 기록 쪽이면 그날 · 지금까지로 자르고(기록 안이면 null),
    * 일정 쪽(지금 뒤)이면 지금부터 그날 끝까지 (일정은 서로 겹쳐도 돼서 막지 않아요). 지금 10분 칸 안이면 null
    */
   const room = (t: number): [number, number] | null => {
+    // 지금을 걸칠 수 있는 곳 (지금 하는 일 안 · 지금에 닿은 빈 칸 · 지금 10분 칸 · 지금 뒤)이면 그 시작부터 그날 끝까지
+    if (crossLo !== null && t >= crossLo && t < de) {
+      if (cur || t >= recEnd) return [crossLo, de];
+      const r = roomAt(walls, t, now);
+      if (r && r[1] >= recEnd) return [crossLo, de];
+    }
     if (isToday && t >= planFrom) return planFrom < de ? [planFrom, de] : null;
     if (t >= recEnd) return null;
     const r = roomAt(walls, t, now);
@@ -209,7 +234,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
         if (!s) return s;
         const hi = s.end === null ? Math.max(s.start, floorStep(now)) : s.end - STEP;
         const v = Math.max(room(s.start)?.[0] ?? ds, Math.min(snap(r), hi));
-        return v === s.start ? s : { ...s, start: v };
+        return v === s.start ? s : forceCross({ ...s, start: v });
       });
       return;
     }
@@ -217,7 +242,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       setSel((s) => {
         if (!s || s.end === null) return s;
         const v = Math.min(room(s.start)?.[1] ?? recEnd, Math.max(snap(r), s.start + STEP));
-        return v === s.end ? s : { ...s, end: v };
+        return v === s.end ? s : forceCross({ ...s, end: v });
       });
       return;
     }
@@ -231,7 +256,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const s = Math.max(rm[0], tAt(Math.min(d.anchor, rr)));
     const en = Math.min(rm[1], tAt(Math.max(d.anchor, rr) + 1));
     if (en > s) {
-      setSel({ start: s, end: en, ...d.keep });
+      setSel(forceCross({ start: s, end: en, ...d.keep }));
       setDone("");
       setWheel(null);
     }
@@ -279,14 +304,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       const start = Math.max(rm[0], Math.min(v, hi));
       let end = s.end;
       if (end !== null && end <= start) end = Math.min(rm[1], start + STEP);
-      return { ...s, start, end };
+      return forceCross({ ...s, start, end });
     });
   const setEnd = (v: number) =>
     setSel((s) => {
       if (!s || s.end === null) return s;
       const rm = room(s.start) ?? [ds, recEnd];
       const end = Math.max(rm[0] + STEP, Math.min(v, rm[1]));
-      return { ...s, start: Math.min(s.start, end - STEP), end };
+      return forceCross({ ...s, start: Math.min(s.start, end - STEP), end });
     });
   const wheelVal = sel ? (wheel === "end" ? selEnd : sel.start) : ds;
   // 한국은 서머타임이 없어서 0시 + 시간으로 계산해도 돼요
@@ -321,9 +346,29 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const range = sel ? `${hm(sel.start)}–${sel.end === null ? "지금" : hm(sel.end, ds)}` : "";
   /** 지금 뒤 칸이면 일정으로 저장해요 */
   // (끝이 지금 뒤면 일정. 고른 사이에 시간이 지나 시작이 지금 앞이 돼도 일정 그대로예요)
-  const isPlan = !!sel && isToday && sel.end !== null && !sel.editId && sel.end > recEnd;
+  /** 지금을 걸친 칸이면 지금 하는 일로 시작 + 끝 시각 일정 */
+  const isCross = !!sel && crossLo !== null && sel.end !== null && sel.start < planFrom && sel.end > recEnd;
+  const isPlan = !!sel && isToday && sel.end !== null && !sel.editId && !isCross && sel.end > recEnd;
   const save = () => {
     if (!sel?.cat) return;
+    if (isCross && sel.end !== null) {
+      const name = label(sel.cat, sel.sub);
+      const memo = sel.memo.trim();
+      setBlocks((bs) => startAt(bs, sel.cat, sel.start, sel.sub, memo));
+      const p: Plan = {
+        id: newId(),
+        title: `${memo || name} 끝`, // Worker가 "끝"으로 끝나는 제목은 "10분 뒤 …에 끝나요"로 보내요
+        allDay: false,
+        date: keyOf(sel.end),
+        time: hm(sel.end),
+        minutes: 10,
+        repeat: "none",
+        memo: `${hm(sel.start)}부터 ${name}`,
+        remind: true
+      };
+      setPlans((ps) => [...ps, p]);
+      return finish(`${name} 시작했어요. ${hm(sel.end, ds)} 10분 전에 알려드릴게요`);
+    }
     if (isPlan && sel.end !== null) {
       const title = sel.memo.trim() || label(sel.cat, sel.sub);
       const p: Plan = {
@@ -537,6 +582,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             </button>
           </div>
 
+          {isCross && (
+            <div className="-mt-0.5 rounded-[10px] bg-lav px-3 py-2 text-[13px] leading-5 text-lavInk">
+              <b>지금 하는 일</b>로 시작하고, {hm(sel.end ?? 0, ds)} 10분 전에 끝 알림을 드려요
+            </div>
+          )}
+
           {isPlan && (
             <div className="-mt-0.5 rounded-[10px] bg-lav px-3 py-2 text-[13px] leading-5 text-lavInk">
               지금 뒤 시간이라 <b>일정</b>으로 들어가요. 10분 전에 알려드리고, 오늘 화면 "예정"에서 바로 시작할 수 있어요
@@ -624,8 +675,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 placeholder={isPlan ? `일정 이름 · 안 적으면 "${label(sel.cat, sel.sub)}"` : sel.cat === "work" ? "예) 리콘 주간 점검 · 메일 작성" : "예) 유튜브 지식인사이드 · 경제 편"}
                 className="h-[46px] rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong"
               />
-              {!isPlan && <div className="text-[13px] font-medium">이 시간은 어땠나요? <span className="font-normal text-sub">· 안 골라도 돼요</span></div>}
-              {!isPlan && <div className="grid grid-cols-4 gap-1.5">
+              {!isPlan && !isCross && <div className="text-[13px] font-medium">이 시간은 어땠나요? <span className="font-normal text-sub">· 안 골라도 돼요</span></div>}
+              {!isPlan && !isCross && <div className="grid grid-cols-4 gap-1.5">
                 {RATINGS.map((r) => (
                   <button
                     key={r.id}
@@ -641,7 +692,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           )}
 
           <button onClick={save} disabled={!sel.cat} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-            {!sel.cat ? "분류를 골라주세요" : isPlan ? "일정으로 넣기" : "저장"}
+            {!sel.cat ? "분류를 골라주세요" : isCross ? "지금 하는 일로 시작" : isPlan ? "일정으로 넣기" : "저장"}
           </button>
           {sel.editId && <button onClick={remove} className="-mt-1 min-h-10 text-sm text-sub">이 기록 지우기</button>}
         </Card>
@@ -652,7 +703,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
               <div className="text-base font-bold text-ink">타임라인을 끌어서 골라주세요</div>
               빈 곳을 위아래로 끌어요
               <br />
-              지금 뒤 시간은 일정으로 들어가요
+              지금 뒤는 일정, 지금을 걸치면 지금 하는 일로 시작해요
             </>
           ) : (
             <>
