@@ -1,0 +1,71 @@
+// 시간 계산 (모두 기기의 현지 시간 기준 · 기록 단위 10분)
+export const MIN = 60_000;
+export const STEP = 10 * MIN;
+export const HOUR = 60 * MIN;
+export const DAY = 24 * HOUR;
+
+/** 가장 가까운 10분으로 (11:34 → 11:30, 11:35 → 11:40) */
+export const roundStep = (t: number) => Math.round(t / STEP) * STEP;
+/** 10분 단위로 내림 */
+export const floorStep = (t: number) => Math.floor(t / STEP) * STEP;
+
+export function startOfDay(t: number): number {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+export const endOfDay = (t: number) => {
+  const d = new Date(startOfDay(t));
+  d.setDate(d.getDate() + 1);
+  return d.getTime();
+};
+
+/** 그 주 월요일 0시 */
+export function startOfWeek(t: number): number {
+  const d = new Date(startOfDay(t));
+  const dow = (d.getDay() + 6) % 7; // 월=0 … 일=6
+  d.setDate(d.getDate() - dow);
+  return d.getTime();
+}
+
+/** 하루 뒤 같은 시각 (서머타임 없는 한국에선 DAY를 더해도 같지만 안전하게) */
+export function addDays(t: number, n: number): number {
+  const d = new Date(t);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** 10:40 · 하루 끝(다음 날 0시)은 24:00으로 */
+export function hm(t: number, dayStart?: number): string {
+  if (dayStart !== undefined && t === endOfDay(dayStart)) return "24:00";
+  const d = new Date(t);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 분 → "1:05" (시간:분) */
+export function dur(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / MIN));
+  return `${Math.floor(m / 60)}:${pad(m % 60)}`;
+}
+/** 분 → "42분" / "1시간 5분" */
+export function durKo(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / MIN));
+  const h = Math.floor(m / 60);
+  if (h === 0) return `${m}분`;
+  return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
+}
+
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+export function dateKo(t: number): string {
+  const d = new Date(t);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`;
+}
+
+/** 지난 한 시간 칸 (11:32 → 10:00~11:00) */
+export function lastHour(now: number): [number, number] {
+  const d = new Date(now);
+  d.setMinutes(0, 0, 0);
+  const end = d.getTime();
+  return [end - HOUR, end];
+}

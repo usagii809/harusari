@@ -1,0 +1,28 @@
+// 업데이트 내역 (앱의 나 → 업데이트 내역에 보여요)
+// 새 버전을 낼 때: package.json version을 올리고, 여기 맨 위에 같은 번호로 한 묶음을 더해요.
+export type NoteTag = "새로움" | "바뀜" | "고침";
+
+export interface Release {
+  version: string;
+  date: string;
+  title: string;
+  items: { tag: NoteTag; text: string }[];
+}
+
+export const CHANGELOG: Release[] = [
+  {
+    version: "v0.1.0",
+    date: "12/20",
+    title: "하루살이 시작",
+    items: [
+      { tag: "새로움", text: "\"지금 하는 일\" 카드: 분류를 누르면 바로 바뀌고, 앞 칸은 그 시각에 끝나요" },
+      { tag: "새로움", text: "빠른 입력: 이전이랑 같음 · 10분 단위 나누기 · 비고 자동완성" },
+      { tag: "새로움", text: "\"이 시간은 어땠어?\" 최고야 / 좋아 / 그저 그래 / 최악이야" },
+      { tag: "새로움", text: "오늘 타임라인: 빈 시간을 눌러 바로 채우기" },
+      { tag: "새로움", text: "목표 (독서 하루 30분 · 운동 주 3회 · 공부 주 5시간)와 돌아보기" },
+      { tag: "새로움", text: "백업 파일로 내보내기 · 불러오기" }
+    ]
+  }
+];
+
+export const LATEST = CHANGELOG[0].version;
