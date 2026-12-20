@@ -35,7 +35,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-20d";
+const VERSION = "2026-12-20e";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -127,7 +127,7 @@ async function tick(env, at) {
     const token = await idToken(env, auth, cached, now);
     const plans = await syncPlans(env, token, store, now);
     const care = await syncCare(env, token, careStore, now);
-    const msgs = await decide(now, plans, (from, to) => coveredMs(token, from, to, now), care);
+    const msgs = await decide(now, plans, (from, to, opts) => coveredMs(token, from, to, now, opts), care);
     let changed = !!st.error;
     if (msgs.length) {
       const r = await sendAll(env, subs, msgs);
@@ -180,7 +180,8 @@ async function decide(now, plans, covered, care = []) {
   // 2) 아침 8시: 밤사이 빈 칸
   if (t.h === DND_END) {
     const from = now - DND_END * HOUR;
-    const gap = DND_END * HOUR - (await covered(from, now));
+    // 일어났어요로 수면을 끝낸 뒤는 깨어 있던 시간이라 빈 칸으로 안 셈해요 (앱 v0.9.56)
+    const gap = DND_END * HOUR - (await covered(from, now, { wake: true }));
     if (gap >= 10 * MIN) {
       out.push({
         title: "좋은 아침이에요",
@@ -361,7 +362,7 @@ async function syncCare(env, token, store, now) {
 }
 
 /** from ~ to 사이에 기록된 시간 (ms). 지금 하는 일(end가 null)은 지금까지로 */
-async function coveredMs(token, from, to, now) {
+async function coveredMs(token, from, to, now, opts = {}) {
   const [running, ended] = await Promise.all([
     runQuery(token, "blocks", { unaryFilter: { op: "IS_NULL", field: { fieldPath: "end" } } }),
     runQuery(token, "blocks", { fieldFilter: { field: { fieldPath: "end" }, op: "GREATER_THAN", value: { integerValue: String(from) } } })
@@ -374,6 +375,7 @@ async function coveredMs(token, from, to, now) {
     const s = Math.max(data.start, from);
     const e = Math.min(typeof data.end === "number" ? data.end : now, to);
     if (e > s) spans.push([s, e]);
+    if (opts.wake && data.cat === "sleep" && typeof data.end === "number" && data.end > from && data.end < to) spans.push([data.end, to]);
   }
   return unionMs(spans);
 }

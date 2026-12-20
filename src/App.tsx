@@ -134,8 +134,10 @@ function Main() {
 /** 아침 8시 알림: 그날 00:00 ~ 08:00 빈 칸을 수면으로 채울까요? */
 function askSleep(key: string) {
   const from = parseKey(key);
-  const to = from + 8 * HOUR;
   const now = Date.now();
+  // 일어났어요로 수면을 끝냈으면 그 뒤는 깨어 있던 시간이라 안 채워요 (v0.9.56)
+  const woke = getData().blocks.filter((b) => b.cat === "sleep" && b.end !== null && b.end > from && b.end < from + 8 * HOUR);
+  const to = woke.length ? Math.max(...woke.map((b) => b.end as number)) : from + 8 * HOUR;
   const gaps = gapsIn(getData().blocks, from, to, now);
   const total = gaps.reduce((n, [s, e]) => n + e - s, 0);
   if (!total) return;

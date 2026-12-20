@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, running, switchTo } from "../lib/blocks";
-import { dateKo, endOfDay, hm, startOfDay } from "../lib/time";
+import { dayTimeline, goalProgress, running, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, wakeUp } from "../lib/blocks";
+import { dateKo, durKo, endOfDay, floorStep, hm, startOfDay, STEP } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
@@ -9,7 +9,7 @@ import DayRing from "./DayRing";
 import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
-import type { LogTarget } from "./LogSheet";
+import { Wheel, type LogTarget } from "./LogSheet";
 
 /** 오늘 남은 시간 "1:55:32" (초까지, 1초마다 이 부분만 다시 그려요, v0.9.49) */
 function Left() {
@@ -22,6 +22,7 @@ function Left() {
 export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
+  const [pickSleep, setPickSleep] = useState(false);
   // 타임라인 보기: 목록 / 원형 (v0.9.53). 이 기기에 기억해요
   const [view, setView] = useState<"list" | "ring">(() => {
     try { return localStorage.getItem("harusari:todayView") === "ring" ? "ring" : "list"; } catch { return "list"; }
@@ -39,14 +40,27 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
   const todayPlans = useMemo(() => plansOn(plans, todayKey), [plans, todayKey]);
   // 아직 안 끝난 오늘 시간 일정은 타임라인 끝에 "예정"으로 미리 자리를 잡아둬요
   const ahead = todayPlans.timed.filter((o) => o.end > now);
+  const sleepBtn = sleepButton(blocks, now);
+  const onSleep = () => {
+    if (sleepBtn === "sleep") setBlocks((b) => switchTo(b, SLEEP, Date.now()));
+    else if (sleepBtn === "wake") setBlocks((b) => wakeUp(b, Date.now()));
+    else if (sleepBtn === "pick") setPickSleep(true);
+  };
 
   return (
     <div className="flex flex-col gap-3.5 pt-6">
       <header className="flex flex-col gap-1.5">
         <div className="text-sm text-sub">{dateKo(now)}</div>
-        <h1 className="text-[26px] font-bold tracking-tight">
-          오늘 남은 시간 <Left />
-        </h1>
+        <div className="flex items-center justify-between gap-1">
+          <h1 className="min-w-0 whitespace-nowrap text-[24px] font-bold tracking-tight min-[400px]:text-[26px]">
+            오늘 남은 시간 <Left />
+          </h1>
+          {sleepBtn && (
+            <button onClick={onSleep} className="min-h-9 shrink-0 whitespace-nowrap rounded-lg bg-lav px-2 text-[13px] font-bold text-lavInk">
+              {sleepBtn === "sleep" ? "잘 거예요" : "일어났어요"}
+            </button>
+          )}
+        </div>
         <Bar pct={passed} color="#F4B39A" />
         {todayPlans.allDay.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-1" aria-label="오늘 종일 일정">
@@ -158,7 +172,38 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
         })}
       </Card>
       )}
+      {pickSleep && <SleepPick onClose={() => setPickSleep(false)} />}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
+    </div>
+  );
+}
+
+/** 잘 거예요를 깜빡한 날 아침 "일어났어요": 몇 시에 잤는지 고르면 그때 ~ 지금을 수면으로 (v0.9.56) */
+function SleepPick({ onClose }: { onClose: () => void }) {
+  const { blocks } = useData();
+  const now = useNow();
+  const [lo, hi] = sleepRange(now);
+  const times = useMemo(() => Array.from({ length: (hi - lo) / STEP + 1 }, (_, i) => lo + i * STEP), [lo, hi]);
+  const [t, setT] = useState(() => sleepGuess(blocks, Date.now()));
+  const idx = Math.max(0, Math.min(times.length - 1, times.indexOf(t) < 0 ? times.length - 1 : times.indexOf(t)));
+  const from = times[idx];
+  const save = () => {
+    setBlocks((b) => sleptFrom(b, from, Date.now()));
+    onClose();
+  };
+  return (
+    <div className="fixed inset-0 z-40 flex items-end bg-black/30" onClick={onClose} role="dialog" aria-modal="true" aria-label="몇 시에 주무셨어요?">
+      <div className="safe-bottom mx-auto flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-ground px-5 pt-5" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-[17px] font-bold">몇 시에 주무셨어요?</h2>
+        <div className="relative flex h-[132px] justify-center">
+          <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
+          <Wheel label="잔 시각" items={times.map((x) => hm(x))} index={idx} onChange={(i) => setT(times[i])} />
+        </div>
+        <div className="text-center text-sm text-sub">
+          {hm(from)} ~ {hm(floorStep(now))} · {durKo(floorStep(now) - from)}
+        </div>
+        <button onClick={save} className="mb-3 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장</button>
+      </div>
     </div>
   );
 }

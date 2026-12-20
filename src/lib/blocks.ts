@@ -253,3 +253,54 @@ export function recentMemos(blocks: Block[], text: string, limit = 4): string[] 
   }
   return out;
 }
+
+// ── 잘 거예요 · 일어났어요 (v0.9.56, 12/20 탱이) ──
+
+/** 아침(04~12시)에는 수면이 안 켜져 있어도 "일어났어요" (잘 거예요를 깜빡했을 때) */
+export const WAKE_FROM = 4;
+export const WAKE_TO = 12;
+export const SLEEP = "sleep";
+
+/**
+ * 오늘 화면 맨 위 버튼 하나
+ * - "wake": 수면이 지금 하는 일 → 누르면 지금 끝내요
+ * - "pick": 아침인데 수면 기록이 없어요 → 잔 시각을 골라 그때 ~ 지금을 수면으로
+ * - "sleep": 그 밖 → 누르면 수면을 지금 하는 일로 시작
+ * - null: 아침인데 이미 일어난 기록이 있어요 (아침에 "잘 거예요"는 안 보여요)
+ */
+export function sleepButton(blocks: Block[], now: number): "wake" | "pick" | "sleep" | null {
+  if (running(blocks)?.cat === SLEEP) return "wake";
+  const h = new Date(now).getHours();
+  if (h < WAKE_FROM || h >= WAKE_TO) return "sleep";
+  const since = startOfDay(now) + WAKE_FROM * 3_600_000 - 12 * 3_600_000;
+  const slept = blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > since);
+  return slept ? null : "pick";
+}
+
+/** 일어났어요 (수면이 켜져 있을 때): 지금(10분 반올림)에 끝내요 */
+export const wakeUp = (blocks: Block[], now: number) => (running(blocks)?.cat === SLEEP ? stopRunning(blocks, now) : blocks);
+
+/** 잔 시각 고르기의 범위: 전날 18:00 ~ 지금 10분 전 */
+export function sleepRange(now: number): [number, number] {
+  return [startOfDay(now) - 6 * 3_600_000, Math.max(startOfDay(now) - 6 * 3_600_000, floorStep(now) - STEP)];
+}
+
+/** 잔 시각 기본값: 오늘 04시 전 마지막으로 끝난 기록 끝, 없으면 전날 23:30 */
+export function sleepGuess(blocks: Block[], now: number): number {
+  const [lo, hi] = sleepRange(now);
+  const cut = startOfDay(now) + WAKE_FROM * 3_600_000;
+  let t = -Infinity;
+  for (const b of blocks) if (b.end !== null && b.end <= cut && b.end > t) t = b.end;
+  if (t < lo) t = startOfDay(now) - 30 * 60_000;
+  return Math.max(lo, Math.min(hi, floorStep(t)));
+}
+
+/**
+ * 깜빡하고 잔 날 아침 "일어났어요": from(잔 시각) ~ 지금의 빈 칸을 수면으로 채워요.
+ * 그 전에 켜둔 지금 하는 일(밤에 켜두고 잔 휴식 같은)은 from에 끝내요. 아침에 켠 일은 그대로
+ */
+export function sleptFrom(blocks: Block[], from: number, now: number): Block[] {
+  const cur = running(blocks);
+  const b = cur && cur.start < from ? blocks.map((x) => (x.id === cur.id ? { ...x, end: from } : x)) : blocks;
+  return fillGaps(b, from, floorStep(now), SLEEP, now);
+}

@@ -211,11 +211,18 @@ describe("매시 정각", () => {
 describe("아침 8시 · 밤 10시", () => {
   it("8시: 밤사이 빈 칸을 수면으로 채울지 물어봐요", async () => {
     const { dev, env } = await setup();
-    db.blocks = [block("s", at("2026-12-20", "23:30"), at("2026-12-21", "06:00"), "sleep")];
+    db.blocks = [block("s", at("2026-12-21", "02:00"), at("2026-12-21", "08:00"), "sleep")];
     await tick(env, at("2026-12-21", "08:00"));
     const n = await open(dev, pushes[0].body);
     expect(n.body).toBe("밤사이 비어 있는 2시간을 수면으로 채울까요? 눌러서 확인해 주세요");
     expect(n.url).toBe("./?sleep=2026-12-21");
+  });
+
+  it("8시: 일어났어요로 수면을 끝냈으면 그 뒤는 안 물어봐요", async () => {
+    const { env } = await setup();
+    db.blocks = [block("s", at("2026-12-20", "23:30"), at("2026-12-21", "06:50"), "sleep")];
+    await tick(env, at("2026-12-21", "08:00"));
+    expect(pushes).toHaveLength(0);
   });
 
   it("8시: 수면이 아직 이어지고 있으면 안 물어봐요", async () => {

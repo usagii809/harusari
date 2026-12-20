@@ -699,7 +699,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 }
 
 /** 시각 휠: 위아래로 굴려 고르기 (스크롤 스냅). 고를 수 없는 값이면 저절로 제자리로 돌아가요 */
-function Wheel({ items, index, onChange, label }: { items: string[]; index: number; onChange: (i: number) => void; label: string }) {
+export function Wheel({ items, index, onChange, label }: { items: string[]; index: number; onChange: (i: number) => void; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const idx = useRef(index);
   idx.current = index;

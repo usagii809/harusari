@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, roomAt, startAt, startBase, stopRunning, subTotals, switchTo, totals } from "./blocks";
+import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -217,5 +217,45 @@ describe("roomAt (빠른 입력이 기록을 넘지 않게, v0.7.30)", () => {
     const run = [{ id: "r", start: 6 * H0, end: null, cat: "read", memo: "" }];
     expect(roomAt(run, 7 * H0, 8 * H0)).toBeNull();
     expect(roomAt(run, 5 * H0, 8 * H0)).toEqual([-Infinity, 6 * H0]);
+  });
+});
+
+describe("잘 거예요 · 일어났어요", () => {
+  it("버튼: 수면 중이면 일어났어요, 밤 · 낮이면 잘 거예요", () => {
+    expect(sleepButton([blk("s", at(23, 30, 20), null, "sleep")], at(7, 0, 21))).toBe("wake");
+    expect(sleepButton([], at(22, 50))).toBe("sleep");
+    expect(sleepButton([], at(1, 0))).toBe("sleep");
+    expect(sleepButton([], at(15, 0))).toBe("sleep");
+  });
+  it("버튼: 아침에 수면 기록이 없으면 잔 시각 고르기, 이미 일어났으면 안 보여요", () => {
+    expect(sleepButton([blk("r", at(21, 0, 20), at(23, 0, 20), "rest")], at(7, 40, 21))).toBe("pick");
+    expect(sleepButton([blk("s", at(23, 30, 20), at(6, 50, 21), "sleep")], at(7, 40, 21))).toBeNull();
+    // 그저께 수면은 상관없어요
+    expect(sleepButton([blk("s", at(23, 0, 19), at(7, 0, 20), "sleep")], at(7, 40, 21))).toBe("pick");
+  });
+  it("일어났어요: 수면을 지금(반올림)에 끝내요, 수면이 아니면 그대로", () => {
+    const out = wakeUp([blk("s", at(23, 30, 20), null, "sleep")], at(7, 36, 21));
+    expect(out[0].end).toBe(at(7, 40, 21));
+    const b = [blk("r", at(7, 0, 21), null, "rest")];
+    expect(wakeUp(b, at(7, 36, 21))).toBe(b);
+  });
+  it("잔 시각 기본값: 밤 마지막 기록 끝, 없으면 23:30", () => {
+    expect(sleepGuess([blk("r", at(21, 0, 20), at(23, 50, 20), "rest")], at(7, 40, 21))).toBe(at(23, 50, 20));
+    expect(sleepGuess([], at(7, 40, 21))).toBe(at(23, 30, 20));
+    expect(sleepRange(at(7, 43, 21))).toEqual([at(18, 0, 20), at(7, 30, 21)]);
+  });
+  it("깜빡하고 잔 날: 잔 시각 ~ 지금 빈 칸을 수면으로, 밤에 켜둔 일은 그때 끝내요", () => {
+    const out = sleptFrom([blk("r", at(22, 0, 20), null, "rest")], at(23, 30, 20), at(7, 43, 21));
+    expect(out.map((b) => [b.cat, b.start, b.end])).toEqual([
+      ["rest", at(22, 0, 20), at(23, 30, 20)],
+      ["sleep", at(23, 30, 20), at(7, 40, 21)]
+    ]);
+  });
+  it("깜빡하고 잔 날: 아침에 켠 일은 그대로, 그 앞까지만 수면", () => {
+    const out = sleptFrom([blk("w", at(7, 20, 21), null, "wash")], at(0, 10, 21), at(7, 43, 21));
+    expect(out.map((b) => [b.cat, b.start, b.end])).toEqual([
+      ["sleep", at(0, 10, 21), at(7, 20, 21)],
+      ["wash", at(7, 20, 21), null]
+    ]);
   });
 });
