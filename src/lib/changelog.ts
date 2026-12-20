@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.7.30",
+    date: "12/20",
+    title: "기록끼리 안 겹치게",
+    items: [
+      { tag: "바뀜", text: "빠른 입력에서 시간을 끌어 고를 때 이미 적은 기록 위로는 넘어가지 않아요. 예전엔 저장하면 겹친 기록이 잘려 나갔어요" },
+      { tag: "바뀜", text: "기록 위에서 끌기 시작하면 아무 일도 안 일어나요. 그 기록을 고치려면 한 번 눌러 주세요" }
+    ]
+  },
+  {
     version: "v0.7.29",
     date: "12/20",
     title: "화면 흔들림 고침",

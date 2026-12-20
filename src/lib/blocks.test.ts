@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, startAt, startBase, stopRunning, subTotals, switchTo, totals } from "./blocks";
+import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, roomAt, startAt, startBase, stopRunning, subTotals, switchTo, totals } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -195,5 +195,27 @@ describe("세부 · 비고 칩", () => {
       blk("e", at(13, 0, 19), at(14, 0, 19), "read", "독서 메모")
     ];
     expect(catMemos(bs, "work", at(15))).toEqual(["리콘 주간 점검", "회의", "메일 작성"]);
+  });
+});
+
+describe("roomAt (빠른 입력이 기록을 넘지 않게, v0.7.30)", () => {
+  const H0 = 3_600_000;
+  const bs = [
+    { id: "a", start: 1 * H0, end: 2 * H0, cat: "work", memo: "" },
+    { id: "b", start: 4 * H0, end: 5 * H0, cat: "meal", memo: "" }
+  ];
+  it("빈 자리는 앞 기록 끝 ~ 뒤 기록 시작", () => {
+    expect(roomAt(bs, 3 * H0, 10 * H0)).toEqual([2 * H0, 4 * H0]);
+    expect(roomAt(bs, 2 * H0, 10 * H0)).toEqual([2 * H0, 4 * H0]);
+  });
+  it("기록 안이면 null, 앞뒤가 없으면 Infinity", () => {
+    expect(roomAt(bs, 1.5 * H0, 10 * H0)).toBeNull();
+    expect(roomAt(bs, 0, 10 * H0)).toEqual([-Infinity, 1 * H0]);
+    expect(roomAt(bs, 6 * H0, 10 * H0)).toEqual([5 * H0, Infinity]);
+  });
+  it("지금 하는 일은 지금까지 막아요", () => {
+    const run = [{ id: "r", start: 6 * H0, end: null, cat: "read", memo: "" }];
+    expect(roomAt(run, 7 * H0, 8 * H0)).toBeNull();
+    expect(roomAt(run, 5 * H0, 8 * H0)).toEqual([-Infinity, 6 * H0]);
   });
 });

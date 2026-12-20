@@ -99,6 +99,22 @@ export function clip(blocks: Block[], from: number, to: number, now: number): Bl
     .map((b) => ({ ...b, start: Math.max(b.start, from), end: b.end === null ? b.end : Math.min(b.end, to) }));
 }
 
+/**
+ * t가 들어 있는 빈 자리 [앞 기록 끝, 뒤 기록 시작] (v0.7.30). t가 기록 안이면 null.
+ * 빠른 입력에서 끌기 · 손잡이 · 휠이 이미 적은 기록을 넘지 못하게 막을 때 써요 (앞뒤가 없으면 ±Infinity)
+ */
+export function roomAt(blocks: Block[], t: number, now: number): [number, number] | null {
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (const b of blocks) {
+    const e = endOf(b, now);
+    if (b.start <= t && t < e) return null;
+    if (e <= t && e > lo) lo = e;
+    if (b.start > t && b.start < hi) hi = b.start;
+  }
+  return [lo, hi];
+}
+
 /** from ~ to 사이 빈 칸들 (지금 이후는 빼요). 지금 하는 일은 지금까지 채운 걸로 봐요 */
 export function gapsIn(blocks: Block[], from: number, to: number, now: number): [number, number][] {
   const end = Math.min(to, Math.max(from, floorStep(now)));

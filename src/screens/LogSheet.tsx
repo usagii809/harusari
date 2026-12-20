@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, running, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, roomAt, running, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
 import type { Block, Rating } from "../lib/types";
@@ -11,12 +11,13 @@ import { Card, Dot, Sheet } from "../ui/parts";
 //   끄는 동안 왼쪽에 시작 · 끝 시각표가 같이 움직여요
 // - 아래: 시작 · 끝 버튼 → 휠로 정확히 (타임라인과 같이 바뀌어요) → 분류 → 세부 → 비고 칩 → 저장
 // - 평가 · 긴 비고는 "+ 더 적기"로 접어둬요
+// - 이미 적은 기록 위로는 끌 수 없어요 (v0.7.30). 고칠 땐 그 기록을 눌러서. 예전엔 새 칸이 이겨서 겹친 기록이 잘려 나갔어요
 // - 저장하면 창은 그대로라서 지난 기록을 이어서 몰아 쓸 수 있어요 (기록을 눌러 고치러 왔을 때만 닫혀요)
 
 export type LogTarget = { kind: "new" } | { kind: "range"; start: number; end: number } | { kind: "edit"; id: string };
 
-/** 고른 칸 (editId가 있으면 그 기록을 고치는 중) */
-interface Sel { start: number; end: number | null; cat: string; sub: string; memo: string; rating?: Rating; editId?: string }
+/** 고른 칸 (editId가 있으면 그 기록을 고치는 중, overId는 날을 넘는 기록의 그날 부분을 고칠 때 그 기록 id) */
+interface Sel { start: number; end: number | null; cat: string; sub: string; memo: string; rating?: Rating; editId?: string; overId?: string }
 
 const RH = 12; // 10분 한 줄 높이 (px)
 const WIN = 4 * HOUR; // 처음 보여줄 길이
@@ -33,7 +34,7 @@ const fromBlock = (b: Block, keepId: boolean): Sel => ({
 function selOf(b: Block, ds: number): Sel {
   const de = endOfDay(ds);
   if (b.start >= ds && (b.end === null || b.end <= de)) return fromBlock(b, true);
-  return fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end === null ? null : Math.min(b.end, de) }, false);
+  return { ...fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end === null ? null : Math.min(b.end, de) }, false), overId: b.id };
 }
 
 /** 처음 열 때: 어느 날 · 어느 칸을 고를지 */
@@ -105,6 +106,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const shown = useMemo(() => clip(others, ds, de, now), [others, ds, de, now]);
   const gaps = useMemo(() => gapsIn(others, ds, de, now), [others, ds, de, now]);
 
+  // 고른 칸이 넘으면 안 되는 기록들 (고치는 기록 · 날을 넘는 기록 자신은 빼요)
+  const walls = useMemo(() => others.filter((b) => b.id !== sel?.overId), [others, sel?.overId]);
+  /** t가 들어 있는 빈 자리 (그날 · 지금까지로 자름). 기록 안이면 null */
+  const room = (t: number): [number, number] | null => {
+    const r = roomAt(walls, t, now);
+    return r ? [Math.max(ds, r[0]), Math.min(maxEnd, r[1])] : null;
+  };
+
   const rows = Math.round((win[1] - win[0]) / STEP);
   const height = rows * RH;
   const yOf = (t: number) => ((Math.max(win[0], Math.min(win[1], t)) - win[0]) / STEP) * RH;
@@ -167,7 +176,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       setSel((s) => {
         if (!s) return s;
         const hi = s.end === null ? Math.max(s.start, floorStep(now)) : s.end - STEP;
-        const v = Math.max(ds, Math.min(snap(r), hi));
+        const v = Math.max(room(s.start)?.[0] ?? ds, Math.min(snap(r), hi));
         return v === s.start ? s : { ...s, start: v };
       });
       return;
@@ -175,16 +184,19 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     if (d.mode === "end") {
       setSel((s) => {
         if (!s || s.end === null) return s;
-        const v = Math.min(maxEnd, Math.max(snap(r), s.start + STEP));
+        const v = Math.min(room(s.start)?.[1] ?? maxEnd, Math.max(snap(r), s.start + STEP));
         return v === s.end ? s : { ...s, end: v };
       });
       return;
     }
     const rr = Math.floor(r);
     if (rr === d.anchor && !d.moved) return;
-    d.moved = true;
-    const s = tAt(Math.min(d.anchor, rr));
-    const en = Math.min(maxEnd, tAt(Math.max(d.anchor, rr) + 1));
+    // 기록 위에서 시작한 끌기는 새 칸을 만들지 않아요 (그 기록을 고치려면 한 번 누르기)
+    d.moved = true; // 끌었으면 손을 떼도 "한 번 누르기"로 치지 않아요
+    const rm = room(tAt(d.anchor));
+    if (!rm) return;
+    const s = Math.max(rm[0], tAt(Math.min(d.anchor, rr)));
+    const en = Math.min(rm[1], tAt(Math.max(d.anchor, rr) + 1));
     if (en > s) {
       setSel({ start: s, end: en, ...d.keep });
       setDone("");
@@ -214,16 +226,18 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const setStart = (v: number) =>
     setSel((s) => {
       if (!s) return s;
-      const hi = s.end === null ? Math.max(s.start, floorStep(now)) : maxEnd - STEP;
-      const start = Math.max(ds, Math.min(v, hi));
+      const rm = room(s.start) ?? [ds, maxEnd];
+      const hi = s.end === null ? Math.max(s.start, floorStep(now)) : rm[1] - STEP;
+      const start = Math.max(rm[0], Math.min(v, hi));
       let end = s.end;
-      if (end !== null && end <= start) end = Math.min(maxEnd, start + STEP);
+      if (end !== null && end <= start) end = Math.min(rm[1], start + STEP);
       return { ...s, start, end };
     });
   const setEnd = (v: number) =>
     setSel((s) => {
       if (!s || s.end === null) return s;
-      const end = Math.max(ds + STEP, Math.min(v, maxEnd));
+      const rm = room(s.start) ?? [ds, maxEnd];
+      const end = Math.max(rm[0] + STEP, Math.min(v, rm[1]));
       return { ...s, start: Math.min(s.start, end - STEP), end };
     });
   const wheelVal = sel ? (wheel === "end" ? selEnd : sel.start) : ds;
