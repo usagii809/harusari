@@ -39,11 +39,14 @@ function SyncCard() {
   };
   return (
     <Card className="overflow-hidden">
-      <div className="px-4 pb-1 pt-3 text-[13px] text-sub">동기화</div>
-      <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]">
-        <span>상태</span>
-        <span className="flex items-center gap-2 text-sub"><span aria-hidden className={`h-2 w-2 rounded-full ${TONE[st.tone]}`} />{st.text}</span>
-      </div>
+      <div className="px-4 pb-1 pt-3 text-[13px] text-sub">계정</div>
+      {/* 맞춰진 상태면 안 보여요. 오프라인 · 올리는 중 · 오류일 때만 (v0.9.44, 12/20 탱이) */}
+      {st.tone !== "ok" && (
+        <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]">
+          <span>동기화</span>
+          <span className="flex items-center gap-2 text-sub"><span aria-hidden className={`h-2 w-2 rounded-full ${TONE[st.tone]}`} />{st.text}</span>
+        </div>
+      )}
       {v.status === "error" && v.error && <p role="status" className="border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-accent">{v.error}</p>}
       <button onClick={out} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>로그아웃</span><span className="text-sub">›</span></button>
     </Card>

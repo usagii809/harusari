@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.44",
+    date: "12/20",
+    title: "동기화 상태 숨기기",
+    items: [
+      { tag: "바뀜", text: "나 화면의 동기화 상태는 잘 맞춰졌을 때는 안 보여요. 오프라인이거나 아직 못 올린 기록이 있을 때만 보여요" }
+    ]
+  },
+  {
     version: "v0.9.43",
     date: "12/20",
     title: "설명 문구 정리",
