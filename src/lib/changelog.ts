@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.50",
+    date: "12/20",
+    title: "빠른 입력: 평가도 늘 보이기",
+    items: [
+      { tag: "바뀜", text: "평가도 \"+ 평가\"를 누르지 않아도 바로 보여요" }
+    ]
+  },
+  {
     version: "v0.9.49",
     date: "12/20",
     title: "빠른 입력: 비고 칸 늘 보이기",

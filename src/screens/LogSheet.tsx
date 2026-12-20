@@ -12,7 +12,7 @@ import PlanSheet from "./PlanSheet";
 // - 위: 하루 세로 타임라인 (10분 눈금). 빈 곳을 끌어 고르기 · 빈 시간 한 번 누르면 통째로 · 고른 칸 위아래 손잡이로 늘이고 줄이기
 //   끄는 동안 왼쪽에 시작 · 끝 시각표가 같이 움직여요
 // - 아래: 시작 · 끝 버튼 → 휠로 정확히 (타임라인과 같이 바뀌어요) → 분류 → 세부 → 비고 칩 → 저장
-// - 비고 칸은 늘 보여요 (v0.9.49, 탱이). 평가만 "+ 평가"로 접어둬요
+// - 비고 칸 · 평가는 늘 보여요 (v0.9.49 · v0.9.50, 탱이)
 // - 이미 적은 기록 위로는 끌 수 없어요 (v0.7.30). 고칠 땐 그 기록을 눌러서. 예전엔 새 칸이 이겨서 겹친 기록이 잘려 나갔어요
 // - 저장하면 창은 그대로라서 지난 기록을 이어서 몰아 쓸 수 있어요 (기록을 눌러 고치러 왔을 때만 닫혀요)
 // - 끌어서 새 칸 고르기는 오른쪽 위 "추가"를 누른 뒤에만 (v0.8.34). 그 전엔 타임라인 안을 끌어도 화면이 스크롤돼요.
@@ -92,7 +92,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const [win, setWin] = useState<[number, number]>(() => initialWin(first.day, first.sel, Date.now()));
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
   const [allCats, setAllCats] = useState(false);
-  const [extra, setExtra] = useState(false);
   const [done, setDone] = useState("");
   /** "추가"를 누른 뒤에만 타임라인을 끌어 새 칸을 골라요 (그 전엔 화면 스크롤) */
   const [adding, setAdding] = useState(false);
@@ -350,7 +349,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   /** 지금을 걸친 칸이면 지금 하는 일로 시작 + 끝 시각 일정 */
   const isCross = !!sel && crossLo !== null && sel.end !== null && sel.start < planFrom && sel.end > recEnd;
   const isPlan = !!sel && isToday && sel.end !== null && !sel.editId && !isCross && sel.end > recEnd;
-  const showRating = !!sel && !isPlan && !isCross && (extra || !!sel.rating);
+  const showRating = !!sel && !isPlan && !isCross;
   const save = () => {
     if (!sel?.cat) return;
     if (isCross && sel.end !== null) {
@@ -664,11 +663,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 placeholder={isPlan ? `일정 이름 · 안 적으면 "${label(sel.cat, sel.sub)}"` : sel.cat === "work" ? "예) 리콘 주간 점검 · 메일 작성" : "예) 유튜브 지식인사이드 · 경제 편"}
                 className="h-[46px] rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong"
               />
-              {!isPlan && !isCross && !showRating && (
-                <button onClick={() => setExtra(true)} className="min-h-8 self-start rounded-full border border-dashed border-[#D9D4C9] bg-white px-3 text-[13px] text-sub">
-                  + 평가
-                </button>
-              )}
               {showRating && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}
               {showRating && <div className="grid grid-cols-4 gap-1.5">
                 {RATINGS.map((r) => (
