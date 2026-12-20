@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { firebaseConfig } from "./firebaseConfig";
 import { onLocalChange } from "./store";
-import { changedIds, sameProfile } from "./syncCore";
+import { changedIds, changedPlanIds, sameProfile } from "./syncCore";
 
 const META_KEY = "harusari:sync";
 
@@ -17,17 +17,32 @@ export interface SyncMeta {
   profileDirty: number;
   /** 서버에서 마지막으로 받은 수정 시각 (ms). 다음엔 이 뒤로 바뀐 것만 받아요 */
   cursor: number;
+  /** 일정: 아직 못 올린 일정 id → 순번 (v0.4.0) */
+  planDirty: Record<string, number>;
+  /** 일정: 서버에서 마지막으로 받은 수정 시각 (ms) */
+  planCursor: number;
 }
+
+const EMPTY: SyncMeta = { dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0 };
+/** 아직 못 올린 개수 (기록 + 일정 + 목표) */
+export const pendingOf = (m: SyncMeta) => Object.keys(m.dirty).length + Object.keys(m.planDirty).length + (m.profileDirty ? 1 : 0);
 
 function loadMeta(): SyncMeta {
   try {
     const raw = localStorage.getItem(META_KEY);
     if (raw) {
       const m = JSON.parse(raw) as Partial<SyncMeta>;
-      return { uid: m.uid, dirty: m.dirty ?? {}, profileDirty: m.profileDirty ?? 0, cursor: m.cursor ?? 0 };
+      return {
+        uid: m.uid,
+        dirty: m.dirty ?? {},
+        profileDirty: m.profileDirty ?? 0,
+        cursor: m.cursor ?? 0,
+        planDirty: m.planDirty ?? {},
+        planCursor: m.planCursor ?? 0
+      };
     }
   } catch { /* 못 읽으면 새로 */ }
-  return { dirty: {}, profileDirty: 0, cursor: 0 };
+  return { ...EMPTY };
 }
 
 let meta: SyncMeta = loadMeta();
@@ -38,7 +53,7 @@ export const getMeta = () => meta;
 export function setMeta(fn: (m: SyncMeta) => SyncMeta) {
   meta = fn(meta);
   try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 저장 공간 없음 */ }
-  publish({ pending: Object.keys(meta.dirty).length + (meta.profileDirty ? 1 : 0) });
+  publish({ pending: pendingOf(meta) });
 }
 
 /** 바뀐 게 생기면 sync.ts가 올리도록 불러요 */
@@ -49,13 +64,16 @@ export const onDirty = (h: (() => void) | null) => { flushHook = h; };
 onLocalChange((prev, next) => {
   if (!meta.uid) return;
   const ids = changedIds(prev.blocks, next.blocks);
+  const pids = changedPlanIds(prev.plans, next.plans);
   const profile = !sameProfile(prev, next);
-  if (!ids.length && !profile) return;
+  if (!ids.length && !pids.length && !profile) return;
   const s = nextSeq();
   setMeta((m) => {
     const dirty = { ...m.dirty };
     for (const id of ids) dirty[id] = s;
-    return { ...m, dirty, profileDirty: profile ? s : m.profileDirty };
+    const planDirty = { ...m.planDirty };
+    for (const id of pids) planDirty[id] = s;
+    return { ...m, dirty, planDirty, profileDirty: profile ? s : m.profileDirty };
   });
   flushHook?.();
 });
@@ -83,7 +101,7 @@ export interface SyncView {
 
 let view: SyncView = {
   status: firebaseConfig ? "loading" : "off",
-  pending: Object.keys(meta.dirty).length + (meta.profileDirty ? 1 : 0)
+  pending: pendingOf(meta)
 };
 const subs = new Set<() => void>();
 export function publish(p: Partial<SyncView>) {

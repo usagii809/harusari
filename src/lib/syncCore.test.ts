@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AppData, Block } from "./types";
-import { applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, sameProfile } from "./syncCore";
+import type { AppData, Block, Plan } from "./types";
+import { applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, sameProfile } from "./syncCore";
 
 const H = 3_600_000;
 const b = (id: string, start: number, end: number | null, cat = "read", memo = ""): Block => ({ id, start, end, cat, memo });
@@ -83,7 +83,7 @@ describe("fixRunning", () => {
 });
 
 describe("목표 · 이름", () => {
-  const d: AppData = { v: 1, blocks: [], goals: [{ id: "g", cat: "read", kind: "day", minutes: 30 }], name: "탱이" };
+  const d: AppData = { v: 1, blocks: [], goals: [{ id: "g", cat: "read", kind: "day", minutes: 30 }], plans: [], name: "탱이" };
   it("서버 것으로 바꿔요", () => {
     const out = applyRemoteProfile(d, { goals: [{ id: "g", cat: "read", kind: "day", minutes: 60 }], name: null });
     expect(out.goals[0].minutes).toBe(60);
@@ -102,5 +102,33 @@ describe("기타", () => {
   });
   it("chunk는 450개씩 나눠요", () => {
     expect(chunk(Array.from({ length: 1000 }, (_, i) => i)).map((c) => c.length)).toEqual([450, 450, 100]);
+  });
+});
+
+describe("일정 문서", () => {
+  const timed: Plan = { id: "p1", title: "저녁 예약", allDay: false, date: "2026-12-23", time: "19:00", minutes: 90, repeat: "none", memo: "", remind: true, cat: "meal" };
+  const allDay: Plan = { id: "p2", title: "강릉 여행", allDay: true, date: "2026-12-24", endDate: "2026-12-26", repeat: "none", memo: "" };
+  const bday: Plan = { id: "p3", title: "와이프 생일", allDay: true, date: "2026-12-23", repeat: "yearly", memo: "케이크" };
+
+  it("왕복해도 그대로예요", () => {
+    for (const p of [timed, allDay, bday]) expect(docToPlan(p.id, { ...planToDoc(p) })).toEqual(p);
+  });
+  it("종일 일정에 남은 시각 · 알림은 문서에 안 실어요", () => {
+    const d = planToDoc({ ...allDay, time: "10:00", remind: true });
+    expect(d.time).toBeNull();
+    expect(d.remind).toBe(false);
+  });
+  it("이상한 문서 · 지운 문서는 null", () => {
+    expect(docToPlan("x", { deleted: true })).toBeNull();
+    expect(docToPlan("x", { ...planToDoc(timed), time: "25:00" })).toBeNull();
+    expect(docToPlan("x", { ...planToDoc(allDay), date: "2026-02-30" })).toBeNull();
+  });
+  it("바뀐 일정 id · 서버 반영 (못 올린 건 이 기기 것)", () => {
+    expect(changedPlanIds([timed, allDay], [{ ...timed, title: "저녁" }, bday]).sort()).toEqual(["p1", "p2", "p3"]);
+    const local = [timed];
+    const docs = [{ id: "p1", data: { deleted: true } }, { id: "p2", data: { ...planToDoc(allDay) } }];
+    expect(applyRemotePlans(local, docs, new Set()).map((p) => p.id)).toEqual(["p2"]);
+    expect(applyRemotePlans(local, docs, new Set(["p1"])).map((p) => p.id)).toEqual(["p1", "p2"]);
+    expect(applyRemotePlans(local, [{ id: "p1", data: { ...planToDoc(timed) } }], new Set())).toBe(local);
   });
 });

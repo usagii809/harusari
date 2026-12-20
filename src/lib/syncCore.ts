@@ -5,10 +5,12 @@
 //   - u: 서버가 찍는 마지막 수정 시각. 앱을 열면 "u가 지난번 이후인 문서"만 받아와요 (읽기 횟수 아끼기)
 //   - 지운 기록은 문서를 없애지 않고 deleted: true 로 남겨요. 그래야 다른 기기도 지운 걸 알아요
 // users/{uid}/meta/profile 문서 하나 = 목표 · 이름
+// users/{uid}/plans/{일정 id} 문서 하나 = 일정 하나 (기록과 똑같이 u · deleted로 맞춰요, v0.4.0)
 //
 // 충돌 규칙: 이 기기에서 바꿨는데 아직 서버에 못 올린 기록(dirty)은 이 기기 것이 이기고,
 // 나머지는 서버에서 온 게 이겨요.
-import type { AppData, Block, Goal, Rating } from "./types";
+import { isKey, isTime } from "./plans";
+import type { AppData, Block, Goal, Plan, Rating, Repeat } from "./types";
 
 const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
 
@@ -122,4 +124,96 @@ export function chunk<T>(arr: T[], size = 450): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
+}
+
+// ---- 일정 (plans) ----
+
+const REPEATS: Repeat[] = ["none", "weekly", "yearly"];
+
+export interface PlanDoc {
+  title: string;
+  allDay: boolean;
+  date: string;
+  endDate: string | null;
+  time: string | null;
+  minutes: number | null;
+  repeat: Repeat;
+  memo: string;
+  remind: boolean;
+  cat: string | null;
+  deleted: false;
+}
+
+export const planToDoc = (p: Plan): PlanDoc => ({
+  title: p.title,
+  allDay: p.allDay,
+  date: p.date,
+  endDate: p.allDay ? p.endDate ?? null : null,
+  time: p.allDay ? null : p.time ?? null,
+  minutes: p.allDay ? null : p.minutes ?? null,
+  repeat: p.repeat,
+  memo: p.memo,
+  remind: !p.allDay && !!p.remind,
+  cat: p.allDay ? null : p.cat ?? null,
+  deleted: false
+});
+
+export const samePlan = (a: Plan, b: Plan) => a === b || JSON.stringify(planToDoc(a)) === JSON.stringify(planToDoc(b));
+
+/** 서버 문서 → 일정. 지운 일정이거나 모양이 이상하면 null */
+export function docToPlan(id: string, d: Record<string, unknown>): Plan | null {
+  if (d.deleted === true) return null;
+  const { title, allDay, date, endDate, time, minutes, repeat, memo, remind, cat } = d;
+  if (typeof title !== "string" || typeof allDay !== "boolean" || !isKey(date)) return null;
+  if (!allDay && !isTime(time)) return null;
+  const p: Plan = {
+    id,
+    title,
+    allDay,
+    date,
+    repeat: (REPEATS as unknown[]).includes(repeat) ? (repeat as Repeat) : "none",
+    memo: typeof memo === "string" ? memo : ""
+  };
+  if (allDay) {
+    if (isKey(endDate) && endDate > date) p.endDate = endDate;
+  } else {
+    p.time = time as string;
+    p.minutes = typeof minutes === "number" && minutes > 0 ? minutes : 60;
+    if (remind === true) p.remind = true;
+    if (typeof cat === "string" && cat) p.cat = cat;
+  }
+  return p;
+}
+
+/** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 일정 id */
+export function changedPlanIds(prev: Plan[], next: Plan[]): string[] {
+  if (prev === next) return [];
+  const before = new Map(prev.map((p) => [p.id, p]));
+  const out: string[] = [];
+  for (const p of next) {
+    const q = before.get(p.id);
+    if (!q || !samePlan(q, p)) out.push(p.id);
+    before.delete(p.id);
+  }
+  for (const id of before.keys()) out.push(id);
+  return out;
+}
+
+/** 서버에서 온 일정 문서들 반영 (dirty는 건드리지 않아요). 바뀐 게 없으면 같은 배열 */
+export function applyRemotePlans(plans: Plan[], docs: RemoteDoc[], dirty: ReadonlySet<string>): Plan[] {
+  if (!docs.length) return plans;
+  const map = new Map(plans.map((p) => [p.id, p]));
+  let changed = false;
+  for (const { id, data } of docs) {
+    if (dirty.has(id)) continue;
+    const np = docToPlan(id, data);
+    const cur = map.get(id);
+    if (!np) {
+      if (cur) { map.delete(id); changed = true; }
+    } else if (!cur || !samePlan(cur, np)) {
+      map.set(id, np);
+      changed = true;
+    }
+  }
+  return changed ? [...map.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) : plans;
 }

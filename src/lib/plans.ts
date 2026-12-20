@@ -1,0 +1,176 @@
+// 일정 계산: 날짜 문자열 · 반복 펼치기 · 그날 일정 · 다가오는 일정
+// 날짜는 "YYYY-MM-DD"(기기 현지 날짜), 시각은 "HH:MM"으로 저장해요. types.ts의 Plan 설명 참고.
+import type { Plan, Repeat } from "./types";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** ms → "YYYY-MM-DD" (현지 날짜) */
+export function keyOf(t: number): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "YYYY-MM-DD" → 그날 0시 (ms) */
+export function parseKey(key: string): number {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+
+/** 날짜에 n일 더하기 */
+export function addKey(key: string, n: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return keyOf(new Date(y, m - 1, d + n).getTime());
+}
+
+/** a → b 며칠 (b가 앞이면 음수) */
+export function diffDays(a: string, b: string): number {
+  const [ay, am, ad] = a.split("-").map(Number);
+  const [by, bm, bd] = b.split("-").map(Number);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
+}
+
+export const isKey = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && keyOf(parseKey(s)) === s;
+export const isTime = (s: unknown): s is string => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+/** 일정이 차지하는 날 수 (종일 여러 날만 2일 이상) */
+export function spanDays(p: Plan): number {
+  if (!p.allDay || !p.endDate) return 1;
+  return Math.max(1, diffDays(p.date, p.endDate) + 1);
+}
+
+/** 한 번 일어나는 일정 (반복 일정은 날마다 따로) */
+export interface Occ {
+  plan: Plan;
+  /** 이번 회차 첫날 · 마지막 날 */
+  startKey: string;
+  endKey: string;
+  /** 시간 일정의 시작 · 끝 (ms). 종일이면 그 기간의 0시 ~ 다음 날 0시 */
+  start: number;
+  end: number;
+}
+
+function occAt(p: Plan, startKey: string): Occ {
+  const endKey = addKey(startKey, spanDays(p) - 1);
+  if (p.allDay) return { plan: p, startKey, endKey, start: parseKey(startKey), end: parseKey(addKey(endKey, 1)) };
+  const [h, mi] = (p.time ?? "00:00").split(":").map(Number);
+  const [y, m, d] = startKey.split("-").map(Number);
+  const start = new Date(y, m - 1, d, h, mi).getTime();
+  return { plan: p, startKey, endKey, start, end: start + Math.max(10, p.minutes ?? 60) * 60_000 };
+}
+
+/** 그 날짜에 걸친 회차의 첫날 (없으면 null) */
+export function occStartOn(p: Plan, key: string): string | null {
+  const len = spanDays(p);
+  const since = diffDays(p.date, key);
+  if (since < 0) return null;
+  if (p.repeat === "none") return since < len ? p.date : null;
+  if (p.repeat === "weekly") {
+    const off = since % 7;
+    return off < Math.min(len, 7) ? addKey(key, -off) : null;
+  }
+  // 매년: 올해 또는 작년 같은 날짜에 시작한 회차가 오늘까지 이어지는지 (2월 29일은 윤년에만)
+  const md = p.date.slice(4);
+  const y = Number(key.slice(0, 4));
+  for (const yy of [y, y - 1]) {
+    const s = `${yy}${md}`;
+    if (!isKey(s) || diffDays(p.date, s) < 0) continue;
+    const off = diffDays(s, key);
+    if (off >= 0 && off < len) return s;
+  }
+  return null;
+}
+
+const byTime = (a: Occ, b: Occ) => a.start - b.start || a.plan.title.localeCompare(b.plan.title);
+
+/** 그날 일정: 종일(띠) · 시간(시각 순) */
+export function plansOn(plans: Plan[], key: string): { allDay: Occ[]; timed: Occ[] } {
+  const allDay: Occ[] = [];
+  const timed: Occ[] = [];
+  for (const p of plans) {
+    const s = occStartOn(p, key);
+    if (s === null) continue;
+    (p.allDay ? allDay : timed).push(occAt(p, s));
+  }
+  // 여러 날짜리는 먼저 시작한 게 위로
+  allDay.sort((a, b) => a.start - b.start || b.end - a.end || a.plan.title.localeCompare(b.plan.title));
+  timed.sort(byTime);
+  return { allDay, timed };
+}
+
+/**
+ * 다가오는 일정: from 날짜부터 days일 동안. 여러 날짜리는 한 번만 (이미 시작했으면 from 날짜에).
+ * 끝난 시간 일정(now 이전에 끝남)은 빼요.
+ */
+export function upcoming(plans: Plan[], from: string, now: number, days = 60, limit = 20): Occ[] {
+  const out: Occ[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < days && out.length < limit; i++) {
+    const key = addKey(from, i);
+    const { allDay, timed } = plansOn(plans, key);
+    for (const o of [...allDay, ...timed]) {
+      const id = `${o.plan.id}@${o.startKey}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (!o.plan.allDay && o.end <= now) continue;
+      out.push(o);
+    }
+  }
+  return out.slice(0, limit);
+}
+
+/** 달력에 찍을 표시: 그 달 각 날짜의 일정 (종일 · 시간 개수) */
+export function monthMarks(plans: Plan[], keys: string[]): Map<string, { allDay: Occ[]; timed: number }> {
+  const m = new Map<string, { allDay: Occ[]; timed: number }>();
+  for (const k of keys) {
+    const { allDay, timed } = plansOn(plans, k);
+    if (allDay.length || timed.length) m.set(k, { allDay, timed: timed.length });
+  }
+  return m;
+}
+
+/** 달력 칸: 그 달 1일이 들어간 주 월요일부터 6주 (42칸) */
+export function monthGrid(year: number, month: number): string[] {
+  const first = new Date(year, month, 1);
+  const dow = (first.getDay() + 6) % 7; // 월=0
+  const start = keyOf(new Date(year, month, 1 - dow).getTime());
+  return Array.from({ length: 42 }, (_, i) => addKey(start, i));
+}
+
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+export const dowOf = (key: string) => DOW[new Date(parseKey(key)).getDay()];
+/** "12월 23일 수" */
+export function keyKo(key: string): string {
+  const [, m, d] = key.split("-").map(Number);
+  return `${m}월 ${d}일 ${dowOf(key)}`;
+}
+/** "12/23" */
+export const keyShort = (key: string) => key.slice(5).replace("-", "/").replace(/^0/, "").replace(/\/0/, "/");
+
+export const REPEATS: { id: Repeat; label: string }[] = [
+  { id: "none", label: "안 함" },
+  { id: "weekly", label: "매주" },
+  { id: "yearly", label: "매년" }
+];
+
+/** 일정 아래에 붙는 짧은 설명: "3일 · 매년" / "1시간 · 10분 전 알림" */
+export function planInfo(o: Occ): string {
+  const p = o.plan;
+  const bits: string[] = [];
+  if (p.allDay) {
+    const n = spanDays(p);
+    if (n > 1) bits.push(`${n}일`);
+  } else {
+    const m = Math.max(10, p.minutes ?? 60);
+    bits.push(m % 60 ? (m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`) : `${m / 60}시간`);
+    if (p.remind) bits.push("10분 전 알림");
+  }
+  if (p.repeat === "weekly") bits.push(`매주 ${dowOf(p.date)}요일`);
+  if (p.repeat === "yearly") bits.push("매년");
+  return bits.join(" · ");
+}
+
+/** 여러 날 일정의 몇째 날인지: "2/3일째" (하루짜리는 "") */
+export function dayOfSpan(o: Occ, key: string): string {
+  const n = spanDays(o.plan);
+  return n > 1 ? `${diffDays(o.startKey, key) + 1}/${n}일째` : "";
+}

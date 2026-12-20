@@ -1,14 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CATEGORIES, cat, ratingLabel } from "../lib/categories";
 import { dayTimeline, frequentCats, goalProgress, running, stopRunning, switchTo } from "../lib/blocks";
 import { dateKo, dur, endOfDay, hm, startOfDay } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
+import { keyOf, planInfo, plansOn } from "../lib/plans";
+import PlanSheet from "./PlanSheet";
+import { AllDayBand } from "./Schedule";
 import { Bar, Card, Dot } from "../ui/parts";
 import { goalTitle } from "./Goals";
 import type { LogTarget } from "./LogSheet";
 
 export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
-  const { blocks, goals } = useData();
+  const { blocks, goals, plans } = useData();
+  const [planId, setPlanId] = useState<string | null>(null);
   const now = useNow();
   const ds = startOfDay(now);
   const left = endOfDay(now) - now;
@@ -16,6 +20,10 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
   const cur = running(blocks);
   const quick = useMemo(() => frequentCats(blocks, now, CATEGORIES.map((c) => c.id).filter((c) => c !== "sleep")).slice(0, 8), [blocks, now]);
   const timeline = dayTimeline(blocks, now, now);
+  const todayKey = keyOf(now);
+  const todayPlans = useMemo(() => plansOn(plans, todayKey), [plans, todayKey]);
+  // 아직 안 끝난 오늘 시간 일정은 타임라인 끝에 "예정"으로 미리 자리를 잡아둬요
+  const ahead = todayPlans.timed.filter((o) => o.end > now);
 
   return (
     <div className="flex flex-col gap-3.5 pt-6">
@@ -25,6 +33,11 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
           오늘 남은 시간 <span className="text-accent">{dur(left)}</span>
         </h1>
         <Bar pct={passed} color="#F4B39A" />
+        {todayPlans.allDay.length > 0 && (
+          <div className="flex flex-col gap-1.5 pt-1" aria-label="오늘 종일 일정">
+            {todayPlans.allDay.map((o) => <AllDayBand key={o.plan.id} o={o} dayKey={todayKey} compact onClick={() => setPlanId(o.plan.id)} />)}
+          </div>
+        )}
       </header>
 
       <section className="flex flex-col gap-3.5 rounded-[18px] bg-lav p-[18px]" aria-label="지금 하는 일">
@@ -90,9 +103,9 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
         <button onClick={() => onLog({ kind: "new" })} className="min-h-11 text-sm font-medium text-accent">+ 기록 추가</button>
       </div>
       <Card className="px-3.5 py-1.5">
-        {timeline.length === 0 && <div className="py-6 text-center text-sm text-sub">아직 기록이 없어요</div>}
+        {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${ahead.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
         {timeline.map((it, i) => {
-          const last = i === timeline.length - 1;
+          const last = i === timeline.length - 1 && ahead.length === 0;
           const time = `${hm(it.start)}–${it.kind === "block" && it.block.end === null ? "지금" : hm(it.end, ds)}`;
           if (it.kind === "gap") {
             return (
@@ -125,7 +138,35 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
             </button>
           );
         })}
+        {ahead.map((o, i) => {
+          const c = o.plan.cat;
+          // 10분 전부터 끝날 때까지, 분류가 있으면 바로 "지금 하는 일"로 시작할 수 있어요
+          const canStart = !!c && now >= o.start - 10 * 60_000 && cur?.cat !== c;
+          return (
+            <div key={o.plan.id} className={`flex items-center gap-3 py-2.5 ${i === ahead.length - 1 ? "" : "border-b border-[#EFECE5]"}`}>
+              <button onClick={() => setPlanId(o.plan.id)} className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left">
+                <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>
+                <span className="w-1 self-stretch rounded-full border border-dashed border-lavStrong" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{o.plan.title}</span>
+                  <span className="block truncate text-xs text-sub">{planInfo(o) || "일정"}</span>
+                </span>
+              </button>
+              {canStart ? (
+                <button
+                  onClick={() => setBlocks((b) => switchTo(b, c, Date.now(), o.plan.title))}
+                  className="min-h-9 shrink-0 rounded-lg bg-lav px-3 text-[13px] font-bold text-lavInk"
+                >
+                  시작
+                </button>
+              ) : (
+                <span className="shrink-0 text-xs text-lavStrong">예정</span>
+              )}
+            </div>
+          );
+        })}
       </Card>
+      {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </div>
   );
 }

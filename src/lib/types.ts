@@ -33,10 +33,40 @@ export interface Goal {
   count?: number;
 }
 
+/** 반복: 없음 · 매주(같은 요일) · 매년(같은 날짜, 생일 같은 것) */
+export type Repeat = "none" | "weekly" | "yearly";
+
+/**
+ * 일정 하나. 날짜 · 시각은 문자열로 저장해요 (기기 시간대가 달라져도, Worker가 UTC로 돌아도 같은 날로 읽히게).
+ * - 종일: date ~ endDate 날짜 위 띠로만 보여요 (타임라인 칸은 차지하지 않아요). 내일 브리핑에 들어가요
+ * - 시간: date · time에 시작, minutes분 동안. remind면 10분 전 알림
+ */
+export interface Plan {
+  id: string;
+  title: string;
+  allDay: boolean;
+  /** 시작 날짜 "YYYY-MM-DD" */
+  date: string;
+  /** 종일 여러 날일 때 끝 날짜 (그날 포함). 하루짜리면 없음 */
+  endDate?: string;
+  /** 시간 일정의 시작 "HH:MM" (식당 예약 18:45처럼 아무 분이나 돼요) */
+  time?: string;
+  /** 시간 일정의 길이 (분) */
+  minutes?: number;
+  repeat: Repeat;
+  memo: string;
+  /** 시간 일정: 10분 전 알림 */
+  remind?: boolean;
+  /** 시간 일정: 시작할 때 "지금 하는 일"로 바로 바꿀 분류 (없어도 돼요) */
+  cat?: string;
+}
+
 export interface AppData {
   v: 1;
   blocks: Block[];
   goals: Goal[];
+  /** 일정 (v0.4.0부터. 옛 데이터에는 없어서 불러올 때 []로 채워요) */
+  plans: Plan[];
   /** 마지막으로 본 업데이트 내역 버전 (NEW 표시용) */
   seenVersion?: string;
   name?: string;
