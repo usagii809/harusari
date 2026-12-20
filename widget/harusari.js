@@ -136,15 +136,18 @@ function blockFields(b) {
 async function http(url, { method = "GET", body, form, token } = {}) {
   const req = new Request(url);
   req.method = method;
-  req.headers = {};
-  if (token) req.headers.Authorization = `Bearer ${token}`;
+  // 헤더는 객체를 다 만든 다음 한 번에 넣어야 해요.
+  // Scriptable의 req.headers는 넣은 뒤에 고쳐도(req.headers.X = …) 실제 요청에 반영되지 않아요
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
   if (form) {
-    req.headers["Content-Type"] = "application/x-www-form-urlencoded";
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
     req.body = form;
   } else if (body) {
-    req.headers["Content-Type"] = "application/json";
+    headers["Content-Type"] = "application/json";
     req.body = JSON.stringify(body);
   }
+  req.headers = headers;
   // loadJSON 대신 글자로 받아서 풀어요 (서버가 JSON이 아닌 걸 돌려줘도 원인을 보여줄 수 있게)
   let raw;
   try {
