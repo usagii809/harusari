@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.45",
+    date: "12/20",
+    title: "앱 아이콘 되돌리기",
+    items: [{ tag: "바뀜", text: "앱 아이콘을 다듬기 전 모습으로 되돌렸어요" }]
+  },
+  {
     version: "v0.9.44",
     date: "12/20",
     title: "동기화 상태 숨기기",
