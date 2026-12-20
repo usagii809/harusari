@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.52",
+    date: "12/20",
+    title: "남은 시간 초까지",
+    items: [{ tag: "바뀜", text: "오늘 남은 시간이 1초마다 초까지 줄어들어요" }]
+  },
+  {
     version: "v0.9.50",
     date: "12/20",
     title: "빠른 입력: 평가도 늘 보이기",

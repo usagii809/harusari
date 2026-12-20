@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
 import { dayTimeline, goalProgress, running, switchTo } from "../lib/blocks";
-import { dateKo, dur, endOfDay, hm, startOfDay } from "../lib/time";
+import { dateKo, endOfDay, hm, startOfDay } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
@@ -10,12 +10,19 @@ import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
 import type { LogTarget } from "./LogSheet";
 
+/** 오늘 남은 시간 "1:55:32" (초까지, 1초마다 이 부분만 다시 그려요, v0.9.49) */
+function Left() {
+  const now = useNow(1000);
+  const s = Math.max(0, Math.floor((endOfDay(now) - now) / 1000));
+  const p = (n: number) => String(n).padStart(2, "0");
+  return <span className="text-accent tabular-nums">{Math.floor(s / 3600)}:{p(Math.floor(s / 60) % 60)}:{p(s % 60)}</span>;
+}
+
 export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const now = useNow();
   const ds = startOfDay(now);
-  const left = endOfDay(now) - now;
   const passed = ((now - ds) / (endOfDay(now) - ds)) * 100;
   const cur = running(blocks);
   const timeline = dayTimeline(blocks, now, now);
@@ -29,7 +36,7 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
       <header className="flex flex-col gap-1.5">
         <div className="text-sm text-sub">{dateKo(now)}</div>
         <h1 className="text-[26px] font-bold tracking-tight">
-          오늘 남은 시간 <span className="text-accent">{dur(left)}</span>
+          오늘 남은 시간 <Left />
         </h1>
         <Bar pct={passed} color="#F4B39A" />
         {todayPlans.allDay.length > 0 && (
