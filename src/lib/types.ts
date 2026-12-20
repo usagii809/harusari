@@ -110,6 +110,8 @@ export interface AppData {
   /** 마지막으로 본 업데이트 내역 버전 (NEW 표시용) */
   seenVersion?: string;
   name?: string;
+  /** 프로필 사진 (240px 정사각 JPEG data URL, 20KB쯤. v0.9.46, 계정 meta/profile에 같이 저장) */
+  photo?: string;
   /** 분류 · 세부 목록 (순서 = 보이는 순서). 없으면 기본 13개 (v0.7.0, 계정 meta/profile에 같이 저장) */
   cats?: Category[];
   /** 챙기기: 영양제 · 식물 (v0.9.0. 옛 데이터에는 없어서 불러올 때 []로 채워요) */

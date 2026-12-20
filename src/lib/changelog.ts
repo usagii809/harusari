@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.46",
+    date: "12/20",
+    title: "프로필 사진",
+    items: [
+      { tag: "새로움", text: "나 화면 동그라미를 눌러 프로필 사진을 넣을 수 있어요. 폰 · 노트북 둘 다 같은 사진이 보여요" }
+    ]
+  },
+  {
     version: "v0.9.45",
     date: "12/20",
     title: "앱 아이콘 되돌리기",

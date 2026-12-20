@@ -141,6 +141,23 @@ function NotifyCard() {
   );
 }
 
+/** 사진 파일 → 가운데를 정사각으로 잘라 240px JPEG data URL (20KB쯤, 계정 profile 문서에 같이 들어가요) */
+async function squarePhoto(f: File): Promise<string> {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement("canvas");
+    c.width = c.height = 240;
+    c.getContext("2d")!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 240, 240);
+    return c.toDataURL("image/jpeg", 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** 나 → 챙기기 줄: 오늘 영양제 몇 번 먹었는지 · 물 줄 식물 몇 개 남았는지 */
 function careSummary(care: CareItem[]): string {
   if (!care.length) return "›";
@@ -155,7 +172,19 @@ function careSummary(care: CareItem[]): string {
 }
 
 export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
-  const { name, care } = useData();
+  const { name, care, photo } = useData();
+  const pic = useRef<HTMLInputElement>(null);
+  const [picMenu, setPicMenu] = useState(false);
+  const pickPhoto = async (f?: File) => {
+    if (!f) return;
+    try {
+      const v = await squarePhoto(f);
+      update((d) => ({ ...d, photo: v }));
+    } catch {
+      alert("이 사진은 열 수 없어요");
+    }
+    setPicMenu(false);
+  };
   const [catsOpen, setCatsOpen] = useState(false);
   const { email } = useSync();
   const file = useRef<HTMLInputElement>(null);
@@ -180,7 +209,23 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
       <h1 className="text-[26px] font-bold tracking-tight">나</h1>
 
       <div className="flex items-center gap-3.5 rounded-[18px] bg-lav p-[18px]">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[22px] font-bold text-lavStrong">{shown.slice(0, 1)}</div>
+        {/* 프로필 사진 (v0.9.46): 없으면 눌러서 바로 고르고, 있으면 바꾸기 · 지우기 */}
+        <div className="relative shrink-0">
+          <button
+            aria-label="프로필 사진"
+            onClick={() => (photo ? setPicMenu(!picMenu) : pic.current?.click())}
+            className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white text-[22px] font-bold text-lavStrong"
+          >
+            {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : shown.slice(0, 1)}
+          </button>
+          {picMenu && (
+            <div className="absolute left-0 top-[62px] z-10 flex w-28 flex-col overflow-hidden rounded-xl bg-white text-[14px] shadow-lg">
+              <button onClick={() => pic.current?.click()} className="min-h-11 border-b border-[#EFECE5] px-3 text-left">사진 바꾸기</button>
+              <button onClick={() => { update((d) => { const n = { ...d }; delete n.photo; return n; }); setPicMenu(false); }} className="min-h-11 px-3 text-left text-accent">사진 지우기</button>
+            </div>
+          )}
+          <input ref={pic} type="file" accept="image/*" className="hidden" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+        </div>
         <div className="flex min-w-0 flex-col gap-0.5">
           <button
             className="text-left text-lg font-bold"

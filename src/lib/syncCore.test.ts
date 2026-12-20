@@ -105,6 +105,24 @@ describe("목표 · 이름", () => {
   });
 });
 
+describe("프로필 사진 (v0.9.46)", () => {
+  const d: AppData = { v: 1, blocks: [], goals: [], plans: [], care: [] };
+  const photo = "data:image/jpeg;base64,AAAA";
+  it("올리고 받아요", () => {
+    expect(profileOf({ ...d, photo }).photo).toBe(photo);
+    expect(profileOf(d).photo).toBeNull();
+    expect(applyRemoteProfile(d, { goals: [], name: null, photo }).photo).toBe(photo);
+  });
+  it("서버에서 지우면 지워지고, 이상한 값은 안 받아요", () => {
+    expect(applyRemoteProfile({ ...d, photo }, { goals: [], name: null, photo: null }).photo).toBeUndefined();
+    expect(applyRemoteProfile(d, { goals: [], name: null, photo: "javascript:x" }).photo).toBeUndefined();
+  });
+  it("사진이 바뀌면 다른 profile로 봐요 (올릴 게 생겨요)", () => {
+    expect(sameProfile(d, { ...d, photo })).toBe(false);
+    expect(applyRemoteProfile({ ...d, photo }, { goals: [], name: null, photo })).toEqual({ ...d, photo });
+  });
+});
+
 describe("분류 목록 (v0.7.0)", () => {
   const cats = [
     { id: "meal", name: "밥", color: "#F6BE9A", subs: [{ id: "lunch", name: "점심" }, { id: "snack", name: "간식", hidden: true }] },

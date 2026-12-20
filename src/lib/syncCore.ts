@@ -101,12 +101,12 @@ export function fixRunning(blocks: Block[]): Block[] {
     .filter((b) => b.end === null || b.end > b.start);
 }
 
-export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null }
+export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null; photo: string | null }
 
-export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null });
+export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null, photo: d.photo ?? null });
 
 export const sameProfile = (a: AppData, b: AppData) =>
-  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats) ||
+  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats && (a.photo ?? null) === (b.photo ?? null)) ||
   JSON.stringify(profileOf(a)) === JSON.stringify(profileOf(b));
 
 /**
@@ -117,7 +117,10 @@ export function applyRemoteProfile(d: AppData, p: Record<string, unknown>): AppD
   const goals = Array.isArray(p.goals) ? (p.goals as Goal[]) : d.goals;
   const name = typeof p.name === "string" && p.name ? p.name : undefined;
   const cats = cleanCats(p.cats) ?? d.cats;
-  const next: AppData = { ...d, goals, name };
+  // 사진은 data:image/ 로 시작하는 것만 받아요 (v0.9.46)
+  const photo = typeof p.photo === "string" && p.photo.startsWith("data:image/") ? p.photo : undefined;
+  const next: AppData = { ...d, goals, name, photo };
+  if (!photo) delete next.photo;
   if (cats) next.cats = cats;
   else delete next.cats;
   return sameProfile(d, next) ? d : next;
