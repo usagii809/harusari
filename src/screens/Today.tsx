@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, running, stopRunning, switchTo } from "../lib/blocks";
+import { dayTimeline, goalProgress, running, switchTo } from "../lib/blocks";
 import { dateKo, dur, endOfDay, hm, startOfDay } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
 import { AllDayBand } from "./Schedule";
-import { Bar, Card, Dot } from "../ui/parts";
+import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
 import type { LogTarget } from "./LogSheet";
 
@@ -38,31 +38,6 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
           </div>
         )}
       </header>
-
-      {/* 지금 하는 일 (v0.9.42: 분류 버튼 8개 · "언제부터" 칩은 뺐어요. 바꾸기는 위젯 · 빠른 입력에서) */}
-      <section className="rounded-[18px] bg-lav p-[18px]" aria-label="지금 하는 일">
-        {cur ? (
-          <div className="flex items-start justify-between gap-3">
-            <button className="flex min-w-0 flex-col items-start gap-1 text-left" onClick={() => onLog({ kind: "edit", id: cur.id })}>
-              <span className="text-[13px] text-lavInk">지금 하는 일</span>
-              <span className="flex items-center gap-2 text-2xl font-bold"><Dot id={cur.cat} size={12} />{label(cur.cat, cur.sub)}</span>
-              <span className="max-w-full truncate text-[13px] text-lavInk">{cur.memo || "비고 적기"}</span>
-            </button>
-            <div className="flex shrink-0 flex-col items-end">
-              <div className="text-[28px] font-bold leading-tight">{dur(now - cur.start)}</div>
-              <div className="text-xs text-lavInk">{hm(cur.start)}부터</div>
-              <button onClick={() => setBlocks((b) => stopRunning(b, now))} className="-mr-2 min-h-9 px-2 text-[13px] text-lavInk underline underline-offset-2">
-                끝내기
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <span className="text-[13px] text-lavInk">지금 하는 일</span>
-            <span className="text-xl font-bold">지금 하는 일이 없어요</span>
-          </div>
-        )}
-      </section>
 
       {goals.length > 0 && (
         <div className="grid grid-cols-2 gap-2.5">

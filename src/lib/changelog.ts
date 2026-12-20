@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.48",
+    date: "12/20",
+    title: "오늘 화면: 지금 하는 일 칸 빼기",
+    items: [
+      { tag: "바뀜", text: "맨 위 지금 하는 일 칸을 뺐어요. 오늘 화면은 목표와 오늘 타임라인만 보여요. 지금 하는 일은 타임라인의 \"지금\" 줄을 눌러 고치거나 끝내요" }
+    ]
+  },
+  {
     version: "v0.9.47",
     date: "12/20",
     title: "기록 늘리기: 지금 뒤로",
