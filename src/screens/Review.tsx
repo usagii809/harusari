@@ -50,7 +50,7 @@ export default function Review() {
 
       <Card className="flex flex-col gap-2 p-4">
         <div className="text-sm font-medium">분류별 시간</div>
-        {t.length === 0 && <div className="py-4 text-center text-sm text-sub">아직 기록이 없어</div>}
+        {t.length === 0 && <div className="py-4 text-center text-sm text-sub">아직 기록이 없어요</div>}
         {t.map(([c, v]) => (
           <div key={c} className="flex items-center gap-2.5">
             <span className="flex w-16 items-center gap-1.5 text-[13px]"><Dot id={c} />{cat(c).name}</span>
@@ -63,7 +63,7 @@ export default function Review() {
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">
-        <div className="text-sm font-medium">이 시간은 어땠어?</div>
+        <div className="text-sm font-medium">이 시간은 어땠나요?</div>
         <div className="grid grid-cols-4 gap-2 text-center">
           {RATINGS.map((x) => (
             <div key={x.id}>

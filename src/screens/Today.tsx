@@ -43,7 +43,7 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
         ) : (
           <div className="flex flex-col gap-1">
             <span className="text-[13px] text-lavInk">지금 하는 일</span>
-            <span className="text-xl font-bold">아래에서 골라서 시작해</span>
+            <span className="text-xl font-bold">아래에서 골라 시작해 보세요</span>
           </div>
         )}
         <div className="flex items-center justify-between">
@@ -90,7 +90,7 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
         <button onClick={() => onLog({ kind: "new" })} className="min-h-11 text-sm font-medium text-accent">+ 기록 추가</button>
       </div>
       <Card className="px-3.5 py-1.5">
-        {timeline.length === 0 && <div className="py-6 text-center text-sm text-sub">아직 기록이 없어</div>}
+        {timeline.length === 0 && <div className="py-6 text-center text-sm text-sub">아직 기록이 없어요</div>}
         {timeline.map((it, i) => {
           const last = i === timeline.length - 1;
           const time = `${hm(it.start)}–${it.kind === "block" && it.block.end === null ? "지금" : hm(it.end, ds)}`;

@@ -1,6 +1,6 @@
 // 하루살이 데이터 구조
 
-/** "이 시간은 어땠어?" */
+/** "이 시간은 어땠나요?" */
 export type Rating = "best" | "good" | "meh" | "worst";
 
 /** 기록 한 칸: start ~ end. end가 null이면 "지금 하는 일" (진행 중) */

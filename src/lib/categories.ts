@@ -27,9 +27,9 @@ const byId = new Map(CATEGORIES.map((c) => [c.id, c]));
 export const cat = (id: string): Category => byId.get(id) ?? { id, name: id, color: "#C9CDD2" };
 
 export const RATINGS: { id: Rating; label: string }[] = [
-  { id: "best", label: "최고야" },
-  { id: "good", label: "좋아" },
-  { id: "meh", label: "그저 그래" },
-  { id: "worst", label: "최악이야" }
+  { id: "best", label: "최고예요" },
+  { id: "good", label: "좋아요" },
+  { id: "meh", label: "그저 그래요" },
+  { id: "worst", label: "최악이에요" }
 ];
 export const ratingLabel = (r?: Rating) => RATINGS.find((x) => x.id === r)?.label ?? "";

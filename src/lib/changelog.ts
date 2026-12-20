@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.3.0",
+    date: "12/20",
+    title: "로그인하고 들어가기 · 존댓말",
+    items: [
+      { tag: "바뀜", text: "앱을 열면 로그인 화면이 먼저 나와요. 한 번 로그인하면 계속 유지되고, 인터넷이 없어도 열려요" },
+      { tag: "새로움", text: "나 화면에서 어떤 계정으로 로그인했는지 보여요" },
+      { tag: "바뀜", text: "앱 문구를 모두 존댓말로 바꿨어요" },
+      { tag: "바뀜", text: "평가 4단계: 최고예요 / 좋아요 / 그저 그래요 / 최악이에요" }
+    ]
+  },
+  {
     version: "v0.2.1",
     date: "12/20",
     title: "Firebase 연결",

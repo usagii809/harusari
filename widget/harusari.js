@@ -145,13 +145,16 @@ async function http(url, { method = "GET", body, form, token } = {}) {
     req.headers["Content-Type"] = "application/json";
     req.body = JSON.stringify(body);
   }
-  let json;
+  // loadJSON 대신 글자로 받아서 풀어요 (서버가 JSON이 아닌 걸 돌려줘도 원인을 보여줄 수 있게)
+  let raw;
   try {
-    json = await req.loadJSON();
+    raw = await req.loadString();
   } catch (e) {
-    throw new Error("인터넷 연결을 확인해줘");
+    throw new Error("인터넷 연결을 확인해 주세요");
   }
   const code = req.response.statusCode;
+  let json = null;
+  try { json = JSON.parse(raw); } catch (e) { if (code < 400) throw new Error(`서버 응답을 읽지 못했어요 (${code})`); }
   if (code >= 400) {
     const msg = (json && json.error && (json.error.message || json.error.status)) || String(code);
     const err = new Error(msg);
@@ -165,7 +168,7 @@ async function http(url, { method = "GET", body, form, token } = {}) {
 async function signIn() {
   const a = new Alert();
   a.title = "하루살이 로그인";
-  a.message = "앱이랑 같은 이메일 · 비밀번호로 들어와. 비밀번호는 저장하지 않아.";
+  a.message = "앱과 같은 이메일 · 비밀번호로 로그인해 주세요. 비밀번호는 저장하지 않아요.";
   a.addTextField("이메일", "");
   a.addSecureTextField("비밀번호", "");
   a.addAction("로그인");
@@ -184,8 +187,10 @@ async function signIn() {
   } catch (e) {
     const m = String(e.message);
     const b = new Alert();
-    b.title = "로그인이 안 됐어";
-    b.message = /INVALID|PASSWORD|EMAIL|NOT_FOUND/.test(m) ? "이메일이나 비밀번호가 맞지 않아" : /TOO_MANY/.test(m) ? "너무 여러 번 시도했어. 조금 있다가 다시 해줘" : m;
+    b.title = "로그인하지 못했어요";
+    // 원인 코드도 같이 보여줘요 (안 될 때 캡처해서 보내면 바로 알 수 있게)
+    const why = /INVALID|PASSWORD|EMAIL|NOT_FOUND/.test(m) ? "이메일이나 비밀번호가 맞지 않아요" : /TOO_MANY/.test(m) ? "너무 여러 번 시도했어요. 잠시 뒤에 다시 해 주세요" : "";
+    b.message = why ? `${why}\n(${m})` : m;
     b.addAction("확인");
     await b.presentAlert();
     return false;
@@ -304,7 +309,7 @@ function mediumWidget(blocks, now) {
   top.addSpacer();
   const right = top.addStack();
   right.layoutVertically();
-  const r1 = text(right, cur ? `${durKo(now - cur.start)}째` : "누르면 시작", 12, { bold: true });
+  const r1 = text(right, cur ? `${durKo(now - cur.start)}째` : "눌러서 시작", 12, { bold: true });
   r1.rightAlignText();
   const r2 = text(right, `오늘 ${durKo(todayTotal(blocks, now))}`, 10, { color: C.sub });
   r2.rightAlignText();
@@ -395,8 +400,8 @@ function render(family, blocks, now) {
 
 function errText(e) {
   const m = String(e && e.message);
-  if (m === "NEED_LOGIN") return "Scriptable에서 하루살이를 한 번 실행해서 로그인해줘";
-  if (/PERMISSION|403/.test(m)) return "서버가 거절했어. 계정이나 보안 규칙을 확인해줘";
+  if (m === "NEED_LOGIN") return "Scriptable에서 하루살이를 한 번 실행해서 로그인해 주세요";
+  if (/PERMISSION|403/.test(m)) return "서버가 거절했어요. 계정이나 보안 규칙을 확인해 주세요";
   return m;
 }
 
@@ -431,7 +436,7 @@ async function main() {
       await mediumWidget(after, Date.now()).presentMedium();
     } catch (e) {
       const al = new Alert();
-      al.title = "못 바꿨어";
+      al.title = "바꾸지 못했어요";
       al.message = errText(e);
       al.addAction("확인");
       await al.presentAlert();
@@ -461,7 +466,7 @@ async function main() {
     }
   } catch (e) {
     const al = new Alert();
-    al.title = "문제가 생겼어";
+    al.title = "문제가 생겼어요";
     al.message = errText(e);
     al.addAction("확인");
     await al.presentAlert();

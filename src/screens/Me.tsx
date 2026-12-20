@@ -3,7 +3,6 @@ import { CATEGORIES } from "../lib/categories";
 import { exportJson, importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import { Card } from "../ui/parts";
-import Login from "./Login";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -17,53 +16,33 @@ const hhmm = (t: number) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-d
 
 /** 동기화 상태 한 줄 */
 function statusText(v: SyncView): { text: string; tone: "ok" | "wait" | "bad" } {
-  const left = v.pending ? ` · 올릴 거 ${v.pending}개` : "";
+  const left = v.pending ? ` · 올릴 기록 ${v.pending}개` : "";
   switch (v.status) {
-    case "synced": return v.pending ? { text: `올리는 중${left}`, tone: "wait" } : { text: `맞춰짐${v.lastSync ? ` · ${hhmm(v.lastSync)}` : ""}`, tone: "ok" };
-    case "offline": return { text: `오프라인${left || " · 연결되면 맞출게"}`, tone: "wait" };
+    case "synced": return v.pending ? { text: `올리는 중${left}`, tone: "wait" } : { text: `맞춰졌어요${v.lastSync ? ` · ${hhmm(v.lastSync)}` : ""}`, tone: "ok" };
+    case "offline": return { text: `오프라인${left || " · 연결되면 맞출게요"}`, tone: "wait" };
     case "linking": return { text: "처음 맞추는 중…", tone: "wait" };
-    case "error": return { text: "문제가 생겼어", tone: "bad" };
-    default: return { text: "확인 중…", tone: "wait" };
+    case "error": return { text: "문제가 생겼어요", tone: "bad" };
+    default: return { text: "확인하는 중…", tone: "wait" };
   }
 }
 
 const TONE = { ok: "bg-[#C9EDD0]", wait: "bg-[#FBE3C9]", bad: "bg-peach" };
 
+/** 동기화 상태 · 로그아웃 (로그인해야 앱에 들어오니까 여기선 늘 로그인된 상태예요) */
 function SyncCard() {
   const v = useSync();
-  const [login, setLogin] = useState(false);
-
-  if (v.status === "off") {
-    return (
-      <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">동기화</div>
-        <Row label="폰 · 노트북 같이 쓰기" value="준비 중" />
-      </Card>
-    );
-  }
-
-  if (!v.email) {
-    return (
-      <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">동기화 <span className="text-xs">· 지금은 이 기기에만 저장돼</span></div>
-        <button onClick={() => setLogin(true)} disabled={v.status === "loading"} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px] disabled:opacity-50">
-          <span>로그인하고 폰 · 노트북 같이 쓰기</span><span className="text-sub">{v.status === "loading" ? "확인 중…" : "›"}</span>
-        </button>
-        {v.status === "error" && v.error && <p role="status" className="border-t border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-accent">{v.error}</p>}
-        {login && <Login onClose={() => setLogin(false)} />}
-      </Card>
-    );
-  }
-
+  if (v.status === "off" || !v.email) return null;
   const st = statusText(v);
   const out = () => {
-    if (v.pending && !confirm(`아직 서버에 못 올린 게 ${v.pending}개 있어. 그래도 로그아웃할까? (이 기기에는 남아 있어)`)) return;
+    const ask = v.pending
+      ? `아직 서버에 올리지 못한 기록이 ${v.pending}개 있어요. 그래도 로그아웃할까요? (이 기기에는 남아 있어요)`
+      : "로그아웃할까요? 다시 들어오려면 이메일과 비밀번호가 필요해요.";
+    if (!confirm(ask)) return;
     void signOutSync();
   };
   return (
     <Card className="overflow-hidden">
       <div className="px-4 pb-1 pt-3 text-[13px] text-sub">동기화</div>
-      <Row label="계정" value={v.email ?? ""} />
       <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]">
         <span>상태</span>
         <span className="flex items-center gap-2 text-sub"><span aria-hidden className={`h-2 w-2 rounded-full ${TONE[st.tone]}`} />{st.text}</span>
@@ -76,6 +55,7 @@ function SyncCard() {
 
 export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: boolean }) {
   const { name, blocks } = useData();
+  const { email } = useSync();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
   const first = blocks.length ? Math.min(...blocks.map((b) => b.start)) : Date.now();
@@ -92,7 +72,7 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
   };
   const restore = async (f?: File) => {
     if (!f) return;
-    setMsg(importJson(await f.text()) ? "불러왔어" : "이 파일은 못 읽겠어");
+    setMsg(importJson(await f.text()) ? "불러왔어요" : "이 파일은 읽을 수 없어요");
   };
 
   return (
@@ -101,24 +81,25 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
 
       <div className="flex items-center gap-3.5 rounded-[18px] bg-lav p-[18px]">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[22px] font-bold text-lavStrong">{shown.slice(0, 1)}</div>
-        <div className="flex flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <button
             className="text-left text-lg font-bold"
             onClick={() => {
-              const v = prompt("뭐라고 부를까?", name || "");
+              const v = prompt("뭐라고 불러드릴까요?", name || "");
               if (v !== null) update((d) => ({ ...d, name: v.trim() || undefined }));
             }}
           >
             {shown} <span className="text-xs font-normal text-lavInk">이름 바꾸기</span>
           </button>
           <span className="text-[13px] text-lavInk">하루살이와 함께한 지 {daysWith}일째</span>
+          {email && <span className="truncate text-xs text-lavInk">{email}로 로그인했어요</span>}
         </div>
       </div>
 
       <SyncCard />
 
       <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림 <span className="text-xs">· 다음 버전에서 켜져</span></div>
+        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림 <span className="text-xs">· 다음 버전에서 켜져요</span></div>
         <Row label="시간 기록 알림" value="1시간마다" />
         <Row label="방해 금지" value="00:00 – 08:00" />
         <Row label="내일 브리핑" value="22:00" />
@@ -132,7 +113,7 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업 <span className="text-xs">· 가끔 파일로 받아두면 안심이야</span></div>
+        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업 <span className="text-xs">· 가끔 파일로 받아두면 안심이에요</span></div>
         <button onClick={backup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
         <button onClick={() => file.current?.click()} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>백업 파일 불러오기</span><span className="text-sub">{msg || "›"}</span></button>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => restore(e.target.files?.[0])} />

@@ -1,42 +1,43 @@
 import { useState } from "react";
-import { resetPassword, signIn } from "../lib/syncState";
-import { Sheet } from "../ui/parts";
+import { resetPassword, signIn, useSync } from "../lib/syncState";
 
 const field = "h-12 rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-base outline-none focus:border-lavStrong";
 
-/** 로그인 (계정은 Firebase 콘솔에서 만들어요. 앱에서는 가입을 안 받아요) */
-export default function Login({ onClose }: { onClose: () => void }) {
+/** 앱을 열면 가장 먼저 보이는 로그인 화면 (로그인해야 들어갈 수 있어요)
+ *  계정은 Firebase 콘솔에서 만들어요. 앱에서는 가입을 받지 않아요 */
+export default function Login() {
+  const sync = useSync();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
   const submit = async () => {
-    if (!email.trim() || !password) { setMsg("이메일이랑 비밀번호를 적어줘"); return; }
+    if (!email.trim() || !password) { setMsg("이메일과 비밀번호를 입력해 주세요"); return; }
     setBusy(true);
     setMsg("");
-    const err = await signIn(email, password).catch(() => "동기화 기능을 못 불러왔어. 인터넷을 확인해줘");
+    const err = await signIn(email, password).catch(() => "로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요");
     setBusy(false);
     if (err) setMsg(err);
-    else onClose();
+    // 잘 되면 App이 알아서 오늘 화면으로 넘어가요
   };
 
   const forgot = async () => {
-    if (!email.trim()) { setMsg("위에 이메일을 먼저 적어줘"); return; }
-    setMsg(await resetPassword(email).catch(() => "메일을 못 보냈어. 인터넷을 확인해줘"));
+    if (!email.trim()) { setMsg("위에 이메일을 먼저 입력해 주세요"); return; }
+    setMsg(await resetPassword(email).catch(() => "메일을 보내지 못했어요. 인터넷 연결을 확인해 주세요"));
   };
 
+  const shown = msg || (sync.status === "error" ? sync.error ?? "" : "");
+
   return (
-    <Sheet title="로그인" onClose={onClose}>
-      <h1 className="text-[26px] font-bold tracking-tight">로그인</h1>
-      <p className="text-sm leading-relaxed text-sub">
-        로그인하면 폰이랑 노트북 기록이 같이 맞춰져. 한 번 들어오면 로그인이 계속 유지돼.
-        지금 이 기기에 있는 기록도 그대로 올라가.
-      </p>
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => { e.preventDefault(); void submit(); }}
-      >
+    <div className="safe-top safe-bottom mx-auto flex min-h-screen max-w-md flex-col gap-3 px-5">
+      <div className="flex flex-col items-center gap-2 pb-4 pt-14 text-center">
+        <img src="./icon-192.png" alt="" className="h-16 w-16 rounded-[18px]" />
+        <h1 className="text-[28px] font-bold tracking-tight">하루살이</h1>
+        <p className="text-sm text-sub">오늘이 마지막인 것처럼, 10분씩 기록하는 하루</p>
+      </div>
+
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           이메일
           <input className={field} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -45,12 +46,27 @@ export default function Login({ onClose }: { onClose: () => void }) {
           비밀번호
           <input className={field} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        {msg && <p role="status" className="rounded-[10px] bg-cream px-3 py-2.5 text-sm text-peachInk">{msg}</p>}
+        {shown && <p role="status" className="rounded-[10px] bg-cream px-3 py-2.5 text-sm text-peachInk">{shown}</p>}
         <button type="submit" disabled={busy} className="mt-1 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-          {busy ? "들어가는 중…" : "로그인"}
+          {busy ? "로그인하는 중…" : "로그인"}
         </button>
       </form>
-      <button onClick={forgot} className="min-h-11 text-sm text-sub underline underline-offset-2">비밀번호를 잊었어</button>
-    </Sheet>
+      <button onClick={forgot} className="min-h-11 text-sm text-sub underline underline-offset-2">비밀번호를 잊었어요</button>
+
+      <p className="mt-auto pb-2 text-center text-xs leading-relaxed text-sub">
+        한 번 로그인하면 계속 유지돼요. 폰과 노트북 기록이 같이 맞춰지고,<br />
+        이 기기에 이미 적어둔 기록도 그대로 올라가요.
+      </p>
+    </div>
+  );
+}
+
+/** 로그인 상태를 확인하는 동안 잠깐 보이는 화면 */
+export function Splash() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3" aria-busy="true">
+      <img src="./icon-192.png" alt="" className="h-16 w-16 rounded-[18px]" />
+      <div className="text-sm text-sub">하루살이를 여는 중…</div>
+    </div>
   );
 }

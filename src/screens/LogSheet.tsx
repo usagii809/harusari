@@ -117,7 +117,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       onClose={onClose}
       right={<span className="text-[15px] text-sub">{hm(from)} – {to === null ? "지금" : hm(to, startOfDay(from))}</span>}
     >
-      <h1 className="text-[26px] font-bold tracking-tight">{isRunning ? "지금 하는 일" : editing ? "기록 고치기" : "이 시간 뭐 했어?"}</h1>
+      <h1 className="text-[26px] font-bold tracking-tight">{isRunning ? "지금 하는 일" : editing ? "기록 고치기" : "이 시간엔 뭐 했어요?"}</h1>
 
       {prev && !editing && (
         <button
@@ -125,7 +125,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           className="flex h-14 items-center justify-center gap-2 rounded-[14px] bg-lav px-4 text-base font-bold"
         >
           <Dot id={prev.cat} size={10} />
-          <span className="truncate">이전이랑 같음 · {cat(prev.cat).name}{prev.memo ? <span className="font-normal text-lavInk"> · {prev.memo}</span> : null}</span>
+          <span className="truncate">이전이랑 같아요 · {cat(prev.cat).name}{prev.memo ? <span className="font-normal text-lavInk"> · {prev.memo}</span> : null}</span>
         </button>
       )}
 
@@ -201,7 +201,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="text-sm font-medium">이 시간은 어땠어? <span className="font-normal text-sub">· 안 골라도 돼</span></div>
+        <div className="text-sm font-medium">이 시간은 어땠나요? <span className="font-normal text-sub">· 안 골라도 돼요</span></div>
         <div className="grid grid-cols-4 gap-2">
           {RATINGS.map((r) => (
             <button
@@ -222,7 +222,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           disabled={!ready}
           className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50"
         >
-          {ready ? "저장" : "분류를 골라줘"}
+          {ready ? "저장" : "분류를 골라주세요"}
         </button>
         {editing && <button onClick={remove} className="min-h-11 text-sm text-sub">이 기록 지우기</button>}
       </div>

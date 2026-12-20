@@ -102,7 +102,7 @@ async function start(user: User) {
     onDirty(() => schedule());
     schedule(0);
   } catch (e) {
-    publish({ status: "error", error: navigator.onLine ? errMsg(e) : "처음 맞출 때는 인터넷이 필요해. 연결되면 다시 해볼게" });
+    publish({ status: "error", error: navigator.onLine ? errMsg(e) : "처음 맞출 때는 인터넷이 필요해요. 연결되면 다시 해볼게요" });
   }
 }
 
@@ -270,7 +270,7 @@ export async function resetPassword(email: string): Promise<string> {
   if (!auth) init();
   try {
     await sendPasswordResetEmail(auth!, email.trim());
-    return "비밀번호를 바꾸는 메일을 보냈어. 메일함을 봐줘";
+    return "비밀번호를 바꾸는 메일을 보냈어요. 안 보이면 스팸함도 확인해 주세요";
   } catch (e) {
     return authMsg(e);
   }
@@ -290,30 +290,30 @@ function authMsg(e: unknown): string {
     case "auth/invalid-credential":
     case "auth/wrong-password":
     case "auth/user-not-found":
-      return "이메일이나 비밀번호가 맞지 않아";
+      return "이메일이나 비밀번호가 맞지 않아요";
     case "auth/invalid-email":
     case "auth/missing-email":
-      return "이메일을 다시 확인해줘";
+      return "이메일을 다시 확인해 주세요";
     case "auth/too-many-requests":
-      return "너무 여러 번 시도했어. 조금 있다가 다시 해줘";
+      return "너무 여러 번 시도했어요. 잠시 뒤에 다시 해 주세요";
     case "auth/network-request-failed":
-      return "인터넷 연결을 확인해줘";
+      return "인터넷 연결을 확인해 주세요";
     case "auth/user-disabled":
-      return "이 계정은 꺼져 있어. Firebase 콘솔에서 확인해줘";
+      return "사용할 수 없는 계정이에요. Firebase 콘솔에서 확인해 주세요";
     default:
-      return `로그인이 안 됐어 (${codeOf(e) || "알 수 없는 문제"})`;
+      return `로그인하지 못했어요 (${codeOf(e) || "알 수 없는 문제"})`;
   }
 }
 
 function errMsg(e: unknown): string {
   switch (codeOf(e)) {
     case "permission-denied":
-      return "서버가 거절했어. Firestore 보안 규칙을 확인해줘";
+      return "서버가 거절했어요. Firestore 보안 규칙을 확인해 주세요";
     case "unavailable":
-      return "서버에 연결이 안 돼. 조금 있다가 다시 해볼게";
+      return "서버에 연결되지 않아요. 잠시 뒤에 다시 해볼게요";
     case "resource-exhausted":
-      return "오늘 무료 사용량을 다 썼어. 내일 다시 맞춰질 거야";
+      return "오늘 무료 사용량을 다 썼어요. 내일 다시 맞춰져요";
     default:
-      return `동기화하다 문제가 생겼어 (${codeOf(e) || "알 수 없는 문제"})`;
+      return `동기화하다 문제가 생겼어요 (${codeOf(e) || "알 수 없는 문제"})`;
   }
 }

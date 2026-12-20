@@ -112,7 +112,7 @@ export function startSync() {
   if (!firebaseConfig) return;
   load()
     .then((m) => m.init())
-    .catch(() => publish({ status: "error", error: "동기화 기능을 못 불러왔어. 인터넷이 되면 앱을 다시 열어줘" }));
+    .catch(() => publish({ status: "error", error: "동기화 기능을 불러오지 못했어요. 인터넷이 연결되면 앱을 다시 열어 주세요" }));
 }
 
 export const signIn = async (email: string, password: string) => (await load()).signIn(email, password);

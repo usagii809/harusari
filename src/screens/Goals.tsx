@@ -18,7 +18,7 @@ export default function Goals() {
   return (
     <div className="flex flex-col gap-3.5 pt-6">
       <h1 className="text-[26px] font-bold tracking-tight">목표</h1>
-      <p className="text-sm leading-relaxed text-sub">기록한 분류에서 자동으로 채워져. 따로 체크할 필요 없어.</p>
+      <p className="text-sm leading-relaxed text-sub">기록한 분류로 자동으로 채워져요. 따로 체크하지 않아도 돼요.</p>
       {goals.map((g) => {
         const p = goalProgress(g, blocks, now);
         const shown = p.unit === "count" ? `${p.done}/${p.target}` : g.kind === "weekMinutes" ? `${Math.floor(p.done / 60)}:${String(p.done % 60).padStart(2, "0")}` : `${p.done}분`;
@@ -37,7 +37,7 @@ export default function Goals() {
                   <div
                     className={`h-7 w-full rounded-md ${i === todayIdx ? "border-2 border-lavStrong" : ""}`}
                     style={{ background: d ? cat(g.cat).color : "#F1EEE8" }}
-                    aria-label={`${DAYS[i]}요일 ${d ? "했어" : "안 했어"}`}
+                    aria-label={`${DAYS[i]}요일 ${d ? "했어요" : "안 했어요"}`}
                   />
                   <span className="text-[11px] text-sub">{DAYS[i]}</span>
                 </div>
@@ -46,7 +46,7 @@ export default function Goals() {
           </Card>
         );
       })}
-      <p className="text-center text-xs text-sub">목표 추가 · 고치기는 다음 버전에서 열게.</p>
+      <p className="text-center text-xs text-sub">목표 추가 · 고치기는 다음 버전에서 열려요.</p>
     </div>
   );
 }

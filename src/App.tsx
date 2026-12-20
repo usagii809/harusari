@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { LATEST } from "./lib/changelog";
 import { useData } from "./lib/store";
+import { useSync } from "./lib/syncState";
+import Login, { Splash } from "./screens/Login";
 import Today from "./screens/Today";
 import Schedule from "./screens/Schedule";
 import Goals from "./screens/Goals";
@@ -18,7 +20,14 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "me", label: "나" }
 ];
 
+/** 로그인해야 들어갈 수 있어요. 한 번 로그인하면 이 기기에서는 계속 유지되고, 인터넷이 없어도 열려요 */
 export default function App() {
+  const sync = useSync();
+  if (sync.status !== "off" && !sync.email) return sync.status === "loading" ? <Splash /> : <Login />;
+  return <Main />;
+}
+
+function Main() {
   const data = useData();
   const [tab, setTab] = useState<Tab>("today");
   const [log, setLog] = useState<LogTarget | null>(null);
