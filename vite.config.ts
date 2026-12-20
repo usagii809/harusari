@@ -24,7 +24,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // main.tsx에서 직접 등록해요 (새 버전이면 바로 새로고침)
-      includeAssets: ["apple-touch-icon.png", "push-sw.js"],
+      includeAssets: ["apple-touch-icon.png", "favicon.svg", "push-sw.js"],
       manifest: {
         name: "하루살이",
         short_name: "하루살이",

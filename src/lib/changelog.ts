@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.7.32",
+    date: "12/20",
+    title: "브라우저 탭 아이콘",
+    items: [{ tag: "새로움", text: "노트북 브라우저 탭에도 하루살이 아이콘이 보여요" }]
+  },
+  {
     version: "v0.7.30",
     date: "12/20",
     title: "기록끼리 안 겹치게",
