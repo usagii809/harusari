@@ -172,7 +172,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setWin(initialWin(d, null, Date.now()));
     setWheel(null);
     setDone("");
-    setExtra(false);
     setAdding(false);
   };
 
@@ -193,7 +192,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setSel(selOf(b, ds));
     setWheel(null);
     setDone("");
-    setExtra(false);
   };
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -280,7 +278,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       setSel(s);
       setWheel(null);
       setDone("");
-      setExtra(false);
       setAdding(false);
     };
     if (isToday && t >= planFrom) {
@@ -340,7 +337,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setDone(msg);
     setSel(null);
     setWheel(null);
-    setExtra(false);
     setAdding(false);
   };
   const range = sel ? `${hm(sel.start)}–${sel.end === null ? "지금" : hm(sel.end, ds)}` : "";
@@ -431,7 +427,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 setSel(null);
                 setWheel(null);
                 setDone("");
-                setExtra(false);
               }
             }}
             aria-pressed={adding}
