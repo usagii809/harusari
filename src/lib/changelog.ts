@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.7.33",
+    date: "12/20",
+    title: "로딩 화면",
+    items: [{ tag: "새로움", text: "앱을 열 때 하루살이 로딩 화면이 보이고, 준비되면 스르륵 사라져요" }]
+  },
+  {
     version: "v0.7.32",
     date: "12/20",
     title: "브라우저 탭 아이콘",

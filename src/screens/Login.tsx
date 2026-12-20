@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { resetPassword, signIn, useSync } from "../lib/syncState";
 
 const field = "h-12 rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-base outline-none focus:border-lavStrong";
@@ -62,11 +62,24 @@ export default function Login() {
 }
 
 /** 로그인 상태를 확인하는 동안 잠깐 보이는 화면 */
-export function Splash() {
+/**
+ * 첫 로딩 화면 (v0.7.33, 부자와 같은 방식). 모양 · 스타일은 index.html에 있어요 (React가 뜨기 전부터 같은 화면이 보이게)
+ * done이 되면 스르륵 사라지고, 다 사라지면 화면에서 빠져요
+ */
+export function Splash({ done = false }: { done?: boolean }) {
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!done) { setGone(false); return; }
+    const t = window.setTimeout(() => setGone(true), 400);
+    return () => window.clearTimeout(t);
+  }, [done]);
+  if (gone) return null;
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3" aria-busy="true">
-      <img src="./icon-192.png" alt="" className="h-16 w-16 rounded-[18px]" />
-      <div className="text-sm text-sub">하루살이를 여는 중…</div>
+    <div className={`splash${done ? " is-done" : ""}`} role="status" aria-label="불러오는 중" aria-hidden={done}>
+      <img className="splash-icon" src="./icon-192.png" alt="" />
+      <div className="splash-title">하루살이</div>
+      <div className="splash-sub">오늘이 마지막인 것처럼, 10분씩 알차게</div>
+      <div className="splash-dots" aria-hidden="true"><i /><i /><i /></div>
     </div>
   );
 }
