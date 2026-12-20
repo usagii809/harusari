@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { AppData, Block } from "./types";
+import { applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, sameProfile } from "./syncCore";
+
+const H = 3_600_000;
+const b = (id: string, start: number, end: number | null, cat = "read", memo = ""): Block => ({ id, start, end, cat, memo });
+
+describe("changedIds", () => {
+  it("생긴 것 · 바뀐 것 · 없어진 것을 찾아요", () => {
+    const prev = [b("a", 0, H), b("b", H, 2 * H), b("c", 2 * H, 3 * H)];
+    const next = [prev[0], { ...prev[1], memo: "책" }, b("d", 3 * H, null)];
+    expect(changedIds(prev, next).sort()).toEqual(["b", "c", "d"]);
+  });
+  it("내용이 같으면 새 객체여도 안 바뀐 걸로 봐요", () => {
+    const prev = [b("a", 0, H)];
+    expect(changedIds(prev, [{ ...prev[0] }])).toEqual([]);
+  });
+  it("평가를 지우면 바뀐 걸로 봐요", () => {
+    const prev = [{ ...b("a", 0, H), rating: "good" as const }];
+    expect(changedIds(prev, [b("a", 0, H)])).toEqual(["a"]);
+  });
+});
+
+describe("문서 ↔ 기록", () => {
+  it("왕복해도 그대로예요", () => {
+    const x: Block = { ...b("a", 0, H, "study", "지식인사이드"), rating: "best" };
+    expect(docToBlock("a", { ...blockToDoc(x) })).toEqual(x);
+  });
+  it("평가가 없으면 rating을 안 붙여요", () => {
+    expect(docToBlock("a", { ...blockToDoc(b("a", 0, H)) })).toEqual(b("a", 0, H));
+  });
+  it("지운 기록 · 이상한 문서는 null", () => {
+    expect(docToBlock("a", { deleted: true })).toBeNull();
+    expect(docToBlock("a", { start: "x", end: null, cat: "read" })).toBeNull();
+  });
+});
+
+describe("applyRemoteDocs", () => {
+  const local = [b("a", 0, H), b("b", H, 2 * H)];
+
+  it("서버에서 온 걸 넣고 · 바꾸고 · 지워요", () => {
+    const out = applyRemoteDocs(local, [
+      { id: "a", data: { ...blockToDoc(b("a", 0, H, "exercise")) } },
+      { id: "b", data: { deleted: true } },
+      { id: "c", data: { ...blockToDoc(b("c", 2 * H, 3 * H)) } }
+    ], new Set());
+    expect(out).toEqual([b("a", 0, H, "exercise"), b("c", 2 * H, 3 * H)]);
+  });
+
+  it("아직 못 올린 건 이 기기 것이 이겨요", () => {
+    const out = applyRemoteDocs(local, [
+      { id: "a", data: { ...blockToDoc(b("a", 0, H, "exercise")) } },
+      { id: "b", data: { deleted: true } }
+    ], new Set(["a", "b"]));
+    expect(out).toBe(local);
+  });
+
+  it("바뀐 게 없으면 같은 배열 (화면을 다시 안 그려요)", () => {
+    const out = applyRemoteDocs(local, [{ id: "a", data: { ...blockToDoc(local[0]) } }, { id: "z", data: { deleted: true } }], new Set());
+    expect(out).toBe(local);
+  });
+
+  it("시작 시각 순서로 정렬해요", () => {
+    const out = applyRemoteDocs([b("b", H, 2 * H)], [{ id: "a", data: { ...blockToDoc(b("a", 0, H)) } }], new Set());
+    expect(out.map((x) => x.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("fixRunning", () => {
+  it("지금 하는 일이 둘이면 늦게 시작한 것만 남겨요", () => {
+    const out = fixRunning([b("phone", 0, null), b("laptop", H, null, "company")]);
+    expect(out).toEqual([b("phone", 0, H), b("laptop", H, null, "company")]);
+  });
+  it("같은 시각에 시작했으면 앞의 것은 빠져요", () => {
+    const keep = b("y", H, null);
+    const out = fixRunning([b("x", H, null), keep]);
+    expect(out).toHaveLength(1);
+  });
+  it("하나뿐이면 그대로", () => {
+    const blocks = [b("a", 0, H), b("b", H, null)];
+    expect(fixRunning(blocks)).toBe(blocks);
+  });
+});
+
+describe("목표 · 이름", () => {
+  const d: AppData = { v: 1, blocks: [], goals: [{ id: "g", cat: "read", kind: "day", minutes: 30 }], name: "탱이" };
+  it("서버 것으로 바꿔요", () => {
+    const out = applyRemoteProfile(d, { goals: [{ id: "g", cat: "read", kind: "day", minutes: 60 }], name: null });
+    expect(out.goals[0].minutes).toBe(60);
+    expect(out.name).toBeUndefined();
+  });
+  it("같으면 그대로", () => {
+    expect(applyRemoteProfile(d, { goals: JSON.parse(JSON.stringify(d.goals)), name: "탱이" })).toBe(d);
+    expect(sameProfile(d, { ...d, blocks: [b("a", 0, H)] })).toBe(true);
+  });
+});
+
+describe("기타", () => {
+  it("maxStamp는 숫자만 봐요", () => {
+    expect(maxStamp(5, [3, null, 9, undefined])).toBe(9);
+    expect(maxStamp(5, [])).toBe(5);
+  });
+  it("chunk는 450개씩 나눠요", () => {
+    expect(chunk(Array.from({ length: 1000 }, (_, i) => i)).map((c) => c.length)).toEqual([450, 450, 100]);
+  });
+});

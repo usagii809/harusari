@@ -1,0 +1,125 @@
+// 동기화 계산 (Firebase 없이 테스트할 수 있는 부분)
+//
+// 저장 구조: users/{uid}/blocks/{기록 id} 문서 하나 = 기록 한 칸
+//   { start, end, cat, memo, rating, deleted, u }
+//   - u: 서버가 찍는 마지막 수정 시각. 앱을 열면 "u가 지난번 이후인 문서"만 받아와요 (읽기 횟수 아끼기)
+//   - 지운 기록은 문서를 없애지 않고 deleted: true 로 남겨요. 그래야 다른 기기도 지운 걸 알아요
+// users/{uid}/meta/profile 문서 하나 = 목표 · 이름
+//
+// 충돌 규칙: 이 기기에서 바꿨는데 아직 서버에 못 올린 기록(dirty)은 이 기기 것이 이기고,
+// 나머지는 서버에서 온 게 이겨요.
+import type { AppData, Block, Goal, Rating } from "./types";
+
+const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
+
+export interface BlockDoc {
+  start: number;
+  end: number | null;
+  cat: string;
+  memo: string;
+  rating: Rating | null;
+  deleted: false;
+}
+
+export interface RemoteDoc { id: string; data: Record<string, unknown> }
+
+export const sameBlock = (a: Block, b: Block) =>
+  a === b || (a.start === b.start && a.end === b.end && a.cat === b.cat && a.memo === b.memo && (a.rating ?? null) === (b.rating ?? null));
+
+/** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 기록 id */
+export function changedIds(prev: Block[], next: Block[]): string[] {
+  if (prev === next) return [];
+  const before = new Map(prev.map((b) => [b.id, b]));
+  const out: string[] = [];
+  for (const b of next) {
+    const p = before.get(b.id);
+    if (!p || !sameBlock(p, b)) out.push(b.id);
+    before.delete(b.id);
+  }
+  for (const id of before.keys()) out.push(id);
+  return out;
+}
+
+export const blockToDoc = (b: Block): BlockDoc => ({
+  start: b.start,
+  end: b.end,
+  cat: b.cat,
+  memo: b.memo,
+  rating: b.rating ?? null,
+  deleted: false
+});
+
+/** 서버 문서 → 기록. 지운 기록이거나 모양이 이상하면 null */
+export function docToBlock(id: string, d: Record<string, unknown>): Block | null {
+  if (d.deleted === true) return null;
+  const { start, end, cat, memo, rating } = d;
+  if (typeof start !== "number" || !(end === null || typeof end === "number") || typeof cat !== "string") return null;
+  const b: Block = { id, start, end, cat, memo: typeof memo === "string" ? memo : "" };
+  if (typeof rating === "string" && (RATINGS as string[]).includes(rating)) b.rating = rating as Rating;
+  return b;
+}
+
+/**
+ * 서버에서 온 문서들을 이 기기 기록에 반영해요.
+ * dirty(아직 못 올린 것)에 있는 id는 건드리지 않아요. 바뀐 게 없으면 같은 배열을 그대로 돌려줘요.
+ */
+export function applyRemoteDocs(blocks: Block[], docs: RemoteDoc[], dirty: ReadonlySet<string>): Block[] {
+  if (!docs.length) return blocks;
+  const map = new Map(blocks.map((b) => [b.id, b]));
+  let changed = false;
+  for (const { id, data } of docs) {
+    if (dirty.has(id)) continue;
+    const nb = docToBlock(id, data);
+    const cur = map.get(id);
+    if (!nb) {
+      if (cur) { map.delete(id); changed = true; }
+    } else if (!cur || !sameBlock(cur, nb)) {
+      map.set(id, nb);
+      changed = true;
+    }
+  }
+  return changed ? [...map.values()].sort((a, b) => a.start - b.start) : blocks;
+}
+
+/**
+ * "지금 하는 일"이 둘 이상이면 (폰과 노트북에서 따로 시작했을 때)
+ * 가장 늦게 시작한 것만 남기고 나머지는 그 시각에 끝내요. 고칠 게 없으면 같은 배열.
+ */
+export function fixRunning(blocks: Block[]): Block[] {
+  const runs = blocks.filter((b) => b.end === null);
+  if (runs.length < 2) return blocks;
+  const keep = runs.reduce((a, b) => (b.start > a.start ? b : a));
+  return blocks
+    .map((b) => (b.end === null && b !== keep ? { ...b, end: Math.max(b.start, keep.start) } : b))
+    .filter((b) => b.end === null || b.end > b.start);
+}
+
+export interface ProfileDoc { goals: Goal[]; name: string | null }
+
+export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null });
+
+export const sameProfile = (a: AppData, b: AppData) =>
+  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null)) ||
+  JSON.stringify(profileOf(a)) === JSON.stringify(profileOf(b));
+
+/** 서버 profile 문서 → 이 기기 데이터 (모양이 이상하면 그대로) */
+export function applyRemoteProfile(d: AppData, p: Record<string, unknown>): AppData {
+  const goals = Array.isArray(p.goals) ? (p.goals as Goal[]) : d.goals;
+  const name = typeof p.name === "string" && p.name ? p.name : undefined;
+  const next = { ...d, goals, name };
+  return sameProfile(d, next) ? d : next;
+}
+
+/** 서버 수정 시각(u) 중 가장 늦은 것 (ms) */
+export function maxStamp(cur: number, stamps: (number | null | undefined)[]): number {
+  let m = cur;
+  for (const s of stamps) if (typeof s === "number" && s > m) m = s;
+  return m;
+}
+
+/** 한 번에 올릴 묶음 (Firestore 한 번에 500개까지라서 넉넉히 450개씩) */
+export function chunk<T>(arr: T[], size = 450): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}

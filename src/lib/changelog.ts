@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.2.0",
+    date: "12/20",
+    title: "폰 · 노트북 같이 쓰기 준비",
+    items: [
+      { tag: "새로움", text: "로그인하면 폰이랑 노트북 기록 · 목표가 같이 맞춰져요 (Firebase)" },
+      { tag: "새로움", text: "인터넷이 없을 때 쓴 기록도 기기에 모아뒀다가 연결되면 올라가요" },
+      { tag: "새로움", text: "나 → 동기화에서 맞춰진 시각 · 못 올린 개수를 볼 수 있어요" },
+      { tag: "바뀜", text: "Firebase 프로젝트를 연결하기 전까지는 \"준비 중\"으로 보이고, 지금처럼 기기에만 저장돼요" }
+    ]
+  },
+  {
     version: "v0.1.1",
     date: "12/20",
     title: "분류 다시 짜기",

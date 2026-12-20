@@ -4,7 +4,7 @@
 
 - **주소:** https://usagii809.github.io/harusari/
 - **기술:** TypeScript · React · Vite · Tailwind CSS · PWA
-- **저장:** 지금은 기기(브라우저)에만 저장돼요. `나 → 백업 파일 내보내기`로 백업해 두세요. Firebase 동기화는 다음 단계예요.
+- **저장:** 기기(localStorage)에 저장하고, 로그인하면 Firebase(Firestore)로 폰 · 노트북이 같이 맞춰져요. 처음 설정은 [docs/firebase-setup.md](docs/firebase-setup.md). `나 → 백업 파일 내보내기`도 가끔 해두세요.
 
 ## 처음 한 번만
 
@@ -28,10 +28,15 @@
 |---|---|
 | `src/lib/blocks.ts` | 기록 칸 계산: 겹치면 자르기, 지금 하는 일 바꾸기, 타임라인, 합계, 목표 |
 | `src/lib/time.ts` | 10분 단위 · 하루 · 주(월요일 시작) 계산 |
-| `src/lib/store.ts` | 저장 (localStorage) · 백업 |
-| `src/lib/categories.ts` | 분류 10개 · 평가 4단계 |
+| `src/lib/store.ts` | 저장 (localStorage) · 백업. 화면은 늘 이 기기 데이터를 봐요 |
+| `src/lib/syncState.ts` | 동기화 상태 · 아직 못 올린 기록 표시 (가벼워서 앱 시작부터 돌아요) |
+| `src/lib/sync.ts` | Firebase 로그인 · Firestore 올리기/받기 (무거워서 나중에 불러와요) |
+| `src/lib/syncCore.ts` | 동기화 계산 (합치기 · 충돌 규칙). 테스트 있음 |
+| `src/lib/firebaseConfig.ts` | Firebase 웹 설정값 (비밀 아님). `null`이면 동기화 꺼짐 |
+| `firestore.rules` | Firestore 보안 규칙 (콘솔에 붙여 넣는 원본) |
+| `src/lib/categories.ts` | 분류 13개 · 평가 4단계 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
-| `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 목표 · 돌아보기 · 나 · 업데이트 내역 |
+| `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 목표 · 돌아보기 · 나 · 로그인 · 업데이트 내역 |
 
 ## 버전
 

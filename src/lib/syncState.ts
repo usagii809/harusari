@@ -1,0 +1,120 @@
+// 동기화 상태 · "아직 못 올린 것" 기록
+// Firebase 코드(sync.ts)는 무거워서 나중에 불러와요. 이 파일은 가벼워서 앱 시작부터 바로 돌아요.
+import { useSyncExternalStore } from "react";
+import { firebaseConfig } from "./firebaseConfig";
+import { onLocalChange } from "./store";
+import { changedIds, sameProfile } from "./syncCore";
+
+const META_KEY = "harusari:sync";
+
+/** 이 기기의 동기화 기록 (localStorage) */
+export interface SyncMeta {
+  /** 연결된 계정. 없으면 동기화 안 함 */
+  uid?: string;
+  /** 아직 서버에 못 올린 기록 id → 바뀐 순번 (올리는 사이에 또 바뀌면 순번이 달라져서 다시 올려요) */
+  dirty: Record<string, number>;
+  /** 목표 · 이름을 아직 못 올렸으면 순번, 아니면 0 */
+  profileDirty: number;
+  /** 서버에서 마지막으로 받은 수정 시각 (ms). 다음엔 이 뒤로 바뀐 것만 받아요 */
+  cursor: number;
+}
+
+function loadMeta(): SyncMeta {
+  try {
+    const raw = localStorage.getItem(META_KEY);
+    if (raw) {
+      const m = JSON.parse(raw) as Partial<SyncMeta>;
+      return { uid: m.uid, dirty: m.dirty ?? {}, profileDirty: m.profileDirty ?? 0, cursor: m.cursor ?? 0 };
+    }
+  } catch { /* 못 읽으면 새로 */ }
+  return { dirty: {}, profileDirty: 0, cursor: 0 };
+}
+
+let meta: SyncMeta = loadMeta();
+let seq = Date.now();
+export const nextSeq = () => ++seq;
+
+export const getMeta = () => meta;
+export function setMeta(fn: (m: SyncMeta) => SyncMeta) {
+  meta = fn(meta);
+  try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 저장 공간 없음 */ }
+  publish({ pending: Object.keys(meta.dirty).length + (meta.profileDirty ? 1 : 0) });
+}
+
+/** 바뀐 게 생기면 sync.ts가 올리도록 불러요 */
+let flushHook: (() => void) | null = null;
+export const onDirty = (h: (() => void) | null) => { flushHook = h; };
+
+// 이 기기에서 바꿀 때마다: 계정이 연결돼 있으면 "올릴 것"에 적어둬요 (sync.ts를 아직 못 불러왔어도)
+onLocalChange((prev, next) => {
+  if (!meta.uid) return;
+  const ids = changedIds(prev.blocks, next.blocks);
+  const profile = !sameProfile(prev, next);
+  if (!ids.length && !profile) return;
+  const s = nextSeq();
+  setMeta((m) => {
+    const dirty = { ...m.dirty };
+    for (const id of ids) dirty[id] = s;
+    return { ...m, dirty, profileDirty: profile ? s : m.profileDirty };
+  });
+  flushHook?.();
+});
+
+// ---- 화면에 보여줄 상태 ----
+
+export type SyncStatus =
+  | "off"       // Firebase 설정 전
+  | "loading"   // 확인 중
+  | "signedOut"
+  | "linking"   // 처음 맞추는 중
+  | "synced"
+  | "offline"
+  | "error";
+
+export interface SyncView {
+  status: SyncStatus;
+  email?: string;
+  /** 아직 못 올린 개수 */
+  pending: number;
+  /** 서버와 마지막으로 맞춘 시각 */
+  lastSync?: number;
+  error?: string;
+}
+
+let view: SyncView = {
+  status: firebaseConfig ? "loading" : "off",
+  pending: Object.keys(meta.dirty).length + (meta.profileDirty ? 1 : 0)
+};
+const subs = new Set<() => void>();
+export function publish(p: Partial<SyncView>) {
+  view = { ...view, ...p };
+  subs.forEach((l) => l());
+}
+export const useSync = () =>
+  useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, () => view);
+
+// ---- Firebase 불러오기 ----
+
+type SyncModule = typeof import("./sync");
+let mod: Promise<SyncModule> | null = null;
+function load(): Promise<SyncModule> {
+  if (!mod) {
+    mod = import("./sync").catch((e) => {
+      mod = null;
+      throw e;
+    });
+  }
+  return mod;
+}
+
+/** 앱 시작할 때: 설정이 있으면 Firebase를 불러와서 로그인 상태를 확인해요 */
+export function startSync() {
+  if (!firebaseConfig) return;
+  load()
+    .then((m) => m.init())
+    .catch(() => publish({ status: "error", error: "동기화 기능을 못 불러왔어. 인터넷이 되면 앱을 다시 열어줘" }));
+}
+
+export const signIn = async (email: string, password: string) => (await load()).signIn(email, password);
+export const resetPassword = async (email: string) => (await load()).resetPassword(email);
+export const signOutSync = async () => (await load()).signOutSync();
