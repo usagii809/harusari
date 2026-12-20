@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.8.36",
+    date: "12/20",
+    title: "앱 아이콘 다듬기",
+    items: [{ tag: "바뀜", text: "앱 아이콘을 다듬었어요. 하루살이를 조금 키우고 선을 굵게 해서 홈 화면에서도 또렷하게 보여요. 아이폰은 홈 화면 앱을 지우고 다시 추가해야 새 아이콘이 보여요" }]
+  },
+  {
     version: "v0.8.35",
     date: "12/20",
     title: "12시 점심 알림",
