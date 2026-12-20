@@ -174,7 +174,7 @@ export function totals(blocks: Block[], from: number, to: number, now: number): 
 export function ratingTotals(blocks: Block[], from: number, to: number, now: number): Map<string, number> {
   const m = new Map<string, number>();
   for (const b of clip(blocks, from, to, now)) {
-    if (!b.rating) continue;
+    if (!b.rating || b.cat === SLEEP) continue; // 수면은 평가에서 빼요 (v0.10.61)
     const e = Math.min(b.end ?? now, to);
     m.set(b.rating, (m.get(b.rating) ?? 0) + Math.max(0, e - b.start));
   }

@@ -3,7 +3,7 @@ import { CHANGELOG, LATEST, type NoteTag } from "../lib/changelog";
 import { update } from "../lib/store";
 import { Sheet } from "../ui/parts";
 
-const TAG_BG: Record<NoteTag, string> = { 새로움: "#C9EDD0", 바뀜: "#DCE4FA", 고침: "#FBE3C9" };
+const TAG_BG: Record<NoteTag, string> = { 신규: "#C9EDD0", 변경: "#DCE4FA", 수정: "#FBE3C9" };
 
 export default function Notes({ onClose }: { onClose: () => void }) {
   // 열어보면 NEW 표시를 지워요

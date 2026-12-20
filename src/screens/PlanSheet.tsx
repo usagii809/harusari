@@ -74,7 +74,11 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   };
 
   return (
-    <Sheet title="일정" onClose={onClose} right={isKey(date) ? <span className="text-[15px] text-sub">{keyKo(date)}</span> : undefined}>
+    <Sheet title="일정" onClose={onClose} right={
+        editing ? (
+          <button onClick={save} disabled={!!problem} className="min-h-11 pl-4 text-[15px] font-bold text-accent disabled:opacity-40">저장</button>
+        ) : isKey(date) ? <span className="text-[15px] text-sub">{keyKo(date)}</span> : undefined
+      }>
       <h1 className="text-[26px] font-bold tracking-tight">{editing ? "일정 고치기" : "일정 추가"}</h1>
 
       <div className="flex flex-col gap-2">

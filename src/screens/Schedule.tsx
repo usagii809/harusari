@@ -123,7 +123,7 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
         <button onClick={() => setSheet({ kind: "new", date: sel })} className="min-h-11 text-sm font-medium text-accent">+ 일정 추가</button>
       </div>
       <Card className="flex flex-col gap-1.5 px-3.5 py-2">
-        {empty && <div className="py-5 text-center text-sm text-sub">이날은 일정이 없어요</div>}
+        {empty && <div className="py-5 text-center text-sm text-sub">{sel === today ? "오늘은" : sel === addKey(today, 1) ? "내일은" : "이날은"} 일정이 없어요</div>}
         {day.allDay.map((o) => <AllDayBand key={o.plan.id} o={o} dayKey={sel} onClick={() => edit(o)} />)}
         {day.timed.length > 0 && (
           <div>
