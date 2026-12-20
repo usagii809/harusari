@@ -9,14 +9,6 @@ import type { CareItem } from "../lib/types";
 import { Card } from "../ui/parts";
 import Categories from "./Categories";
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px] last:border-b-0">
-      <span>{label}</span><span className="text-sub">{value}</span>
-    </div>
-  );
-}
-
 const hhmm = (t: number) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** 동기화 상태 한 줄 */
@@ -65,7 +57,7 @@ function whenKo(t: number) {
   return `${today ? "오늘" : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${hhmm(t)}`;
 }
 
-/** 알림: 이 기기에서 받기 켜기/끄기 · 테스트 · 서버 상태 */
+/** 알림: 이 기기에서 받기 켜기/끄기 (켤 때 확인용 알림) · 서버 상태 */
 function NotifyCard() {
   const support = pushSupport();
   const ready = pushReady();
@@ -98,17 +90,12 @@ function NotifyCard() {
       if (err) setMsg(err);
       else {
         setOn(true);
-        setMsg("켜졌어요. 테스트 알림으로 확인해 보세요");
+        // 켜는 순간 테스트 알림을 바로 보내요 (따로 누르는 버튼 없이, v0.9.40)
+        const sent = await testPush();
+        setMsg(sent.startsWith("보냈어요") ? "켜졌어요. 확인용 알림을 보냈어요" : `켜졌어요. 확인용 알림은 못 보냈어요 (${sent})`);
         pushStatus().then(setSt).catch(() => { /* 상태는 다음에 */ });
       }
     }
-    setBusy(false);
-  };
-
-  const test = async () => {
-    if (busy) return;
-    setBusy(true);
-    setMsg(await testPush());
     setBusy(false);
   };
 
@@ -127,14 +114,12 @@ function NotifyCard() {
     ? st.error
     : st?.last
       ? `마지막 알림 ${whenKo(st.last.at)} · ${st.last.title}`
-      : st
-        ? `받는 기기 ${st.devices.length}대 (${st.devices.join(" · ")})`
-        : "";
+      : "";
 
   return (
     <Card className="overflow-hidden">
       <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림</div>
-      <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]">
+      <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px] last:border-b-0">
         <span>이 기기에서 알림 받기</span>
         <button
           role="switch"
@@ -147,21 +132,8 @@ function NotifyCard() {
           <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[23px]" : "left-[3px]"}`} />
         </button>
       </div>
-      {(note || msg) && <p role="status" className="border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-sub">{msg || note}</p>}
-      {on && (
-        <>
-          <button onClick={() => void test()} disabled={busy} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px] disabled:opacity-50">
-            <span>테스트 알림 보내기</span><span className="text-sub">{busy ? "보내는 중…" : "›"}</span>
-          </button>
-          {server && <p className={`border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal ${st?.error ? "text-accent" : "text-sub"}`}>{server}</p>}
-        </>
-      )}
-      <Row label="시간 기록 알림" value="정각, 빈 칸이 있을 때" />
-      <Row label="방해 금지" value="00:00 – 08:00" />
-      <Row label="아침 8시" value="밤사이 수면 채우기" />
-      <Row label="내일 브리핑" value="22:00, 일정 있을 때" />
-      <Row label="일정 알림" value="10분 전" />
-      <Row label="챙기기" value="정한 시각, 아직 안 했을 때" />
+      {(note || msg) && <p role="status" className="border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-sub last:border-b-0">{msg || note}</p>}
+      {on && server && <p className={`border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal last:border-b-0 ${st?.error ? "text-accent" : "text-sub"}`}>{server}</p>}
     </Card>
   );
 }
@@ -216,7 +188,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
               if (v !== null) update((d) => ({ ...d, name: v.trim() || undefined }));
             }}
           >
-            {shown} <span className="text-xs font-normal text-lavInk">이름 바꾸기</span>
+            {shown}
           </button>
           <span className="text-[13px] text-lavInk">하루살이와 함께한 지 {daysWith}일째</span>
           {email && <span className="truncate text-xs text-lavInk">{email}로 로그인했어요</span>}
@@ -224,11 +196,8 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
       </div>
 
       <Card className="overflow-hidden">
-        <button onClick={onCare} className="flex min-h-[52px] w-full items-center justify-between px-4 text-[15px]">
-          <span className="flex flex-col items-start">
-            <span>챙기기</span>
-            <span className="text-xs text-sub">영양제 · 식물 물 주기</span>
-          </span>
+        <button onClick={onCare} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
+          <span>챙기기</span>
           <span className="text-sub">{careSummary(care)}</span>
         </button>
       </Card>
@@ -239,14 +208,13 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
 
       <Card className="overflow-hidden">
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">기록</div>
-        <Row label="기록 단위" value="10분" />
         <button onClick={() => setCatsOpen(true)} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
           <span>분류 · 세부 관리</span><span className="text-sub">{visibleCats().length}개 ›</span>
         </button>
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업 <span className="text-xs">· 가끔 파일로 받아두면 안심이에요</span></div>
+        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업</div>
         <button onClick={backup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
         <button onClick={() => file.current?.click()} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>백업 파일 불러오기</span><span className="text-sub">{msg || "›"}</span></button>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => restore(e.target.files?.[0])} />
@@ -268,7 +236,6 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
         </button>
       </Card>
       {catsOpen && <Categories onClose={() => setCatsOpen(false)} />}
-      <div className="text-center text-xs text-sub">하루살이 {__APP_VERSION__} · {new Date(__APP_BUILT_AT__).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })} 배포 · {__APP_SHA__}</div>
     </div>
   );
 }

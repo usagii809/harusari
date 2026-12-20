@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.40",
+    date: "12/20",
+    title: "나 화면 정리",
+    items: [
+      { tag: "바뀜", text: "알림 받기를 켜면 확인용 알림이 바로 와요. \"테스트 알림 보내기\" 버튼은 없앴어요" },
+      { tag: "바뀜", text: "나 화면의 안내 줄(알림 시각 설명 · 기록 단위 · 받는 기기 수 · 백업 안내 · 맨 아래 버전 줄)을 빼서 짧아졌어요" }
+    ]
+  },
+  {
     version: "v0.9.38",
     date: "12/20",
     title: "자동 업데이트",
