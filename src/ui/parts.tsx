@@ -20,7 +20,7 @@ export function Bar({ pct, color }: { pct: number; color: string }) {
 /** 화면 전체를 덮는 창 (빠른 입력 · 업데이트 내역) */
 export function Sheet({ title, onClose, children, right }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-ground" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label={title}>
       <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5">
         <div className="flex min-h-11 items-center justify-between">
           <button onClick={onClose} className="min-h-11 pr-4 text-[15px] text-accent">닫기</button>

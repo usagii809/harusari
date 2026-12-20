@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.7.29",
+    date: "12/20",
+    title: "화면 흔들림 고침",
+    items: [
+      { tag: "고침", text: "입력 칸을 누른 뒤 화면이 커져서 좌우로 밀리고 글자가 잘리던 걸 고쳤어요" },
+      { tag: "고침", text: "맨 위에서 아래로 당겨도 위에 빈칸이 남지 않아요" }
+    ]
+  },
+  {
     version: "v0.7.28",
     date: "12/20",
     title: "버전 번호 바뀜",

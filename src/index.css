@@ -3,6 +3,12 @@
 @tailwind utilities;
 
 html, body, #root { min-height: 100%; }
+/* 좌우로 밀리지 않게 · 맨 위에서 당겨도 튕겨서 빈칸이 남지 않게 (v0.7.29) */
+html, body { overflow-x: clip; overscroll-behavior: none; }
+/* 아이폰은 16px보다 작은 입력 칸을 누르면 화면을 확대하고 안 돌려놔요 → 입력 칸만 16px (아이폰에서만) */
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select { font-size: 16px !important; }
+}
 body {
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
   -webkit-tap-highlight-color: transparent;

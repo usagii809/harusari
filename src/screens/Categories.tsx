@@ -31,7 +31,7 @@ export default function Categories({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-ground" role="dialog" aria-modal="true" aria-label="분류 관리">
+    <div className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label="분류 관리">
       <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5 pb-6">
         {editing ? (
           <Edit key={editing.id} c={editing} autoFocus={fresh === editing.id} onBack={() => { setEdit(null); setFresh(null); }} />
