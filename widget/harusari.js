@@ -12,7 +12,7 @@ const FAVORITES = ["work", "project", "study", "read", "exercise", "meal", "rest
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-20c";
+const WIDGET_VERSION = "2026-12-20d";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -305,7 +305,27 @@ function nowLine(cur, now) {
   return cur ? `${catName(cur.cat)} · ${durKo(now - cur.start)}째` : "지금 하는 일 없음";
 }
 
+/**
+ * 4×2(중간) 위젯 크기 (pt). Scriptable은 위젯 크기를 알려주지 않아서 화면 폭으로 짐작해요
+ * (애플 위젯 크기표 기준. 처음 보는 기기면 화면 폭의 85%쯤으로)
+ */
+function mediumSize() {
+  let sw = 390;
+  try { const s = Device.screenSize(); sw = Math.round(Math.min(s.width, s.height)); } catch (e) { /* 기본값 */ }
+  if (sw >= 428) return { w: 364, h: 170 }; // Pro Max · Plus
+  if (sw >= 414) return { w: 360, h: 169 };
+  if (sw >= 390) return { w: 338, h: 158 }; // 기본 · Pro
+  if (sw >= 375) return { w: 329, h: 155 }; // mini · SE 큰 것
+  if (sw >= 360) return { w: 321, h: 148 };
+  return { w: Math.round(sw * 0.85), h: Math.round(sw * 0.4) };
+}
+
 function mediumWidget(blocks, now) {
+  // 버튼 4개가 위젯 폭을 꽉 채우고, 남는 높이만큼 버튼을 키워요 (폰마다 위젯 크기가 달라서)
+  const size = mediumSize();
+  const GAP = 6;
+  const btnW = Math.floor((size.w - 24 - 2 - GAP * 3) / 4); // 좌우 여백 12씩 + 혹시 몰라 2pt
+  const btnH = Math.max(30, Math.min(38, Math.floor((size.h - 24 - 54 - 8 - GAP) / 2))); // 위 카드 약 50pt + 넉넉히 4pt
   const cur = blocks.find((b) => b.end === null);
   const w = new ListWidget();
   w.backgroundColor = C.ground;
@@ -337,11 +357,11 @@ function mediumWidget(blocks, now) {
     for (let i = 0; i < 4; i++) {
       const id = FAVORITES[row * 4 + i];
       if (!id) continue;
-      if (i) line.addSpacer(6);
+      if (i) line.addSpacer(GAP);
       const btn = line.addStack();
       btn.layoutHorizontally();
       btn.centerAlignContent();
-      btn.size = new Size(72, 32); // 4×2 위젯 폭(약 330pt)에 4개가 같은 크기로 들어가게
+      btn.size = new Size(btnW, btnH);
       btn.cornerRadius = 10;
       btn.backgroundColor = C.card;
       if (cur && cur.cat === id) { btn.borderWidth = 2; btn.borderColor = C.strong; }
@@ -352,7 +372,7 @@ function mediumWidget(blocks, now) {
       text(btn, catName(id), 12, { bold: !!(cur && cur.cat === id) });
       btn.addSpacer();
     }
-    if (row === 0) w.addSpacer(6);
+    if (row === 0) w.addSpacer(GAP);
   }
   return w;
 }
