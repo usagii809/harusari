@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { cleanCats } from "./catsCore";
 import type { AppData, Block, Goal, Plan } from "./types";
 
 // 이 기기(localStorage)에 저장하고, 로그인하면 sync.ts가 Firestore와 맞춰요.
@@ -11,9 +12,13 @@ export const DEFAULT_GOALS: Goal[] = [
   { id: "g-study", cat: "study", kind: "weekMinutes", minutes: 300 }
 ];
 
-/** 옛 데이터에 없는 칸을 채워요 (목표 · 일정) */
+/** 옛 데이터에 없는 칸을 채워요 (목표 · 일정). 분류 목록은 모양이 이상하면 빼요 (기본 목록으로) */
 function normalize(d: AppData): AppData {
-  return { ...d, v: 1, goals: Array.isArray(d.goals) ? d.goals : DEFAULT_GOALS, plans: Array.isArray(d.plans) ? d.plans : [] };
+  const out: AppData = { ...d, v: 1, goals: Array.isArray(d.goals) ? d.goals : DEFAULT_GOALS, plans: Array.isArray(d.plans) ? d.plans : [] };
+  const cats = cleanCats(d.cats);
+  if (cats) out.cats = cats;
+  else delete out.cats;
+  return out;
 }
 
 function load(): AppData {

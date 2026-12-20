@@ -2,17 +2,21 @@
 // 설정법: docs/widget.md
 //
 // - 홈 화면 4×2(중간): 지금 하는 일 + 분류 버튼 8개. 버튼을 누르면 Scriptable이 잠깐 열리면서 기록이 바로 바뀌어요
+// - 분류 이름 · 색 · 버튼 8개는 앱의 나 → 분류 · 세부 관리를 따라가요 (계정 meta/profile의 cats, 위에서 8개)
 // - 홈 화면 작은 칸 · 잠금 화면: 지금 하는 일 + 오늘 기록한 시간
 // - 앱(PWA)과 같은 Firestore를 읽고 써요. 앱은 다음에 열 때 맞춰져요
 // - 비밀번호는 저장하지 않아요. 처음 한 번 로그인하면 Firebase가 주는 갱신 토큰만 이 폰 키체인에 둬요
 
 // ===== 여기만 바꿔도 돼요 =====
-/** 4×2 위젯 버튼 8개 (분류 id, 왼쪽 위부터) */
-const FAVORITES = ["work", "project", "study", "read", "exercise", "meal", "rest", "chore"];
+/**
+ * 4×2 위젯 버튼 8개 (분류 id, 왼쪽 위부터).
+ * 비워두면(추천) 앱의 분류 관리 순서대로 숨기지 않은 분류 위에서 8개예요. 앱에서 끌어 순서를 바꾸면 위젯도 따라와요
+ */
+const FAVORITES = [];
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-20f";
+const WIDGET_VERSION = "2026-12-20g";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -24,24 +28,46 @@ const KC_TOKEN = "harusari.idToken"; // { token, uid, exp }
 
 const STEP = 10 * 60_000;
 
-// 앱의 src/lib/categories.ts와 같은 값
-const CATS = {
-  work: ["회사", "#A5B8F0"],
-  project: ["프로젝트", "#8EC3E6"],
-  study: ["공부", "#C3B1F0"],
-  read: ["독서", "#8FCFD4"],
-  exercise: ["운동", "#A8DCB0"],
-  meal: ["식사", "#F6BE9A"],
-  wash: ["씻기", "#D4E8A8"],
-  chore: ["살림", "#DCC3A0"],
-  move: ["이동", "#C9CDD2"],
-  rest: ["휴식", "#F7D98B"],
-  hobby: ["취미", "#E7B7E3"],
-  social: ["모임", "#F2B1C6"],
-  sleep: ["수면", "#B9BEC9"]
-};
-const catName = (id) => (CATS[id] ? CATS[id][0] : id);
-const catColor = (id) => (CATS[id] ? CATS[id][1] : "#C9CDD2");
+// 앱의 src/lib/categories.ts DEFAULT_CATS와 같은 값 (계정에 분류 목록이 없을 때 · 못 읽었을 때 써요)
+const DEFAULT_CATS = [
+  { id: "work", name: "회사", color: "#A5B8F0" },
+  { id: "project", name: "프로젝트", color: "#8EC3E6" },
+  { id: "study", name: "공부", color: "#C3B1F0" },
+  { id: "read", name: "독서", color: "#8FCFD4" },
+  { id: "exercise", name: "운동", color: "#A8DCB0" },
+  { id: "meal", name: "식사", color: "#F6BE9A" },
+  { id: "rest", name: "휴식", color: "#F7D98B" },
+  { id: "chore", name: "살림", color: "#DCC3A0" },
+  { id: "wash", name: "씻기", color: "#D4E8A8" },
+  { id: "move", name: "이동", color: "#C9CDD2" },
+  { id: "hobby", name: "취미", color: "#E7B7E3" },
+  { id: "social", name: "모임", color: "#F2B1C6" },
+  { id: "sleep", name: "수면", color: "#B9BEC9" }
+];
+/** 지금 쓰는 분류 목록 (loadCats가 계정 것으로 바꿔요) */
+let CATS = DEFAULT_CATS;
+const catOf = (id) => CATS.find((c) => c.id === id) || DEFAULT_CATS.find((c) => c.id === id);
+const catName = (id) => (catOf(id) ? catOf(id).name : id);
+const catColor = (id) => (catOf(id) ? catOf(id).color : "#C9CDD2");
+/** 위젯 버튼 8개: FAVORITES를 적었으면 그것, 아니면 숨기지 않은 분류 위에서 8개 (앱 분류 관리 순서) */
+function favorites(cats) {
+  if (FAVORITES.length) return FAVORITES.slice(0, 8);
+  return cats.filter((c) => !c.hidden).slice(0, 8).map((c) => c.id);
+}
+/** 계정 profile 문서의 cats → 분류 목록 (모양이 이상하면 null, 앱의 cleanCats와 같은 규칙) */
+function parseCats(fields) {
+  const raw = fields && decode(fields.cats);
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  const seen = {};
+  for (const c of raw) {
+    if (!c || typeof c.id !== "string" || !c.id || seen[c.id] || typeof c.name !== "string") continue;
+    seen[c.id] = true;
+    const color = typeof c.color === "string" && /^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : "#C9CDD2";
+    out.push({ id: c.id, name: c.name, color, hidden: c.hidden === true });
+  }
+  return out.length ? out : null;
+}
 
 // ---------- 시간 계산 (앱의 time.ts · blocks.ts와 같은 규칙) ----------
 
@@ -99,6 +125,13 @@ function decode(v) {
   if ("doubleValue" in v) return Number(v.doubleValue);
   if ("stringValue" in v) return v.stringValue;
   if ("booleanValue" in v) return v.booleanValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decode);
+  if ("mapValue" in v) {
+    const o = {};
+    const f = v.mapValue.fields || {};
+    for (const k of Object.keys(f)) o[k] = decode(f[k]);
+    return o;
+  }
   return null;
 }
 function encode(x) {
@@ -263,6 +296,24 @@ async function loadBlocks(a, now) {
   return [...map.values()].sort((x, y) => x.start - y.start);
 }
 
+/** 계정의 분류 목록 (앱 v0.7.0부터). 없거나 못 읽으면 기본 목록 그대로 */
+async function loadCats(a) {
+  try {
+    const doc = await http(`${BASE}/users/${a.uid}/meta/profile?mask.fieldPaths=cats`, { token: a.token });
+    CATS = parseCats(doc && doc.fields) || DEFAULT_CATS;
+  } catch (e) {
+    // 404(아직 profile 없음)나 인터넷 문제면 기본 목록으로 그려요. 기록 버튼은 그대로 돼요
+    CATS = DEFAULT_CATS;
+  }
+  return CATS;
+}
+
+/** 기록 + 분류 목록 같이 받기 */
+async function loadAll(a, now) {
+  const [blocks] = await Promise.all([loadBlocks(a, now), loadCats(a)]);
+  return blocks;
+}
+
 async function saveBlocks(a, blocks) {
   if (!blocks.length) return;
   await http(`${BASE}:commit`, {
@@ -331,6 +382,7 @@ function mediumWidget(blocks, now) {
   const GAP = 6;
   const btnH = Math.max(30, Math.min(38, Math.floor((size.h - 24 - 54 - 8 - GAP) / 2))); // 위 카드 약 50pt + 넉넉히 4pt
   const cur = blocks.find((b) => b.end === null);
+  const favs = favorites(CATS);
   const w = new ListWidget();
   w.backgroundColor = C.ground;
   w.setPadding(12, 12, 12, 12);
@@ -359,7 +411,7 @@ function mediumWidget(blocks, now) {
     const line = w.addStack();
     line.layoutHorizontally();
     for (let i = 0; i < 4; i++) {
-      const id = FAVORITES[row * 4 + i];
+      const id = favs[row * 4 + i];
       if (!id) continue;
       if (i) line.addSpacer(GAP);
       const btn = line.addStack();
@@ -455,7 +507,7 @@ async function main() {
     let w;
     try {
       const a = await auth();
-      w = render(family, await loadBlocks(a, now), now);
+      w = render(family, await loadAll(a, now), now);
     } catch (e) {
       w = messageWidget(errText(e), family);
     }
@@ -473,7 +525,7 @@ async function main() {
       const blocks = await loadBlocks(a, now);
       const changes = switchPlan(blocks, cat, now);
       await saveBlocks(a, changes);
-      const after = await loadBlocks(a, Date.now());
+      const after = await loadAll(a, Date.now());
       await mediumWidget(after, Date.now()).presentMedium();
     } catch (e) {
       const al = new Alert();
@@ -499,7 +551,7 @@ async function main() {
   const pick = await menu.presentSheet();
   try {
     if (pick === 0 || pick === 1) {
-      const blocks = await loadBlocks(await auth(), now);
+      const blocks = await loadAll(await auth(), now);
       if (pick === 0) await mediumWidget(blocks, now).presentMedium();
       else await smallWidget(blocks, now).presentSmall();
     } else if (pick === 2) {
@@ -519,5 +571,5 @@ if (typeof Script !== "undefined") {
   main();
 } else if (typeof module !== "undefined") {
   // 테스트용 (Node에서 계산 부분만)
-  module.exports = { switchPlan, todayTotal, durKo, decode, encode, docToBlock, blockFields };
+  module.exports = { switchPlan, todayTotal, durKo, decode, encode, docToBlock, blockFields, parseCats, favorites };
 }

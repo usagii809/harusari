@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { CATEGORIES } from "../lib/categories";
+import { cat as catOf, visibleCats } from "../lib/categories";
 import { newId } from "../lib/blocks";
 import { REPEATS, diffDays, isKey, isTime, keyKo } from "../lib/plans";
 import { setPlans, useData } from "../lib/store";
 import type { Plan, Repeat } from "../lib/types";
-import { Card, Dot, Sheet } from "../ui/parts";
+import { Card, Dot, Sheet, Seg } from "../ui/parts";
 
 export type PlanTarget = { kind: "new"; date: string } | { kind: "edit"; id: string };
 
@@ -12,24 +12,6 @@ const LENGTHS = [30, 60, 90, 120, 180];
 const lenKo = (m: number) => (m < 60 ? `${m}분` : m % 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m / 60}시간`);
 
 const field = "h-[46px] w-full rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong";
-
-function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-[12px] bg-[#ECE8E0] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {options.map((o) => (
-        <button
-          key={o.id}
-          role="radio"
-          aria-checked={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={`h-10 rounded-[9px] text-sm ${value === o.id ? "bg-white font-bold" : "text-sub"}`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** 일정 추가 · 고치기 */
 export default function PlanSheet({ target, onClose }: { target: PlanTarget; onClose: () => void }) {
@@ -161,7 +143,7 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
           <div className="text-sm font-medium">분류 <span className="font-normal text-sub">· 안 골라도 돼요</span></div>
           <p className="-mt-1 text-xs leading-relaxed text-sub">고르면 일정 시간에 오늘 화면에서 바로 "지금 하는 일"로 시작할 수 있어요.</p>
           <div className="grid grid-cols-4 gap-2">
-            {CATEGORIES.filter((c) => c.id !== "sleep").map((c) => (
+            {[...visibleCats().filter((c) => c.id !== "sleep"), ...(cat && !visibleCats().some((c) => c.id === cat) ? [catOf(cat)] : [])].map((c) => (
               <button
                 key={c.id}
                 onClick={() => setCat(cat === c.id ? "" : c.id)}

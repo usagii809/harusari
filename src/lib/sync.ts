@@ -47,6 +47,7 @@ import {
   chunk,
   fixRunning,
   maxStamp,
+  needsCatsUpload,
   planToDoc,
   profileOf
 } from "./syncCore";
@@ -138,7 +139,8 @@ async function link(u: string) {
   setMeta(() => ({
     uid: u,
     dirty,
-    profileDirty: prof.exists() ? 0 : s, // 서버에 목표가 없으면 이 기기 것을 올려요
+    // 서버에 목표가 없으면 이 기기 것을 올려요. 서버에 분류 목록이 없는데 이 기기에서 고쳤으면 그것도 (v0.7.0)
+    profileDirty: prof.exists() && !needsCatsUpload(getData(), prof.data() ?? {}) ? 0 : s,
     cursor: maxStamp(0, snap.docs.map(stampOf)),
     planDirty,
     planCursor: maxStamp(0, psnap.docs.map(stampOf))
@@ -211,6 +213,8 @@ function listen(u: string) {
         if (!s.exists() || s.metadata.hasPendingWrites || getMeta().profileDirty) return;
         const p = s.data();
         applyRemote((d) => applyRemoteProfile(d, p));
+        // 옛 앱이 profile을 통째로 다시 써서 분류 목록이 빠졌으면 이 기기 목록을 다시 올려요
+        if (needsCatsUpload(getData(), p)) { const n = nextSeq(); setMeta((m) => ({ ...m, profileDirty: n })); schedule(); }
       },
       (e) => publish({ status: "error", error: errMsg(e) })
     )

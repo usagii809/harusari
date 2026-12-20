@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppData, Block, Plan } from "./types";
-import { applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, sameProfile } from "./syncCore";
+import { applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
+import { cleanCats } from "./catsCore";
 
 const H = 3_600_000;
 const b = (id: string, start: number, end: number | null, cat = "read", memo = ""): Block => ({ id, start, end, cat, memo });
@@ -101,6 +102,46 @@ describe("목표 · 이름", () => {
   it("같으면 그대로", () => {
     expect(applyRemoteProfile(d, { goals: JSON.parse(JSON.stringify(d.goals)), name: "탱이" })).toBe(d);
     expect(sameProfile(d, { ...d, blocks: [b("a", 0, H)] })).toBe(true);
+  });
+});
+
+describe("분류 목록 (v0.7.0)", () => {
+  const cats = [
+    { id: "meal", name: "밥", color: "#F6BE9A", subs: [{ id: "lunch", name: "점심" }, { id: "snack", name: "간식", hidden: true }] },
+    { id: "sleep", name: "수면", color: "#B9BEC9", hidden: true, subs: [] }
+  ];
+  const d: AppData = { v: 1, blocks: [], goals: [], plans: [] };
+  it("서버 목록을 받아요", () => {
+    const out = applyRemoteProfile(d, { goals: [], name: null, cats });
+    expect(out.cats?.[0].name).toBe("밥");
+    expect(out.cats?.[1].hidden).toBe(true);
+    expect(out.cats?.[0].subs[1].hidden).toBe(true);
+  });
+  it("서버에 목록이 없으면 이 기기 것을 두고 다시 올려요", () => {
+    const mine = { ...d, cats };
+    expect(applyRemoteProfile(mine, { goals: [], name: null })).toBe(mine);
+    expect(needsCatsUpload(mine, { goals: [] })).toBe(true);
+    expect(needsCatsUpload(mine, { cats })).toBe(false);
+    expect(needsCatsUpload(d, { goals: [] })).toBe(false);
+  });
+  it("profile 문서에 cats가 들어가요 (기본이면 null)", () => {
+    expect(profileOf(d).cats).toBeNull();
+    expect(profileOf({ ...d, cats }).cats).toBe(cats);
+    expect(sameProfile(d, { ...d, cats })).toBe(false);
+  });
+  it("이상한 모양은 걸러요", () => {
+    expect(cleanCats(null)).toBeNull();
+    expect(cleanCats([])).toBeNull();
+    const out = cleanCats([
+      { id: "a", name: "가", color: "red", subs: [{ id: "x", name: "엑스" }, { id: "x", name: "중복" }, { name: "id 없음" }] },
+      { id: "a", name: "중복" },
+      { name: "id 없음" },
+      { id: "b", name: "나", color: "#123456", hidden: false }
+    ]);
+    expect(out).toEqual([
+      { id: "a", name: "가", color: "#C9CDD2", subs: [{ id: "x", name: "엑스" }] },
+      { id: "b", name: "나", color: "#123456", subs: [] }
+    ]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CATEGORIES, RATINGS, cat, label, subsOf } from "../lib/categories";
+import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, running, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { setBlocks, useData, useNow } from "../lib/store";
@@ -72,7 +72,7 @@ const tint = (hex: string) =>
   "#" + [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("");
 
 export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: () => void }) {
-  const { blocks } = useData();
+  const { blocks, cats: catList0 } = useData();
   const now = useNow(30_000);
   const [first] = useState(() => opening(target, blocks, Date.now()));
   const [day, setDay] = useState(first.day);
@@ -235,11 +235,11 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const setVal = (v: number) => (wheel === "end" ? setEnd(v) : setStart(v));
 
   // ---- 분류 · 세부 · 비고 ----
-  const cats = useMemo(() => frequentCats(blocks, now, CATEGORIES.map((c) => c.id)), [blocks, now]);
+  const cats = useMemo(() => frequentCats(blocks, now, visibleCats().map((c) => c.id)), [blocks, now, catList0]);
   const top = cats.slice(0, 7);
   if (sel?.cat && !top.includes(sel.cat)) top[6] = sel.cat;
   const catList = allCats ? cats : top;
-  const subs = sel ? subsOf(sel.cat) : [];
+  const subs = sel ? subsOf(sel.cat, sel.sub) : [];
   const memoChips = useMemo(() => (sel?.cat ? catMemos(blocks, sel.cat, now) : []), [blocks, sel?.cat, now]);
   const forced = !!sel && (!!sel.rating || (!!sel.memo && !memoChips.includes(sel.memo)));
   const showExtra = extra || forced;

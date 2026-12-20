@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { CATEGORIES } from "../lib/categories";
+import { visibleCats } from "../lib/categories";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
 import { exportJson, importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import { Card } from "../ui/parts";
+import Categories from "./Categories";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -163,6 +164,7 @@ function NotifyCard() {
 
 export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: boolean }) {
   const { name, blocks } = useData();
+  const [catsOpen, setCatsOpen] = useState(false);
   const { email } = useSync();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
@@ -211,7 +213,9 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
       <Card className="overflow-hidden">
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">기록</div>
         <Row label="기록 단위" value="10분" />
-        <Row label="분류" value={`${CATEGORIES.length}개`} />
+        <button onClick={() => setCatsOpen(true)} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
+          <span>분류 · 세부 관리</span><span className="text-sub">{visibleCats().length}개 ›</span>
+        </button>
       </Card>
 
       <Card className="overflow-hidden">
@@ -230,6 +234,7 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
           <span className="text-sub">{__APP_VERSION__} ›</span>
         </button>
       </Card>
+      {catsOpen && <Categories onClose={() => setCatsOpen(false)} />}
       <div className="text-center text-xs text-sub">하루살이 {__APP_VERSION__} · {new Date(__APP_BUILT_AT__).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })} 배포 · {__APP_SHA__}</div>
     </div>
   );

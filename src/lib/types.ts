@@ -12,23 +12,31 @@ export interface Block {
   end: number | null;
   /** 분류 id (categories.ts) */
   cat: string;
-  /** 세부 id (categories.ts의 SUBS, 예: meal → lunch). 안 골라도 돼요 (v0.6.0) */
+  /** 세부 id (분류 목록의 subs, 예: meal → lunch). 안 골라도 돼요 (v0.6.0) */
   sub?: string;
   /** 비고 */
   memo: string;
   rating?: Rating;
 }
 
+/**
+ * 분류. id는 한 번 정하면 안 바꿔요 (이미 적은 기록이 이름 · 색을 따라오게).
+ * 지우기 대신 숨기기: 빠른 입력에는 안 나오고, 이미 적은 기록은 그대로 보여요 (v0.7.0)
+ */
 export interface Category {
   id: string;
   name: string;
   color: string;
+  hidden?: boolean;
+  /** 세부 (순서대로 보여요) */
+  subs: Sub[];
 }
 
-/** 분류 밑 세부 (예: 운동 → 헬스 · 산책). id는 한 번 정하면 안 바꿔요 */
+/** 분류 밑 세부 (예: 운동 → 헬스 · 산책). id는 한 번 정하면 안 바꿔요. 지우면 숨겨요 (기록에 이름이 남게) */
 export interface Sub {
   id: string;
   name: string;
+  hidden?: boolean;
 }
 
 /** 목표: 기록한 분류에서 자동으로 채워져요 */
@@ -78,4 +86,6 @@ export interface AppData {
   /** 마지막으로 본 업데이트 내역 버전 (NEW 표시용) */
   seenVersion?: string;
   name?: string;
+  /** 분류 · 세부 목록 (순서 = 보이는 순서). 없으면 기본 13개 (v0.7.0, 계정 meta/profile에 같이 저장) */
+  cats?: Category[];
 }

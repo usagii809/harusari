@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORIES, cat, eunNeun, label, ratingLabel, subsOf } from "../lib/categories";
+import { visibleCats, cat, eunNeun, label, ratingLabel, subsOf } from "../lib/categories";
 import { dayTimeline, frequentCats, goalProgress, running, startAt, startBase, stopRunning, switchTo } from "../lib/blocks";
 import { HOUR, STEP, dateKo, dur, endOfDay, hm, startOfDay } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
@@ -12,14 +12,14 @@ import { goalTitle } from "./Goals";
 import type { LogTarget } from "./LogSheet";
 
 export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
-  const { blocks, goals, plans } = useData();
+  const { blocks, goals, plans, cats } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const now = useNow();
   const ds = startOfDay(now);
   const left = endOfDay(now) - now;
   const passed = ((now - ds) / (endOfDay(now) - ds)) * 100;
   const cur = running(blocks);
-  const quick = useMemo(() => frequentCats(blocks, now, CATEGORIES.map((c) => c.id).filter((c) => c !== "sleep")).slice(0, 8), [blocks, now]);
+  const quick = useMemo(() => frequentCats(blocks, now, visibleCats().map((c) => c.id).filter((c) => c !== "sleep")).slice(0, 8), [blocks, now, cats]);
   const timeline = dayTimeline(blocks, now, now);
   const todayKey = keyOf(now);
   const todayPlans = useMemo(() => plansOn(plans, todayKey), [plans, todayKey]);
@@ -193,7 +193,7 @@ export default function Today({ onLog }: { onLog: (t: LogTarget) => void }) {
               <Card key={g.id} className="flex flex-col gap-2 p-3.5">
                 <div className="text-[13px] text-sub">{goalTitle(g)}</div>
                 <div className="text-xl font-bold">
-                  {p.done}<span className="text-sm font-normal text-sub"> / {p.target}{p.unit === "min" ? "분" : "회"}</span>
+                  {p.done}<span className="text-sm font-normal text-sub"> / {p.target}{p.unit === "min" ? "분" : "일"}</span>
                 </div>
                 <Bar pct={(p.done / Math.max(1, p.target)) * 100} color={cat(g.cat).color} />
               </Card>

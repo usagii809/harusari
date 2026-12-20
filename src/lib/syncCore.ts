@@ -4,13 +4,14 @@
 //   { start, end, cat, sub, memo, rating, deleted, u }  (sub는 v0.6.0부터, 없으면 null)
 //   - u: 서버가 찍는 마지막 수정 시각. 앱을 열면 "u가 지난번 이후인 문서"만 받아와요 (읽기 횟수 아끼기)
 //   - 지운 기록은 문서를 없애지 않고 deleted: true 로 남겨요. 그래야 다른 기기도 지운 걸 알아요
-// users/{uid}/meta/profile 문서 하나 = 목표 · 이름
+// users/{uid}/meta/profile 문서 하나 = 목표 · 이름 · 분류 목록(cats, v0.7.0. 없으면 null = 기본 목록)
 // users/{uid}/plans/{일정 id} 문서 하나 = 일정 하나 (기록과 똑같이 u · deleted로 맞춰요, v0.4.0)
 //
 // 충돌 규칙: 이 기기에서 바꿨는데 아직 서버에 못 올린 기록(dirty)은 이 기기 것이 이기고,
 // 나머지는 서버에서 온 게 이겨요.
+import { cleanCats } from "./catsCore";
 import { isKey, isTime } from "./plans";
-import type { AppData, Block, Goal, Plan, Rating, Repeat } from "./types";
+import type { AppData, Block, Category, Goal, Plan, Rating, Repeat } from "./types";
 
 const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
 
@@ -99,21 +100,30 @@ export function fixRunning(blocks: Block[]): Block[] {
     .filter((b) => b.end === null || b.end > b.start);
 }
 
-export interface ProfileDoc { goals: Goal[]; name: string | null }
+export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null }
 
-export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null });
+export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null });
 
 export const sameProfile = (a: AppData, b: AppData) =>
-  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null)) ||
+  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats) ||
   JSON.stringify(profileOf(a)) === JSON.stringify(profileOf(b));
 
-/** 서버 profile 문서 → 이 기기 데이터 (모양이 이상하면 그대로) */
+/**
+ * 서버 profile 문서 → 이 기기 데이터 (모양이 이상하면 그대로).
+ * 서버에 분류 목록이 없으면(옛 앱이 문서를 통째로 다시 썼을 때 등) 이 기기 목록을 그대로 둬요 → needsCatsUpload로 다시 올려요
+ */
 export function applyRemoteProfile(d: AppData, p: Record<string, unknown>): AppData {
   const goals = Array.isArray(p.goals) ? (p.goals as Goal[]) : d.goals;
   const name = typeof p.name === "string" && p.name ? p.name : undefined;
-  const next = { ...d, goals, name };
+  const cats = cleanCats(p.cats) ?? d.cats;
+  const next: AppData = { ...d, goals, name };
+  if (cats) next.cats = cats;
+  else delete next.cats;
   return sameProfile(d, next) ? d : next;
 }
+
+/** 서버 문서에 분류 목록이 없는데 이 기기엔 고친 목록이 있으면 true (다시 올려야 해요) */
+export const needsCatsUpload = (d: AppData, p: Record<string, unknown>) => !!d.cats && !cleanCats(p.cats);
 
 /** 서버 수정 시각(u) 중 가장 늦은 것 (ms) */
 export function maxStamp(cur: number, stamps: (number | null | undefined)[]): number {

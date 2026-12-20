@@ -32,7 +32,7 @@
 | `src/lib/plans.ts` | 일정 계산: 날짜 문자열 · 반복(매주 · 매년) 펼치기 · 그날 일정 · 다가오는 일정 · 달력 칸. 테스트 있음 |
 | `src/lib/store.ts` | 저장 (localStorage) · 백업. 화면은 늘 이 기기 데이터를 봐요 |
 | `src/lib/syncState.ts` | 동기화 상태 · 아직 못 올린 기록 표시 (가벼워서 앱 시작부터 돌아요) |
-| `src/lib/sync.ts` | Firebase 로그인 · Firestore 올리기/받기: 기록(blocks) · 일정(plans) · 목표(profile) (무거워서 나중에 불러와요) |
+| `src/lib/sync.ts` | Firebase 로그인 · Firestore 올리기/받기: 기록(blocks) · 일정(plans) · 목표 · 이름 · 분류 목록(profile) (무거워서 나중에 불러와요) |
 | `src/lib/syncCore.ts` | 동기화 계산 (합치기 · 충돌 규칙). 테스트 있음 |
 | `src/lib/firebaseConfig.ts` | Firebase 웹 설정값 (비밀 아님). `null`이면 동기화 꺼짐 |
 | `firestore.rules` | Firestore 보안 규칙 (콘솔에 붙여 넣는 원본) |
@@ -40,10 +40,11 @@
 | `src/lib/push.ts` · `pushConfig.ts` | 이 기기를 알림 받을 기기로 Worker에 등록 · 테스트 알림 · 서버 상태 |
 | `public/push-sw.js` | 알림 받기 · 누르면 앱 열기 (서비스 워커에 붙어요) |
 | `widget/harusari.js` | 아이폰 위젯 (Scriptable). 설정법은 [docs/widget.md](docs/widget.md) |
-| `src/lib/categories.ts` | 분류 13개 · 세부 기본값 · 평가 4단계 |
+| `src/lib/categories.ts` | 기본 분류 13개 · 세부 기본값 · 지금 분류 목록 읽기(`cat` · `subsOf` · `visibleCats`) · 평가 4단계 |
+| `src/lib/catsCore.ts` | 서버 · 백업에서 온 분류 목록 다듬기 (`cleanCats`). 테스트 있음 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
 | `docs/icon.svg` · `scripts/make-icons.sh` | 앱 아이콘 원본 (하루살이) · PNG 만들기 (`public/` 아이콘들) |
-| `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 일정 추가/고치기(PlanSheet) · 목표 · 돌아보기 · 나 · 로그인 · 업데이트 내역 |
+| `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 일정 추가/고치기(PlanSheet) · 목표(+ 추가/고치기) · 돌아보기 · 나 · 분류 · 세부 관리(Categories) · 로그인 · 업데이트 내역 |
 
 ## 버전
 

@@ -1,4 +1,6 @@
+import { getData, update } from "./store";
 import type { Category, Rating, Sub } from "./types";
+export { cleanCats } from "./catsCore";
 
 // 분류는 "무엇으로"가 아니라 "무엇을 위해"로 나눠요 (기준: 나중에 돌아볼 때 뭐라고 묶어서 보고 싶은지)
 // - 유튜브 지식인사이드 → 공부 + 비고, 그냥 쇼츠 → 휴식 + 비고 "유튜브"
@@ -6,45 +8,74 @@ import type { Category, Rating, Sub } from "./types";
 // - 살림 = 집 굴러가게 하는 일 (설거지 · 청소 · 장보기) / 씻기 = 샤워 · 양치 · 세수
 // - 프로젝트 = 개인 프로젝트, 비고에 프로젝트 이름 / 모임 = 친구 · 약속
 // - 가족 분류는 없어요: 와이프와 거의 모든 걸 같이 해서, 같이 한 일도 하는 일로 분류해요
-export const CATEGORIES: Category[] = [
-  { id: "work", name: "회사", color: "#A5B8F0" },
-  { id: "project", name: "프로젝트", color: "#8EC3E6" },
-  { id: "study", name: "공부", color: "#C3B1F0" },
-  { id: "read", name: "독서", color: "#8FCFD4" },
-  { id: "exercise", name: "운동", color: "#A8DCB0" },
-  { id: "meal", name: "식사", color: "#F6BE9A" },
-  { id: "wash", name: "씻기", color: "#D4E8A8" },
+// 기본 목록 (v0.7.0부터 탱이가 나 → 분류 관리에서 바꿀 수 있어요. 바꾸면 계정에 저장돼요)
+// 순서 = 분류 관리 · 일정 분류 칸 순서, 위에서 8개가 위젯 버튼. 예전 위젯 버튼 8개와 같도록 휴식을 씻기 앞에 뒀어요
+// 세부: 기록에는 세부 id가 들어가요 (이름을 바꿔도 이미 적은 기록이 따라오게). 회사는 일이 너무 방대해서 세부 대신 비고에 (12/20 탱이)
+const C = (id: string, name: string, color: string, subs: [string, string][] = []): Category =>
+  ({ id, name, color, subs: subs.map(([sid, sname]) => ({ id: sid, name: sname })) });
+export const DEFAULT_CATS: Category[] = [
+  C("work", "회사", "#A5B8F0"),
+  C("project", "프로젝트", "#8EC3E6"),
+  C("study", "공부", "#C3B1F0", [["lecture", "강의"], ["book", "책"], ["video", "영상"]]),
+  C("read", "독서", "#8FCFD4"),
+  C("exercise", "운동", "#A8DCB0", [["gym", "헬스"], ["walk", "산책"], ["run", "러닝"]]),
+  C("meal", "식사", "#F6BE9A", [["breakfast", "아침"], ["lunch", "점심"], ["dinner", "저녁"], ["snack", "간식"]]),
+  C("rest", "휴식", "#F7D98B", [["netflix", "넷플릭스"], ["youtube", "유튜브"], ["nap", "낮잠"]]),
   // id는 예전 그대로(chore · social)라 이미 적은 기록도 새 이름으로 보여요
-  { id: "chore", name: "살림", color: "#DCC3A0" },
-  { id: "move", name: "이동", color: "#C9CDD2" },
-  { id: "rest", name: "휴식", color: "#F7D98B" },
-  { id: "hobby", name: "취미", color: "#E7B7E3" },
-  { id: "social", name: "모임", color: "#F2B1C6" },
-  { id: "sleep", name: "수면", color: "#B9BEC9" }
+  C("chore", "살림", "#DCC3A0", [["dishes", "설거지"], ["clean", "청소"], ["groceries", "장보기"]]),
+  C("wash", "씻기", "#D4E8A8"),
+  C("move", "이동", "#C9CDD2"),
+  C("hobby", "취미", "#E7B7E3", [["game", "게임"], ["pikmin", "피크민"]]),
+  C("social", "모임", "#F2B1C6"),
+  C("sleep", "수면", "#B9BEC9")
 ];
 
-const byId = new Map(CATEGORIES.map((c) => [c.id, c]));
-export const cat = (id: string): Category => byId.get(id) ?? { id, name: id, color: "#C9CDD2" };
+/** 고를 수 있는 색 14개 (파스텔, tailwind.config.js와 같은 톤) */
+export const SWATCHES = [
+  "#A5B8F0", "#8EC3E6", "#C3B1F0", "#8FCFD4", "#A8DCB0", "#F6BE9A", "#D4E8A8",
+  "#DCC3A0", "#C9CDD2", "#F7D98B", "#E7B7E3", "#F2B1C6", "#B9BEC9", "#E8C4A8"
+];
 
-// 세부: 분류 밑 한 단계 (v0.6.0). 기록에는 세부 id가 들어가요 (이름을 바꿔도 이미 적은 기록이 따라오게)
-// - 회사는 일이 너무 방대해서 세부 대신 비고에 적어요 (12/20 탱이)
-// - 지금은 기본값만. 추가 · 이름 바꾸기 · 지우기는 4-2에서 (계정에 저장)
-export const SUBS: Record<string, Sub[]> = {
-  meal: [{ id: "breakfast", name: "아침" }, { id: "lunch", name: "점심" }, { id: "dinner", name: "저녁" }, { id: "snack", name: "간식" }],
-  exercise: [{ id: "gym", name: "헬스" }, { id: "walk", name: "산책" }, { id: "run", name: "러닝" }],
-  rest: [{ id: "netflix", name: "넷플릭스" }, { id: "youtube", name: "유튜브" }, { id: "nap", name: "낮잠" }],
-  study: [{ id: "lecture", name: "강의" }, { id: "book", name: "책" }, { id: "video", name: "영상" }],
-  chore: [{ id: "dishes", name: "설거지" }, { id: "clean", name: "청소" }, { id: "groceries", name: "장보기" }],
-  hobby: [{ id: "game", name: "게임" }, { id: "pikmin", name: "피크민" }]
-};
-export const subsOf = (catId: string): Sub[] => SUBS[catId] ?? [];
+/** 위젯 버튼 수 (분류 관리에서 위에서 이만큼이 위젯에 나와요) */
+export const WIDGET_SLOTS = 8;
+
+/** 지금 분류 목록 (숨긴 것 포함, 순서대로) */
+export const allCats = (): Category[] => getData().cats ?? DEFAULT_CATS;
+/** 빠른 입력 · 일정 · 목표에서 고를 수 있는 분류 (숨긴 것 빼고) */
+export const visibleCats = (): Category[] => allCats().filter((c) => !c.hidden);
+
+let mapSrc: Category[] | null = null;
+let map = new Map<string, Category>();
+function find(id: string): Category | undefined {
+  const list = allCats();
+  if (list !== mapSrc) { mapSrc = list; map = new Map(list.map((c) => [c.id, c])); }
+  return map.get(id);
+}
+export const cat = (id: string): Category => find(id) ?? { id, name: id, color: "#C9CDD2", subs: [] };
+
+/** 고를 수 있는 세부 (숨긴 것 빼고). keep에 지금 고른 세부 id를 주면 숨긴 것이어도 같이 보여요 (옛 기록 고칠 때) */
+export const subsOf = (catId: string, keep?: string): Sub[] =>
+  (find(catId)?.subs ?? []).filter((s) => !s.hidden || (keep && s.id === keep));
+/** 세부 이름 (숨긴 세부도 이름이 나와요) */
 export const subName = (catId: string, subId?: string): string =>
-  subId ? subsOf(catId).find((s) => s.id === subId)?.name ?? subId : "";
+  subId ? find(catId)?.subs.find((s) => s.id === subId)?.name ?? subId : "";
 /** "식사 · 점심" (세부가 없으면 "식사") */
 export const label = (catId: string, subId?: string): string => {
   const s = subName(catId, subId);
   return s ? `${cat(catId).name} · ${s}` : cat(catId).name;
 };
+
+/** 분류 목록 바꾸기 (계정에 저장돼요) */
+export const setCats = (fn: (c: Category[]) => Category[]) => update((d) => ({ ...d, cats: fn(d.cats ?? DEFAULT_CATS) }));
+
+/** 새 id (분류 · 세부). 기존 id와 안 겹치게 */
+export function newCatId(taken: Iterable<string>, prefix = "c"): string {
+  const used = new Set(taken);
+  for (;;) {
+    const id = prefix + Math.random().toString(36).slice(2, 8);
+    if (!used.has(id)) return id;
+  }
+}
 
 /** 받침이 있으면 "은", 없으면 "는" (회사는 · 운동은) */
 export function eunNeun(word: string): string {

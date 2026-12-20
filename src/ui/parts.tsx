@@ -31,3 +31,22 @@ export function Sheet({ title, onClose, children, right }: { title: string; onCl
     </div>
   );
 }
+
+/** 몇 개 중 하나 고르기 (일정 · 목표) */
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-[12px] bg-[#ECE8E0] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          role="radio"
+          aria-checked={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={`h-10 rounded-[9px] text-sm ${value === o.id ? "bg-white font-bold" : "text-sub"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
