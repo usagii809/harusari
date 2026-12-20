@@ -6,6 +6,7 @@
 //    - 같은 기록이 양쪽에 있으면 이 기기 것, 목표 · 이름은 서버에 있으면 서버 것
 // 3. 그 뒤로는: 이 기기에서 바꾼 기록만 올리고, 서버에서 바뀐 기록만 받아요 (u가 cursor 이후인 것)
 // 일정(plans)도 기록과 똑같은 방식이에요. 따로 dirty(planDirty) · cursor(planCursor)를 둬요 (v0.4.0)
+// 챙기기(care)도 같아요. careDirty · careCursor (v0.9.0)
 import { initializeApp } from "firebase/app";
 import {
   browserLocalPersistence,
@@ -40,10 +41,12 @@ import {
 import { firebaseConfig } from "./firebaseConfig";
 import { applyRemote, getData, update } from "./store";
 import {
+  applyRemoteCare,
   applyRemoteDocs,
   applyRemotePlans,
   applyRemoteProfile,
   blockToDoc,
+  careToDoc,
   chunk,
   fixRunning,
   maxStamp,
@@ -51,7 +54,7 @@ import {
   planToDoc,
   profileOf
 } from "./syncCore";
-import { getMeta, nextSeq, onDirty, publish, setMeta } from "./syncState";
+import { EMPTY_META, getMeta, nextSeq, onDirty, publish, setMeta } from "./syncState";
 
 /** 다시 받을 때 cursor보다 조금 앞에서부터 받아요 (시각이 살짝 어긋나도 놓치지 않게) */
 const MARGIN = 5 * 60_000;
@@ -65,6 +68,7 @@ let serverOk = false;
 /** 올리는 중인 것: id → 순번 (같은 순번을 두 번 올리지 않게) */
 const sent = new Map<string, number>();
 const sentPlans = new Map<string, number>();
+const sentCare = new Map<string, number>();
 let sentProfile = 0;
 
 export function init() {
@@ -91,6 +95,7 @@ export function init() {
 
 const blocksCol = (u: string) => collection(db!, "users", u, "blocks");
 const plansCol = (u: string) => collection(db!, "users", u, "plans");
+const careCol = (u: string) => collection(db!, "users", u, "care");
 const profileRef = (u: string) => doc(db!, "users", u, "meta", "profile");
 const stampOf = (d: DocumentSnapshot) => {
   const u = d.get("u") as unknown;
@@ -115,9 +120,10 @@ async function start(user: User) {
 /** 이 기기 + 이 계정 처음: 서버 것을 전부 받아서 합쳐요 */
 async function link(u: string) {
   publish({ status: "linking" });
-  const [snap, psnap, prof] = await Promise.all([
+  const [snap, psnap, csnap, prof] = await Promise.all([
     getDocsFromServer(blocksCol(u)),
     getDocsFromServer(plansCol(u)),
+    getDocsFromServer(careCol(u)),
     getDocFromServer(profileRef(u))
   ]);
   const s = nextSeq();
@@ -125,14 +131,18 @@ async function link(u: string) {
   // 이 기기 기록 · 일정은 전부 "올릴 것"으로: 서버에 없는 건 올라가고, 같은 id면 이 기기 것이 이겨요
   const dirty: Record<string, number> = Object.fromEntries(local.blocks.map((b) => [b.id, s]));
   const planDirty: Record<string, number> = Object.fromEntries(local.plans.map((p) => [p.id, s]));
+  const careDirty: Record<string, number> = Object.fromEntries(local.care.map((c) => [c.id, s]));
   const keep = new Set(Object.keys(dirty));
   const keepPlans = new Set(Object.keys(planDirty));
+  const keepCare = new Set(Object.keys(careDirty));
   const docs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
   const pdocs = psnap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  const cdocs = csnap.docs.map((d) => ({ id: d.id, data: d.data() }));
   applyRemote((d) => {
     const blocks = applyRemoteDocs(d.blocks, docs, keep);
     const plans = applyRemotePlans(d.plans, pdocs, keepPlans);
-    let next = blocks === d.blocks && plans === d.plans ? d : { ...d, blocks, plans };
+    const care = applyRemoteCare(d.care, cdocs, keepCare);
+    let next = blocks === d.blocks && plans === d.plans && care === d.care ? d : { ...d, blocks, plans, care };
     if (prof.exists()) next = applyRemoteProfile(next, prof.data());
     return next;
   });
@@ -143,7 +153,9 @@ async function link(u: string) {
     profileDirty: prof.exists() && !needsCatsUpload(getData(), prof.data() ?? {}) ? 0 : s,
     cursor: maxStamp(0, snap.docs.map(stampOf)),
     planDirty,
-    planCursor: maxStamp(0, psnap.docs.map(stampOf))
+    planCursor: maxStamp(0, psnap.docs.map(stampOf)),
+    careDirty,
+    careCursor: maxStamp(0, csnap.docs.map(stampOf))
   }));
   normalize();
   publish({ lastSync: Date.now() });
@@ -201,6 +213,31 @@ function listen(u: string) {
         if (!snap.metadata.fromCache) {
           const planCursor = maxStamp(getMeta().planCursor, snap.docs.filter((d) => !d.metadata.hasPendingWrites).map(stampOf));
           if (planCursor !== getMeta().planCursor) setMeta((m) => ({ ...m, planCursor }));
+        }
+      },
+      (e) => publish({ status: "error", error: errMsg(e) })
+    )
+  );
+  const csince = Timestamp.fromMillis(Math.max(0, getMeta().careCursor - MARGIN));
+  stops.push(
+    onSnapshot(
+      query(careCol(u), where("u", ">", csince)),
+      { includeMetadataChanges: true },
+      (snap) => {
+        const docs = snap
+          .docChanges()
+          .filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites)
+          .map((c) => ({ id: c.doc.id, data: c.doc.data() }));
+        if (docs.length) {
+          const dirty = new Set(Object.keys(getMeta().careDirty));
+          applyRemote((d) => {
+            const care = applyRemoteCare(d.care, docs, dirty);
+            return care === d.care ? d : { ...d, care };
+          });
+        }
+        if (!snap.metadata.fromCache) {
+          const careCursor = maxStamp(getMeta().careCursor, snap.docs.filter((d) => !d.metadata.hasPendingWrites).map(stampOf));
+          if (careCursor !== getMeta().careCursor) setMeta((m) => ({ ...m, careCursor }));
         }
       },
       (e) => publish({ status: "error", error: errMsg(e) })
@@ -292,6 +329,32 @@ function flush() {
       .finally(() => { for (const [id, s] of part) if (sentPlans.get(id) === s) sentPlans.delete(id); });
   }
 
+  // 챙기기도 같은 방식으로
+  const careById = new Map(data.care.map((c) => [c.id, c]));
+  const ctodo = Object.entries(m.careDirty).filter(([id, s]) => sentCare.get(id) !== s);
+  for (const part of chunk(ctodo)) {
+    const batch = writeBatch(db);
+    for (const [id, s] of part) {
+      const c = careById.get(id);
+      batch.set(doc(careCol(u), id), c ? { ...careToDoc(c), u: serverTimestamp() } : { deleted: true, u: serverTimestamp() });
+      sentCare.set(id, s);
+    }
+    batch
+      .commit()
+      .then(() => {
+        setMeta((mm) => {
+          if (mm.uid !== u) return mm;
+          const careDirty = { ...mm.careDirty };
+          for (const [id, s] of part) if (careDirty[id] === s) delete careDirty[id];
+          return { ...mm, careDirty };
+        });
+        publish({ lastSync: Date.now() });
+        refresh();
+      })
+      .catch((e) => publish({ status: "error", error: errMsg(e) }))
+      .finally(() => { for (const [id, s] of part) if (sentCare.get(id) === s) sentCare.delete(id); });
+  }
+
   const ps = m.profileDirty;
   if (ps && sentProfile !== ps) {
     sentProfile = ps;
@@ -320,6 +383,7 @@ function stop(signedOut = true) {
   serverOk = false;
   sent.clear();
   sentPlans.clear();
+  sentCare.clear();
   sentProfile = 0;
   if (signedOut) publish({ status: "signedOut", email: undefined, error: undefined });
 }
@@ -352,7 +416,7 @@ export async function signOutSync() {
   // 로그아웃하면 이 기기 알림도 꺼요 (Worker가 로그인 정보를 계속 쓰지 않게)
   await import("./push").then((m) => m.disablePush()).catch(() => { /* 알림을 안 켰으면 그대로 */ });
   stop();
-  setMeta(() => ({ dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0 }));
+  setMeta(() => ({ ...EMPTY_META }));
   if (auth) await signOut(auth);
 }
 

@@ -6,12 +6,13 @@
 //   - 지운 기록은 문서를 없애지 않고 deleted: true 로 남겨요. 그래야 다른 기기도 지운 걸 알아요
 // users/{uid}/meta/profile 문서 하나 = 목표 · 이름 · 분류 목록(cats, v0.7.0. 없으면 null = 기본 목록)
 // users/{uid}/plans/{일정 id} 문서 하나 = 일정 하나 (기록과 똑같이 u · deleted로 맞춰요, v0.4.0)
+// users/{uid}/care/{챙기기 id} 문서 하나 = 영양제 한 번 · 식물 하나 (먹은 · 물 준 시각 done도 그 안에, v0.9.0)
 //
 // 충돌 규칙: 이 기기에서 바꿨는데 아직 서버에 못 올린 기록(dirty)은 이 기기 것이 이기고,
 // 나머지는 서버에서 온 게 이겨요.
 import { cleanCats } from "./catsCore";
 import { isKey, isTime } from "./plans";
-import type { AppData, Block, Category, Goal, Plan, Rating, Repeat } from "./types";
+import type { AppData, Block, CareItem, Category, Goal, Plan, Rating, Repeat } from "./types";
 
 const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
 
@@ -229,4 +230,88 @@ export function applyRemotePlans(plans: Plan[], docs: RemoteDoc[], dirty: Readon
     }
   }
   return changed ? [...map.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) : plans;
+}
+
+// ---- 챙기기 (care, v0.9.0) ----
+// 일정과 같은 방식: 아직 못 올린 항목은 이 기기 것이 이겨요 (done 목록째로).
+// 혼자 쓰고, 같은 항목을 두 기기에서 동시에 누를 일은 드물어서 합치지 않아요.
+
+export interface CareDoc {
+  kind: "pill" | "plant";
+  name: string;
+  time: string;
+  what: string | null;
+  days: number[] | null;
+  snooze: string | null;
+  done: number[];
+  order: number;
+  deleted: false;
+}
+
+export const careToDoc = (c: CareItem): CareDoc => ({
+  kind: c.kind,
+  name: c.name,
+  time: c.time,
+  what: c.kind === "pill" ? c.what ?? "" : null,
+  days: c.kind === "plant" ? [...(c.days ?? [])].sort((a, b) => a - b) : null,
+  snooze: c.kind === "plant" ? c.snooze ?? null : null,
+  done: c.done,
+  order: c.order,
+  deleted: false
+});
+
+export const sameCare = (a: CareItem, b: CareItem) => a === b || JSON.stringify(careToDoc(a)) === JSON.stringify(careToDoc(b));
+
+/** 서버 문서 → 챙기기. 지운 것이거나 모양이 이상하면 null */
+export function docToCare(id: string, d: Record<string, unknown>): CareItem | null {
+  if (d.deleted === true) return null;
+  const { kind, name, time, what, days, snooze, done, order } = d;
+  if ((kind !== "pill" && kind !== "plant") || typeof name !== "string" || !isTime(time)) return null;
+  const c: CareItem = {
+    id,
+    kind,
+    name,
+    time,
+    done: Array.isArray(done) ? done.filter((t): t is number => typeof t === "number").sort((a, b) => a - b) : [],
+    order: typeof order === "number" ? order : 0
+  };
+  if (kind === "pill") c.what = typeof what === "string" ? what : "";
+  else {
+    c.days = Array.isArray(days) ? [...new Set(days.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b) : [];
+    if (isKey(snooze)) c.snooze = snooze;
+  }
+  return c;
+}
+
+/** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 챙기기 id */
+export function changedCareIds(prev: CareItem[], next: CareItem[]): string[] {
+  if (prev === next) return [];
+  const before = new Map(prev.map((c) => [c.id, c]));
+  const out: string[] = [];
+  for (const c of next) {
+    const q = before.get(c.id);
+    if (!q || !sameCare(q, c)) out.push(c.id);
+    before.delete(c.id);
+  }
+  for (const id of before.keys()) out.push(id);
+  return out;
+}
+
+/** 서버에서 온 챙기기 문서들 반영 (dirty는 건드리지 않아요). 바뀐 게 없으면 같은 배열 */
+export function applyRemoteCare(list: CareItem[], docs: RemoteDoc[], dirty: ReadonlySet<string>): CareItem[] {
+  if (!docs.length) return list;
+  const map = new Map(list.map((c) => [c.id, c]));
+  let changed = false;
+  for (const { id, data } of docs) {
+    if (dirty.has(id)) continue;
+    const nc = docToCare(id, data);
+    const cur = map.get(id);
+    if (!nc) {
+      if (cur) { map.delete(id); changed = true; }
+    } else if (!cur || !sameCare(cur, nc)) {
+      map.set(id, nc);
+      changed = true;
+    }
+  }
+  return changed ? [...map.values()] : list;
 }

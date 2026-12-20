@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { doneOn, plantWaitingOn } from "../lib/care";
 import { visibleCats } from "../lib/categories";
+import { keyOf } from "../lib/plans";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
 import { exportJson, importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
+import type { CareItem } from "../lib/types";
 import { Card } from "../ui/parts";
 import Categories from "./Categories";
 
@@ -158,12 +161,26 @@ function NotifyCard() {
       <Row label="아침 8시" value="밤사이 수면 채우기" />
       <Row label="내일 브리핑" value="22:00, 일정 있을 때" />
       <Row label="일정 알림" value="10분 전" />
+      <Row label="챙기기" value="정한 시각, 아직 안 했을 때" />
     </Card>
   );
 }
 
-export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: boolean }) {
-  const { name, blocks } = useData();
+/** 나 → 챙기기 줄: 오늘 영양제 몇 번 먹었는지 · 물 줄 식물 몇 개 남았는지 */
+function careSummary(care: CareItem[]): string {
+  if (!care.length) return "›";
+  const today = keyOf(Date.now());
+  const pills = care.filter((c) => c.kind === "pill");
+  const waiting = care.filter((c) => plantWaitingOn(c, today)).length;
+  const parts = [
+    ...(pills.length ? [`영양제 ${pills.filter((c) => doneOn(c, today)).length}/${pills.length}`] : []),
+    ...(waiting ? [`물 줄 식물 ${waiting}`] : [])
+  ];
+  return `${parts.join(" · ")} ›`;
+}
+
+export default function Me({ onNotes, onCare, hasNew }: { onNotes: () => void; onCare: () => void; hasNew: boolean }) {
+  const { name, blocks, care } = useData();
   const [catsOpen, setCatsOpen] = useState(false);
   const { email } = useSync();
   const file = useRef<HTMLInputElement>(null);
@@ -205,6 +222,16 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
           {email && <span className="truncate text-xs text-lavInk">{email}로 로그인했어요</span>}
         </div>
       </div>
+
+      <Card className="overflow-hidden">
+        <button onClick={onCare} className="flex min-h-[52px] w-full items-center justify-between px-4 text-[15px]">
+          <span className="flex flex-col items-start">
+            <span>챙기기</span>
+            <span className="text-xs text-sub">영양제 · 식물 물 주기</span>
+          </span>
+          <span className="text-sub">{careSummary(care)}</span>
+        </button>
+      </Card>
 
       <SyncCard />
 

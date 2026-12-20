@@ -16,7 +16,7 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// 알림을 누르면 앱을 열어요. 주소에 ?log=1 (빠른 입력) · ?sleep=날짜 · ?plan=날짜가 붙어 있으면 앱이 그 화면을 띄워요
+// 알림을 누르면 앱을 열어요. 주소에 ?log=1 (빠른 입력) · ?sleep=날짜 · ?plan=날짜 · ?care=챙기기가 붙어 있으면 앱이 그 화면을 띄워요
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const target = new URL((event.notification.data && event.notification.data.url) || "./", self.registration.scope).href;

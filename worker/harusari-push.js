@@ -7,13 +7,17 @@
  *     12시만 제목이 "점심 식사하셨어요?"이고, 누르면 빠른 입력에 식사가 골라져 있어요 (?log=1&cat=meal)
  *   - 밤 10시: 위 시간 알림 + 내일 브리핑을 하나로 (내일 일정이 없으면 브리핑은 빼요)
  *   - 아침 8시: 00:00 ~ 08:00에 빈 칸이 있으면 "수면으로 채울까요?"
- *   - 방해 금지 00:00 ~ 08:00 (위 일정 10분 전 알림만 예외)
+ *   - 챙기기 (v0.9.0, 나 → 챙기기에서 정한 시각):
+ *     영양제는 매일 그 시각에 "영양제 드셨어요?" (그날 이미 먹었으면 안 울려요) → 누르면 ?care=항목 id
+ *     식물은 물 주는 요일 그 시각에 "식물 물 줄 시간이에요" (그날 물 준 식물은 빼고, 같은 시각 식물은 한 알림으로) → ?care=plant
+ *     "내일 다시"를 누른 식물은 다음 날 같은 시각에 다시 (snooze)
+ *   - 방해 금지 00:00 ~ 08:00 (위 일정 10분 전 · 챙기기 알림은 예외: 직접 정한 시각이라서)
  *
  * 데이터는 Firestore에서 탱이 계정으로 읽어요.
  *   - 앱에서 "알림 받기"를 켜면 앱이 /register 로 기기 구독 정보와 로그인 갱신 토큰을 보내줘요.
  *     Worker는 그 토큰이 진짜 탱이 계정(OWNER_UID)인지 Firebase에 확인한 뒤에만 저장해요.
  *   - 그래서 Firestore 보안 규칙을 그대로 지켜요 (관리자 키 없음, users/탱이 uid/ 밖은 못 읽어요).
- *   - 일정은 바뀐 것만 받아서 KV에 모아둬요 (1분마다 전부 읽으면 무료 읽기 한도를 금방 써요).
+ *   - 일정 · 챙기기는 바뀐 것만 받아서 KV에 모아둬요 (1분마다 전부 읽으면 무료 읽기 한도를 금방 써요).
  *
  * 설정 (Cloudflare 대시보드, 자세한 순서는 docs/push-setup.md)
  *   - KV 이름공간 하나를 만들어 이 Worker에 STATE 라는 이름으로 연결
@@ -31,7 +35,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-20b";
+const VERSION = "2026-12-20c";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -110,10 +114,11 @@ async function tick(env, at) {
   const subs = (await env.STATE.get("subs", "json")) || {};
   if (!Object.keys(subs).length) return; // 알림 받을 기기가 없으면 아무것도 안 읽어요
 
-  const [auth, cached, store, status] = await Promise.all([
+  const [auth, cached, store, careStore, status] = await Promise.all([
     env.STATE.get("auth", "json"),
     env.STATE.get("idtoken", "json"),
     env.STATE.get("plans", "json"),
+    env.STATE.get("care", "json"),
     env.STATE.get("status", "json")
   ]);
   const st = status || {};
@@ -121,7 +126,8 @@ async function tick(env, at) {
     if (!auth || !auth.refreshToken) throw new Error("앱에서 알림을 다시 켜 주세요 (로그인 정보가 없어요)");
     const token = await idToken(env, auth, cached, now);
     const plans = await syncPlans(env, token, store, now);
-    const msgs = await decide(now, plans, (from, to) => coveredMs(token, from, to, now));
+    const care = await syncCare(env, token, careStore, now);
+    const msgs = await decide(now, plans, (from, to) => coveredMs(token, from, to, now), care);
     let changed = !!st.error;
     if (msgs.length) {
       const r = await sendAll(env, subs, msgs);
@@ -147,7 +153,7 @@ async function tick(env, at) {
  * 지금(now) 보낼 알림들. covered(from, to)는 그 사이 기록된 시간(ms)을 돌려줘요 (정각에만 불러요)
  * 테스트하기 쉽게 Firestore · KV 없이 계산만 해요.
  */
-async function decide(now, plans, covered) {
+async function decide(now, plans, covered, care = []) {
   const out = [];
   const t = kst(now);
 
@@ -165,6 +171,9 @@ async function decide(now, plans, covered) {
     });
   }
 
+  // 1-1) 챙기기: 정한 시각에 (방해 금지 시간에도)
+  out.push(...careMsgs(t, care));
+
   if (t.m !== 0) return out;
 
   // 2) 아침 8시: 밤사이 빈 칸
@@ -177,7 +186,7 @@ async function decide(now, plans, covered) {
         body: `밤사이 비어 있는 ${durKo(gap)}을 수면으로 채울까요? 눌러서 확인해 주세요`,
         tag: "sleep",
         url: `./?sleep=${t.key}`,
-        ttl: 4 * HOUR
+        ttl: 4 * 3600
       });
     }
     return out;
@@ -200,7 +209,7 @@ async function decide(now, plans, covered) {
         body,
         tag: "brief",
         url: blank ? "./?log=1" : `./?plan=${tomorrow}`,
-        ttl: 2 * HOUR
+        ttl: 2 * 3600
       });
       return out;
     }
@@ -213,7 +222,37 @@ async function decide(now, plans, covered) {
       body: `${range} 중 ${durKo(gap)}이 비어 있어요. 눌러서 바로 기록해 주세요`,
       tag: "hour",
       url: lunch ? "./?log=1&cat=meal" : "./?log=1",
-      ttl: 50 * MIN
+      ttl: 50 * 60
+    });
+  }
+  return out;
+}
+
+/** 챙기기 알림: 영양제는 한 번에 하나씩, 같은 시각 식물은 한 알림으로 */
+function careMsgs(t, care) {
+  const out = [];
+  const plants = [];
+  const list = [...care].sort((a, b) => a.order - b.order);
+  for (const c of list) {
+    if (c.time !== t.hm || careDoneOn(c, t.key)) continue;
+    if (c.kind === "pill") {
+      out.push({
+        title: "영양제 드셨어요?",
+        body: c.what ? `${c.name} · ${c.what}` : c.name,
+        tag: `care-${c.id}`,
+        url: `./?care=${c.id}`,
+        ttl: 3 * 3600
+      });
+    } else if (plantDueOn(c, t.key)) plants.push(c.name);
+  }
+  if (plants.length) {
+    const names = plants.length > 4 ? `${plants.slice(0, 3).join(" · ")} 외 ${plants.length - 3}개` : plants.join(" · ");
+    out.push({
+      title: "식물 물 줄 시간이에요",
+      body: `${names}. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요`,
+      tag: "care-plant",
+      url: "./?care=plant",
+      ttl: 6 * 3600
     });
   }
   return out;
@@ -296,6 +335,28 @@ async function syncPlans(env, token, store, now) {
   const next = { cursor: cursor || now, plans };
   if (JSON.stringify(next) !== JSON.stringify(s)) await env.STATE.put("plans", JSON.stringify(next));
   return Object.values(plans);
+}
+
+/** 챙기기: 일정과 똑같이 바뀐 것만 받아서 KV 사본(care)에. 사본 = { cursor, items: { id: item } } */
+async function syncCare(env, token, store, now) {
+  const s = store && store.items ? store : { cursor: 0, items: {} };
+  const where = s.cursor
+    ? { fieldFilter: { field: { fieldPath: "u" }, op: "GREATER_THAN_OR_EQUAL", value: { timestampValue: new Date(s.cursor - MIN).toISOString() } } }
+    : null;
+  const docs = await runQuery(token, "care", where);
+  if (!docs.length && s.cursor) return Object.values(s.items);
+  const items = { ...s.items };
+  let cursor = s.cursor;
+  for (const { id, data } of docs) {
+    const c = docToCare(id, data);
+    if (c) items[id] = c;
+    else delete items[id];
+    const u = data.u ? Date.parse(data.u) : 0;
+    if (u > cursor) cursor = u;
+  }
+  const next = { cursor: cursor || now, items };
+  if (JSON.stringify(next) !== JSON.stringify(s)) await env.STATE.put("care", JSON.stringify(next));
+  return Object.values(items);
 }
 
 /** from ~ to 사이에 기록된 시간 (ms). 지금 하는 일(end가 null)은 지금까지로 */
@@ -409,9 +470,33 @@ function occStartOn(p, key) {
   return null;
 }
 
+// ── 챙기기 계산 (앱의 src/lib/care.ts doneOn · plantDueOn, src/lib/syncCore.ts docToCare와 똑같이) ──
+
+function docToCare(id, d) {
+  if (d.deleted === true) return null;
+  if ((d.kind !== "pill" && d.kind !== "plant") || typeof d.name !== "string" || !isTime(d.time)) return null;
+  const c = { id, kind: d.kind, name: d.name, time: d.time, order: typeof d.order === "number" ? d.order : 0, done: Array.isArray(d.done) ? d.done.filter((x) => typeof x === "number") : [] };
+  if (d.kind === "pill") c.what = typeof d.what === "string" ? d.what : "";
+  else {
+    c.days = Array.isArray(d.days) ? d.days.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6) : [];
+    if (isKey(d.snooze)) c.snooze = d.snooze;
+  }
+  return c;
+}
+
+/** 그날(한국 날짜) 먹었는지 · 물 줬는지 */
+const careDoneOn = (c, key) => c.done.some((x) => kst(x).key === key);
+const weekdayOf = (key) => { const [y, m, d] = parts(key); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
+
+/** 식물: 그날 물 줄 차례인지. "내일 다시"가 오늘이나 그 뒤면 그날만, 지나버렸으면 원래 요일대로 */
+function plantDueOn(c, key) {
+  if (c.snooze && c.snooze >= key) return c.snooze === key;
+  return (c.days || []).includes(weekdayOf(key));
+}
+
 // ── 보내기 ──
 
-/** 알림들을 기기들에 보내요. 없어진 기기(앱 삭제 · 알림 끔)는 목록에서 지워요 */
+/** 알림들을 기기들에 보내요. 없어진 기기(앱 삭제 · 알림 끔)는 목록에서 지워요. m.ttl은 초 단위 (그 안에 못 받으면 버려요) */
 async function sendAll(env, subs, msgs) {
   const vapid = await vapidKeys(env);
   let sent = 0;

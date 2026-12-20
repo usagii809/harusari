@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AppData, Block, Plan } from "./types";
-import { applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
+import type { AppData, Block, CareItem, Plan } from "./types";
+import { applyRemoteCare, careToDoc, changedCareIds, docToCare, applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
 import { cleanCats } from "./catsCore";
 
 const H = 3_600_000;
@@ -93,7 +93,7 @@ describe("fixRunning", () => {
 });
 
 describe("목표 · 이름", () => {
-  const d: AppData = { v: 1, blocks: [], goals: [{ id: "g", cat: "read", kind: "day", minutes: 30 }], plans: [], name: "탱이" };
+  const d: AppData = { v: 1, blocks: [], goals: [{ id: "g", cat: "read", kind: "day", minutes: 30 }], plans: [], care: [], name: "탱이" };
   it("서버 것으로 바꿔요", () => {
     const out = applyRemoteProfile(d, { goals: [{ id: "g", cat: "read", kind: "day", minutes: 60 }], name: null });
     expect(out.goals[0].minutes).toBe(60);
@@ -110,7 +110,7 @@ describe("분류 목록 (v0.7.0)", () => {
     { id: "meal", name: "밥", color: "#F6BE9A", subs: [{ id: "lunch", name: "점심" }, { id: "snack", name: "간식", hidden: true }] },
     { id: "sleep", name: "수면", color: "#B9BEC9", hidden: true, subs: [] }
   ];
-  const d: AppData = { v: 1, blocks: [], goals: [], plans: [] };
+  const d: AppData = { v: 1, blocks: [], goals: [], plans: [], care: [] };
   it("서버 목록을 받아요", () => {
     const out = applyRemoteProfile(d, { goals: [], name: null, cats });
     expect(out.cats?.[0].name).toBe("밥");
@@ -180,5 +180,38 @@ describe("일정 문서", () => {
     expect(applyRemotePlans(local, docs, new Set()).map((p) => p.id)).toEqual(["p2"]);
     expect(applyRemotePlans(local, docs, new Set(["p1"])).map((p) => p.id)).toEqual(["p1", "p2"]);
     expect(applyRemotePlans(local, [{ id: "p1", data: { ...planToDoc(timed) } }], new Set())).toBe(local);
+  });
+});
+
+describe("챙기기 문서", () => {
+  const pill: CareItem = { id: "a", kind: "pill", name: "아침 영양제", time: "08:40", what: "종합비타민", done: [1, 2], order: 0 };
+  const plant: CareItem = { id: "p", kind: "plant", name: "팔팔이", time: "13:00", days: [0], snooze: "2026-12-21", done: [], order: 3 };
+
+  it("왕복해도 그대로예요", () => {
+    expect(docToCare("a", { ...careToDoc(pill) })).toEqual(pill);
+    expect(docToCare("p", { ...careToDoc(plant) })).toEqual(plant);
+  });
+
+  it("식물에 영양제 칸이 섞이지 않아요 · 이상한 요일은 빼요", () => {
+    expect(careToDoc(plant).what).toBeNull();
+    expect(careToDoc(pill).days).toBeNull();
+    expect(docToCare("p", { ...careToDoc(plant), days: [0, 9, 0, "x", 3], snooze: null })).toEqual({ ...plant, days: [0, 3], snooze: undefined });
+  });
+
+  it("지운 것 · 이상한 것은 null", () => {
+    expect(docToCare("a", { deleted: true })).toBeNull();
+    expect(docToCare("a", { ...careToDoc(pill), time: "8:40" })).toBeNull();
+    expect(docToCare("a", { ...careToDoc(pill), kind: "water" })).toBeNull();
+  });
+
+  it("먹었어요를 누르면 바뀐 걸로 보고, 아직 못 올린 건 이 기기 것이 이겨요", () => {
+    const next = { ...pill, done: [1, 2, 3] };
+    expect(changedCareIds([pill, plant], [next, plant])).toEqual(["a"]);
+    expect(changedCareIds([pill], [])).toEqual(["a"]);
+    const remote = [{ id: "a", data: { ...careToDoc(next) } }, { id: "p", data: { deleted: true } }];
+    expect(applyRemoteCare([pill, plant], remote, new Set(["a"]))).toEqual([pill]);
+    expect(applyRemoteCare([pill, plant], remote, new Set())).toEqual([next]);
+    const same = [pill];
+    expect(applyRemoteCare(same, [{ id: "a", data: { ...careToDoc(pill) } }], new Set())).toBe(same);
   });
 });

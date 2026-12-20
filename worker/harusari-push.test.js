@@ -28,18 +28,19 @@ const enc = (v) => {
   if (typeof v === "boolean") return { booleanValue: v };
   if (typeof v === "number") return { integerValue: String(v) };
   if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } };
   throw new Error("enc");
 };
 const doc = (col, id, data) => ({ document: { name: `projects/p/databases/(default)/documents/users/${OWNER}/${col}/${id}`, fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, enc(v)])) } });
 
-let db; // { plans: [{id, data}], blocks: [{id, data}] }
+let db; // { plans: [{id, data}], blocks: [{id, data}], care: [{id, data}] }
 let pushes; // 보낸 푸시 { endpoint, body, headers }
 let queries;
 let tokenUid;
 let pushStatus;
 
 beforeEach(() => {
-  db = { plans: [], blocks: [] };
+  db = { plans: [], blocks: [], care: [] };
   pushes = [];
   queries = [];
   tokenUid = OWNER;
@@ -159,6 +160,7 @@ describe("매시 정각", () => {
     expect(n.title).toBe("지난 한 시간은 어떻게 보냈나요?");
     expect(n.body).toBe("14:00~15:00 중 30분이 비어 있어요. 눌러서 바로 기록해 주세요");
     expect(n.url).toBe("./?log=1");
+    expect(pushes[0].headers.TTL).toBe("3000"); // 초 단위: 50분 안에 못 받으면 버려요
   });
 
   it("12시는 점심 식사를 묻고, 누르면 식사가 골라져 있어요", async () => {
@@ -247,6 +249,87 @@ describe("아침 8시 · 밤 10시", () => {
   });
 });
 
+const care = (id, data) => ({ id, data: { done: [], order: 0, deleted: false, u: new Date(at("2026-12-01")), ...data } });
+const pill = (id, time, what, data = {}) => care(id, { kind: "pill", name: `${id} 영양제`, time, what, days: null, snooze: null, ...data });
+const plant = (id, name, data = {}) => care(id, { kind: "plant", name, time: "13:00", what: null, days: [0], snooze: null, ...data });
+
+describe("챙기기", () => {
+  it("영양제: 정한 시각에 \"영양제 드셨어요?\", 누르면 그 회차가 열려요", async () => {
+    const { dev, env } = await setup();
+    db.care = [pill("am", "08:40", "종합비타민"), pill("noon", "13:00", "종합비타민 · 오메가3 · 코큐텐")];
+    await tick(env, at("2026-12-21", "08:39"));
+    expect(pushes).toHaveLength(0);
+    await tick(env, at("2026-12-21", "08:40"));
+    expect(pushes).toHaveLength(1);
+    expect(await open(dev, pushes[0].body)).toEqual({ title: "영양제 드셨어요?", body: "am 영양제 · 종합비타민", tag: "care-am", url: "./?care=am" });
+    expect(pushes[0].headers.TTL).toBe("10800");
+  });
+
+  it("영양제: 그날(한국 날짜) 이미 먹었으면 안 울려요. 어제 먹은 건 상관없어요", async () => {
+    const { env } = await setup();
+    db.care = [pill("am", "08:40", "종합비타민", { done: [at("2026-12-20", "23:50"), at("2026-12-21", "08:10")] }), pill("pm", "20:30", "종합비타민", { done: [at("2026-12-20", "20:31")] })];
+    await tick(env, at("2026-12-21", "08:40"));
+    expect(pushes).toHaveLength(0);
+    await tick(env, at("2026-12-21", "20:30"));
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("영양제: 방해 금지 시간에도 정한 시각이면 울려요", async () => {
+    const { env } = await setup();
+    db.care = [pill("night", "06:30", "")];
+    await tick(env, at("2026-12-21", "06:30"));
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("식물: 일요일 13시에 물 안 준 식물만 한 알림으로", async () => {
+    const { dev, env } = await setup();
+    db.care = [
+      plant("p1", "팔팔이"),
+      plant("p2", "보람이", { order: 1, done: [at("2026-12-20", "09:00")] }),
+      plant("p3", "바질", { order: 2 }),
+      plant("p4", "막내", { order: 3, days: [3] })
+    ];
+    await tick(env, at("2026-12-20", "13:00")); // 일요일
+    const msgs = await Promise.all(pushes.map((p) => open(dev, p.body)));
+    const n = msgs.find((m) => m.tag === "care-plant");
+    expect(n).toEqual({ title: "식물 물 줄 시간이에요", body: "팔팔이 · 바질. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요", tag: "care-plant", url: "./?care=plant" });
+  });
+
+  it("식물: 5개 넘으면 \"외 n개\" · 다른 요일엔 안 울려요", async () => {
+    const { dev, env } = await setup();
+    db.care = ["팔팔이", "보람이", "바질", "막내", "투투", "박쥐", "플로리다"].map((name, i) => plant(`p${i}`, name, { order: i }));
+    await tick(env, at("2026-12-21", "13:00")); // 월요일 (정각 알림만)
+    expect((await Promise.all(pushes.map((p) => open(dev, p.body)))).some((m) => m.tag === "care-plant")).toBe(false);
+    pushes = [];
+    await tick(env, at("2026-12-20", "13:00"));
+    const n = (await Promise.all(pushes.map((p) => open(dev, p.body)))).find((m) => m.tag === "care-plant");
+    expect(n.body).toBe("팔팔이 · 보람이 · 바질 외 4개. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요");
+  });
+
+  it("식물: 내일 다시를 누르면 다음 날 같은 시각에, 미리 미뤘으면 일요일엔 쉬어요", async () => {
+    const { dev, env } = await setup();
+    db.care = [plant("p1", "팔팔이", { snooze: "2026-12-21" })];
+    await tick(env, at("2026-12-20", "13:00"));
+    expect((await Promise.all(pushes.map((p) => open(dev, p.body)))).some((m) => m.tag === "care-plant")).toBe(false);
+    pushes = [];
+    await tick(env, at("2026-12-21", "13:00"));
+    expect((await Promise.all(pushes.map((p) => open(dev, p.body)))).find((m) => m.tag === "care-plant").body).toMatch(/^팔팔이\./);
+  });
+
+  it("바뀐 것만 받아요 · 지우면 사본에서 빠져요", async () => {
+    const { env } = await setup();
+    db.care = [pill("am", "08:40", "종합비타민", { u: new Date(at("2026-12-20", "10:00")) })];
+    await tick(env, at("2026-12-21", "15:01"));
+    const cq = () => queries.filter((q) => q.from[0].collectionId === "care");
+    expect(cq()[0].where).toBeUndefined();
+    await tick(env, at("2026-12-21", "15:02"));
+    expect(cq()[1].where.fieldFilter.value.timestampValue).toBe(new Date(at("2026-12-20", "10:00") - 60_000).toISOString());
+    db.care = [{ id: "am", data: { deleted: true, u: new Date(at("2026-12-21", "15:02")) } }];
+    await tick(env, at("2026-12-21", "15:03"));
+    expect(JSON.parse(env.STATE.m.get("care")).items).toEqual({});
+  });
+});
+
 describe("읽기 아끼기 · 상태", () => {
   it("기기가 없으면 아무것도 안 읽어요", async () => {
     const env = { STATE: kv({ auth: { refreshToken: "RT" } }) };
@@ -258,9 +341,10 @@ describe("읽기 아끼기 · 상태", () => {
     const { env } = await setup();
     db.plans = [plan("p1", { title: "A", date: "2026-12-25", time: "10:00", u: new Date(at("2026-12-20", "10:00")) })];
     await tick(env, at("2026-12-21", "15:01"));
-    expect(queries[0].where).toBeUndefined();
+    const pq = () => queries.filter((q) => q.from[0].collectionId === "plans");
+    expect(pq()[0].where).toBeUndefined();
     await tick(env, at("2026-12-21", "15:02"));
-    expect(queries[1].where.fieldFilter.value.timestampValue).toBe(new Date(at("2026-12-20", "10:00") - 60_000).toISOString());
+    expect(pq()[1].where.fieldFilter.value.timestampValue).toBe(new Date(at("2026-12-20", "10:00") - 60_000).toISOString());
     expect(fetch.mock.calls.filter(([u]) => String(u).includes("securetoken"))).toHaveLength(1);
     // 지우면 사본에서도 빠져요
     db.plans = [{ id: "p1", data: { deleted: true, u: new Date(at("2026-12-21", "15:02")) } }];

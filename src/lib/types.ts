@@ -77,6 +77,30 @@ export interface Plan {
   cat?: string;
 }
 
+/**
+ * 챙기기 하나 (v0.9.0, 나 → 챙기기). 정한 시각에 알림이 오고, 한 시각을 done에 쌓아요.
+ * - pill(영양제): 매일 time에 "영양제 드셨어요?" · 그날 먹었으면 안 울려요
+ * - plant(식물): days 요일 time에 "식물 물 줄 시간이에요" · 그날 물 줬으면 안 울려요.
+ *   "내일 다시"를 누르면 snooze 날짜로 옮겨요 (그날까지는 요일 알림 대신 그날만)
+ */
+export interface CareItem {
+  id: string;
+  kind: "pill" | "plant";
+  name: string;
+  /** 알림 시각 "HH:MM" */
+  time: string;
+  /** 영양제: 먹는 것 (예: 종합비타민 · 오메가3) */
+  what?: string;
+  /** 식물: 물 주는 요일 (0 = 일 ~ 6 = 토) */
+  days?: number[];
+  /** 식물: "내일 다시" → 이 날짜 "YYYY-MM-DD"에 다시 알려요 */
+  snooze?: string;
+  /** 먹은 · 물 준 시각들 (ms, 오래된 것부터, 최근 60개까지) */
+  done: number[];
+  /** 같은 종류 안에서 보이는 순서 (식물). 영양제는 시각 순 */
+  order: number;
+}
+
 export interface AppData {
   v: 1;
   blocks: Block[];
@@ -88,4 +112,6 @@ export interface AppData {
   name?: string;
   /** 분류 · 세부 목록 (순서 = 보이는 순서). 없으면 기본 13개 (v0.7.0, 계정 meta/profile에 같이 저장) */
   cats?: Category[];
+  /** 챙기기: 영양제 · 식물 (v0.9.0. 옛 데이터에는 없어서 불러올 때 []로 채워요) */
+  care: CareItem[];
 }

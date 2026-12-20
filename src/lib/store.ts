@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cleanCats } from "./catsCore";
-import type { AppData, Block, Goal, Plan } from "./types";
+import type { AppData, Block, CareItem, Goal, Plan } from "./types";
 
 // 이 기기(localStorage)에 저장하고, 로그인하면 sync.ts가 Firestore와 맞춰요.
 // 화면은 늘 이 기기 데이터를 보여줘서, 인터넷이 없어도 바로 열리고 바로 기록돼요.
@@ -12,9 +12,15 @@ export const DEFAULT_GOALS: Goal[] = [
   { id: "g-study", cat: "study", kind: "weekMinutes", minutes: 300 }
 ];
 
-/** 옛 데이터에 없는 칸을 채워요 (목표 · 일정). 분류 목록은 모양이 이상하면 빼요 (기본 목록으로) */
+/** 옛 데이터에 없는 칸을 채워요 (목표 · 일정 · 챙기기). 분류 목록은 모양이 이상하면 빼요 (기본 목록으로) */
 function normalize(d: AppData): AppData {
-  const out: AppData = { ...d, v: 1, goals: Array.isArray(d.goals) ? d.goals : DEFAULT_GOALS, plans: Array.isArray(d.plans) ? d.plans : [] };
+  const out: AppData = {
+    ...d,
+    v: 1,
+    goals: Array.isArray(d.goals) ? d.goals : DEFAULT_GOALS,
+    plans: Array.isArray(d.plans) ? d.plans : [],
+    care: Array.isArray(d.care) ? d.care : []
+  };
   const cats = cleanCats(d.cats);
   if (cats) out.cats = cats;
   else delete out.cats;
@@ -29,7 +35,7 @@ function load(): AppData {
       if (d && Array.isArray(d.blocks)) return normalize(d);
     }
   } catch { /* 못 읽으면 새로 시작 */ }
-  return { v: 1, blocks: [], goals: DEFAULT_GOALS, plans: [] };
+  return { v: 1, blocks: [], goals: DEFAULT_GOALS, plans: [], care: [] };
 }
 
 let data: AppData = load();
@@ -69,6 +75,7 @@ export function applyRemote(fn: (d: AppData) => AppData) {
 export const getData = () => data;
 export const setBlocks = (fn: (b: Block[]) => Block[]) => update((d) => ({ ...d, blocks: fn(d.blocks) }));
 export const setPlans = (fn: (p: Plan[]) => Plan[]) => update((d) => ({ ...d, plans: fn(d.plans) }));
+export const setCare = (fn: (c: CareItem[]) => CareItem[]) => update((d) => ({ ...d, care: fn(d.care) }));
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 export const useData = () => useSyncExternalStore(subscribe, () => data);
