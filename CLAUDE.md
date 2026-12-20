@@ -57,11 +57,19 @@
 
 ## 다음 할 일
 
-1. Firebase 연결 확인 — 프로젝트 harusari-b9262, 콘솔 설정 · 규칙까지 끝 (12/20). 남은 것: 폰 먼저 로그인 → 노트북 로그인해서 실제로 맞춰지는지 확인
+**진행 순서 (12/20 탱이):** 1-1 앱 아이콘 (새 대화) → 4 빠른 입력 다시 짜기 + 분류 · 세부 관리 (새 대화)
+
+**하려다 아직 못 한 것 (12/20 대화 정리, 까먹지 않게)**
+- 알림 마지막 확인: Worker · KV(STATE) · Cron 1분까지 끝. 아이폰 앱이 아직 v0.4.0이라 알림 켜기 · 테스트 알림을 못 해봤어요 → 앱을 완전히 닫았다 열어서 v0.5.0 확인 → 나 → 알림 켜기 → 테스트 알림 → 하루 동안 정각 · 밤 10시 · 아침 8시 알림이 실제로 오는지
+- (생각만 해둔 것) 11~13시 정각 알림 문구를 "점심 다녀왔나요?"처럼 바꿀지 — 탱이가 원하면
+- 6번 챙기기(영양제 · 식물 물 주기)는 처음부터 다시 물어보기로 함
+- 잠금 화면 위젯 · 일정 회차 하나만 빼기 · 반복 끝 날짜는 탱이가 원할 때
+
+1. Firebase 연결 확인 — 끝 (12/20). 폰에서 적은 기록이 노트북에서도 보이는 것까지 확인
 1-1. 앱 아이콘 새로 만들기 (12/20 탱이, 홈 화면에서 제일 많이 누르는 거라서) — 시안 3개 보여주고 고르기
    - 탱이 홈 화면: 위 날씨 · 가계부(부자) 위젯, 가운데 하루살이 4×2 위젯, 그 아래 앱 줄 오른쪽 끝 자리가 하루살이 아이콘 자리 (Claude 아이콘 옆). 파스텔 위젯 바로 아래라 같은 톤이 어울려요
-2. 알림 (Cloudflare Worker `harusari-push`) — 코드 · 앱 끝 (v0.5.0, 12/20). 남은 것: **탱이가 대시보드에서 Worker 만들기 · KV(STATE) 연결 · Cron 1분** ([docs/push-setup.md](docs/push-setup.md)) → 아이폰에서 알림 켜고 테스트 → 정각 · 밤 10시 · 아침 8시 실제로 오는지 하루 지켜보기
-   - Worker 주소는 `https://harusari-push.wooth809.workers.dev`로 가정 (buja-push와 같은 하위 도메인). 다르면 `src/lib/pushConfig.ts`
+2. 알림 (Cloudflare Worker `harusari-push`) — 코드 · 앱 끝 (v0.5.0), 대시보드 설정도 끝 (12/20: Worker 배포 · KV `harusari-push`를 STATE로 연결 · Cron Every minute, `/` · `/vapid` 응답 확인). 남은 것: 아이폰에서 알림 켜고 테스트 (위 "못 한 것")
+   - Worker 주소 `https://harusari-push.wooth809.workers.dev` 맞음 (계정 하위 도메인 wooth809.workers.dev)
    - Worker 코드의 `occStartOn` · `docToPlan`은 앱(`plans.ts` · `syncCore.ts`)을 옮긴 거예요. 일정 규칙을 바꾸면 둘 다 고쳐요. Worker를 고치면 `VERSION`을 올리고 탱이가 대시보드에 다시 붙여넣어야 해요
    - 교훈: Worker 테스트는 `worker/harusari-push.test.js` (vitest, fetch · KV 흉내, 푸시는 기기 키로 실제로 풀어서 확인). workerd에서 뜨는지는 miniflare@3으로 확인했어요 (v5는 옵션 모양이 달라요)
 3. 일정 탭 — 끝 (v0.4.0, 12/20). 남은 것: 회차 하나만 빼기 · 반복 끝 날짜는 탱이가 필요하다고 하면
