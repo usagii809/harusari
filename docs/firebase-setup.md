@@ -67,6 +67,7 @@
 Google Cloud 콘솔 → **API 및 서비스 → 사용자 인증 정보** → "Browser key (auto created by Firebase)" →
 **웹사이트 제한사항**에 `https://usagii809.github.io/*` 와 `http://localhost:5173/*` 추가 → 저장.
 안 해도 데이터는 보안 규칙으로 지켜져요.
+**주의:** 이렇게 잠그면 Scriptable 위젯(웹사이트가 아니라서 주소 정보가 없음)이 막혀요. 위젯을 쓰는 동안은 잠그지 마요.
 
 ## 무료 사용량 메모
 

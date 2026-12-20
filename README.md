@@ -34,6 +34,7 @@
 | `src/lib/syncCore.ts` | 동기화 계산 (합치기 · 충돌 규칙). 테스트 있음 |
 | `src/lib/firebaseConfig.ts` | Firebase 웹 설정값 (비밀 아님). `null`이면 동기화 꺼짐 |
 | `firestore.rules` | Firestore 보안 규칙 (콘솔에 붙여 넣는 원본) |
+| `widget/harusari.js` | 아이폰 위젯 (Scriptable). 설정법은 [docs/widget.md](docs/widget.md) |
 | `src/lib/categories.ts` | 분류 13개 · 평가 4단계 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
 | `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 목표 · 돌아보기 · 나 · 로그인 · 업데이트 내역 |

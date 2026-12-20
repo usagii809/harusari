@@ -1,0 +1,477 @@
+// 하루살이 위젯 (Scriptable)
+// 설정법: docs/widget.md
+//
+// - 홈 화면 4×2(중간): 지금 하는 일 + 분류 버튼 8개. 버튼을 누르면 Scriptable이 잠깐 열리면서 기록이 바로 바뀌어요
+// - 홈 화면 작은 칸 · 잠금 화면: 지금 하는 일 + 오늘 기록한 시간
+// - 앱(PWA)과 같은 Firestore를 읽고 써요. 앱은 다음에 열 때 맞춰져요
+// - 비밀번호는 저장하지 않아요. 처음 한 번 로그인하면 Firebase가 주는 갱신 토큰만 이 폰 키체인에 둬요
+
+// ===== 여기만 바꿔도 돼요 =====
+/** 4×2 위젯 버튼 8개 (분류 id, 왼쪽 위부터) */
+const FAVORITES = ["work", "project", "study", "read", "exercise", "meal", "rest", "chore"];
+// ==============================
+
+const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
+const PROJECT = "harusari-b9262";
+const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
+const BASE = `https://firestore.googleapis.com/v1/${DOCS}`;
+
+const KC_REFRESH = "harusari.refreshToken";
+const KC_TOKEN = "harusari.idToken"; // { token, uid, exp }
+
+const STEP = 10 * 60_000;
+
+// 앱의 src/lib/categories.ts와 같은 값
+const CATS = {
+  work: ["회사", "#A5B8F0"],
+  project: ["프로젝트", "#8EC3E6"],
+  study: ["공부", "#C3B1F0"],
+  read: ["독서", "#8FCFD4"],
+  exercise: ["운동", "#A8DCB0"],
+  meal: ["식사", "#F6BE9A"],
+  wash: ["씻기", "#D4E8A8"],
+  chore: ["살림", "#DCC3A0"],
+  move: ["이동", "#C9CDD2"],
+  rest: ["휴식", "#F7D98B"],
+  hobby: ["취미", "#E7B7E3"],
+  social: ["모임", "#F2B1C6"],
+  sleep: ["수면", "#B9BEC9"]
+};
+const catName = (id) => (CATS[id] ? CATS[id][0] : id);
+const catColor = (id) => (CATS[id] ? CATS[id][1] : "#C9CDD2");
+
+// ---------- 시간 계산 (앱의 time.ts · blocks.ts와 같은 규칙) ----------
+
+const roundStep = (t) => Math.round(t / STEP) * STEP;
+const floorStep = (t) => Math.floor(t / STEP) * STEP;
+function startOfDay(t) {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+function durKo(ms) {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return `${r}분`;
+  return r ? `${h}시간 ${r}분` : `${h}시간`;
+}
+const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+/** 오늘 0시부터 지금까지 기록한 시간 (ms) */
+function todayTotal(blocks, now) {
+  const ds = startOfDay(now);
+  let sum = 0;
+  for (const b of blocks) {
+    const s = Math.max(b.start, ds);
+    const e = Math.min(b.end === null ? now : b.end, now);
+    if (e > s) sum += e - s;
+  }
+  return sum;
+}
+
+/**
+ * "지금 하는 일"을 cat으로 바꿀 때 쓸 문서들 (앱의 switchTo와 같은 규칙)
+ * - 진행 중인 칸은 지금(10분 반올림)에 끝나고 새 칸이 시작해요
+ * - 시작한 지 10분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때)
+ * - 진행 중인 칸이 없으면 지금(10분 내림)부터 시작
+ */
+function switchPlan(blocks, cat, now) {
+  const cur = blocks.find((b) => b.end === null);
+  if (cur) {
+    if (cur.cat === cat) return [];
+    const t = roundStep(now);
+    if (t <= cur.start) return [{ ...cur, cat, memo: "" }];
+    return [{ ...cur, end: t }, { id: newId(), start: t, end: null, cat, memo: "" }];
+  }
+  return [{ id: newId(), start: floorStep(now), end: null, cat, memo: "" }];
+}
+
+// ---------- Firestore 값 ↔ JS ----------
+
+function decode(v) {
+  if (!v || "nullValue" in v) return null;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("stringValue" in v) return v.stringValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  return null;
+}
+function encode(x) {
+  if (x === null || x === undefined) return { nullValue: null };
+  if (typeof x === "number") return Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
+  if (typeof x === "boolean") return { booleanValue: x };
+  return { stringValue: String(x) };
+}
+/** Firestore 문서 → 기록 (지운 것 · 이상한 것은 null) */
+function docToBlock(doc) {
+  const f = doc.fields || {};
+  if (decode(f.deleted) === true) return null;
+  const start = decode(f.start);
+  const end = decode(f.end);
+  const cat = decode(f.cat);
+  if (typeof start !== "number" || typeof cat !== "string") return null;
+  return {
+    id: doc.name.split("/").pop(),
+    start,
+    end: typeof end === "number" ? end : null,
+    cat,
+    memo: decode(f.memo) || "",
+    rating: decode(f.rating) || null
+  };
+}
+function blockFields(b) {
+  return {
+    start: encode(b.start),
+    end: encode(b.end),
+    cat: encode(b.cat),
+    memo: encode(b.memo || ""),
+    rating: encode(b.rating || null),
+    deleted: encode(false)
+  };
+}
+
+// ---------- 여기부터 Scriptable에서만 ----------
+
+async function http(url, { method = "GET", body, form, token } = {}) {
+  const req = new Request(url);
+  req.method = method;
+  req.headers = {};
+  if (token) req.headers.Authorization = `Bearer ${token}`;
+  if (form) {
+    req.headers["Content-Type"] = "application/x-www-form-urlencoded";
+    req.body = form;
+  } else if (body) {
+    req.headers["Content-Type"] = "application/json";
+    req.body = JSON.stringify(body);
+  }
+  let json;
+  try {
+    json = await req.loadJSON();
+  } catch (e) {
+    throw new Error("인터넷 연결을 확인해줘");
+  }
+  const code = req.response.statusCode;
+  if (code >= 400) {
+    const msg = (json && json.error && (json.error.message || json.error.status)) || String(code);
+    const err = new Error(msg);
+    err.code = code;
+    throw err;
+  }
+  return json;
+}
+
+/** 로그인 (처음 한 번, 앱에서 실행할 때만) */
+async function signIn() {
+  const a = new Alert();
+  a.title = "하루살이 로그인";
+  a.message = "앱이랑 같은 이메일 · 비밀번호로 들어와. 비밀번호는 저장하지 않아.";
+  a.addTextField("이메일", "");
+  a.addSecureTextField("비밀번호", "");
+  a.addAction("로그인");
+  a.addCancelAction("취소");
+  if ((await a.presentAlert()) === -1) return false;
+  const email = a.textFieldValue(0).trim();
+  const password = a.textFieldValue(1);
+  try {
+    const r = await http(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
+      method: "POST",
+      body: { email, password, returnSecureToken: true }
+    });
+    Keychain.set(KC_REFRESH, r.refreshToken);
+    Keychain.set(KC_TOKEN, JSON.stringify({ token: r.idToken, uid: r.localId, exp: Date.now() + (Number(r.expiresIn) - 120) * 1000 }));
+    return true;
+  } catch (e) {
+    const m = String(e.message);
+    const b = new Alert();
+    b.title = "로그인이 안 됐어";
+    b.message = /INVALID|PASSWORD|EMAIL|NOT_FOUND/.test(m) ? "이메일이나 비밀번호가 맞지 않아" : /TOO_MANY/.test(m) ? "너무 여러 번 시도했어. 조금 있다가 다시 해줘" : m;
+    b.addAction("확인");
+    await b.presentAlert();
+    return false;
+  }
+}
+
+/** 쓸 수 있는 토큰 (만료됐으면 갱신 토큰으로 새로 받아요) */
+async function auth() {
+  if (Keychain.contains(KC_TOKEN)) {
+    try {
+      const c = JSON.parse(Keychain.get(KC_TOKEN));
+      if (c.exp > Date.now()) return c;
+    } catch (e) { /* 새로 받기 */ }
+  }
+  if (!Keychain.contains(KC_REFRESH)) throw new Error("NEED_LOGIN");
+  try {
+    const r = await http(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
+      method: "POST",
+      form: `grant_type=refresh_token&refresh_token=${encodeURIComponent(Keychain.get(KC_REFRESH))}`
+    });
+    Keychain.set(KC_REFRESH, r.refresh_token);
+    const c = { token: r.id_token, uid: r.user_id, exp: Date.now() + (Number(r.expires_in) - 120) * 1000 };
+    Keychain.set(KC_TOKEN, JSON.stringify(c));
+    return c;
+  } catch (e) {
+    if (e.code === 400) throw new Error("NEED_LOGIN"); // 갱신 토큰이 막혔어요 (비밀번호를 바꿨을 때 등)
+    throw e;
+  }
+}
+
+function signOutLocal() {
+  if (Keychain.contains(KC_REFRESH)) Keychain.remove(KC_REFRESH);
+  if (Keychain.contains(KC_TOKEN)) Keychain.remove(KC_TOKEN);
+}
+
+/** 최근 36시간 기록 + 진행 중인 칸 */
+async function loadBlocks(a, now) {
+  const url = `${BASE}/users/${a.uid}:runQuery`;
+  const q = (where) => http(url, { method: "POST", token: a.token, body: { structuredQuery: { from: [{ collectionId: "blocks" }], where } } });
+  const [recent, running] = await Promise.all([
+    q({ fieldFilter: { field: { fieldPath: "start" }, op: "GREATER_THAN_OR_EQUAL", value: encode(now - 36 * 3_600_000) } }),
+    q({ unaryFilter: { field: { fieldPath: "end" }, op: "IS_NULL" } })
+  ]);
+  const map = new Map();
+  for (const r of [...recent, ...running]) {
+    if (!r.document) continue;
+    const b = docToBlock(r.document);
+    if (b) map.set(b.id, b);
+  }
+  return [...map.values()].sort((x, y) => x.start - y.start);
+}
+
+async function saveBlocks(a, blocks) {
+  if (!blocks.length) return;
+  await http(`${BASE}:commit`, {
+    method: "POST",
+    token: a.token,
+    body: {
+      writes: blocks.map((b) => ({
+        update: { name: `${DOCS}/users/${a.uid}/blocks/${b.id}`, fields: blockFields(b) },
+        updateTransforms: [{ fieldPath: "u", setToServerValue: "REQUEST_TIME" }]
+      }))
+    }
+  });
+}
+
+// ---------- 위젯 그리기 ----------
+
+const C = typeof Color === "undefined" ? {} : {
+  ground: Color.dynamic(new Color("#F6F4EF"), new Color("#1F1E24")),
+  card: Color.dynamic(Color.white(), new Color("#2B2A33")),
+  ink: Color.dynamic(new Color("#2B2A33"), new Color("#F6F4EF")),
+  sub: Color.dynamic(new Color("#6B675F"), new Color("#B5B0A6")),
+  lav: Color.dynamic(new Color("#E9E3F7"), new Color("#3A3550")),
+  strong: new Color("#8E7CC3")
+};
+const runUrl = (cat) => `scriptable:///run/${encodeURIComponent(Script.name())}?cat=${cat}`;
+
+function text(stack, s, size, { bold = false, color = C.ink } = {}) {
+  const t = stack.addText(s);
+  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.textColor = color;
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.7;
+  return t;
+}
+
+function dot(stack, color, size) {
+  const d = stack.addStack();
+  d.size = new Size(size, size);
+  d.cornerRadius = size / 2;
+  d.backgroundColor = new Color(color);
+}
+
+function nowLine(cur, now) {
+  return cur ? `${catName(cur.cat)} · ${durKo(now - cur.start)}째` : "지금 하는 일 없음";
+}
+
+function mediumWidget(blocks, now) {
+  const cur = blocks.find((b) => b.end === null);
+  const w = new ListWidget();
+  w.backgroundColor = C.ground;
+  w.setPadding(12, 12, 12, 12);
+
+  const top = w.addStack();
+  top.layoutHorizontally();
+  top.centerAlignContent();
+  top.backgroundColor = C.lav;
+  top.cornerRadius = 12;
+  top.setPadding(8, 10, 8, 10);
+  if (cur) { dot(top, catColor(cur.cat), 10); top.addSpacer(6); }
+  const left = top.addStack();
+  left.layoutVertically();
+  text(left, "지금 하는 일", 10, { color: C.sub });
+  text(left, cur ? catName(cur.cat) : "없음", 16, { bold: true });
+  top.addSpacer();
+  const right = top.addStack();
+  right.layoutVertically();
+  const r1 = text(right, cur ? `${durKo(now - cur.start)}째` : "누르면 시작", 12, { bold: true });
+  r1.rightAlignText();
+  const r2 = text(right, `오늘 ${durKo(todayTotal(blocks, now))}`, 10, { color: C.sub });
+  r2.rightAlignText();
+
+  w.addSpacer(8);
+  for (let row = 0; row < 2; row++) {
+    const line = w.addStack();
+    line.layoutHorizontally();
+    for (let i = 0; i < 4; i++) {
+      const id = FAVORITES[row * 4 + i];
+      if (!id) continue;
+      if (i) line.addSpacer(6);
+      const btn = line.addStack();
+      btn.layoutHorizontally();
+      btn.centerAlignContent();
+      btn.size = new Size(72, 32); // 4×2 위젯 폭(약 330pt)에 4개가 같은 크기로 들어가게
+      btn.cornerRadius = 10;
+      btn.backgroundColor = C.card;
+      if (cur && cur.cat === id) { btn.borderWidth = 2; btn.borderColor = C.strong; }
+      btn.url = runUrl(id);
+      btn.addSpacer();
+      dot(btn, catColor(id), 7);
+      btn.addSpacer(4);
+      text(btn, catName(id), 12, { bold: !!(cur && cur.cat === id) });
+      btn.addSpacer();
+    }
+    if (row === 0) w.addSpacer(6);
+  }
+  return w;
+}
+
+function smallWidget(blocks, now) {
+  const cur = blocks.find((b) => b.end === null);
+  const w = new ListWidget();
+  w.backgroundColor = C.ground;
+  w.setPadding(14, 14, 14, 14);
+  text(w, "지금 하는 일", 11, { color: C.sub });
+  w.addSpacer(4);
+  const row = w.addStack();
+  row.centerAlignContent();
+  if (cur) { dot(row, catColor(cur.cat), 10); row.addSpacer(6); }
+  text(row, cur ? catName(cur.cat) : "없음", 22, { bold: true });
+  w.addSpacer(2);
+  if (cur) text(w, `${durKo(now - cur.start)}째`, 13);
+  w.addSpacer();
+  text(w, `오늘 ${durKo(todayTotal(blocks, now))} 기록`, 11, { color: C.sub });
+  return w;
+}
+
+/** 잠금 화면 (색은 iOS가 한 가지 톤으로 바꿔요) */
+function lockWidget(family, blocks, now) {
+  const cur = blocks.find((b) => b.end === null);
+  const w = new ListWidget();
+  if (family === "accessoryInline") {
+    text(w, cur ? `${catName(cur.cat)} ${durKo(now - cur.start)}째` : "하루살이 · 지금 하는 일 없음", 12, { color: Color.white() });
+    return w;
+  }
+  if (family === "accessoryCircular") {
+    w.addAccessoryWidgetBackground = true;
+    const a = text(w, cur ? catName(cur.cat).slice(0, 2) : "-", 14, { bold: true, color: Color.white() });
+    a.centerAlignText();
+    if (cur) { const b = text(w, `${Math.round((now - cur.start) / 60_000)}분`, 10, { color: Color.white() }); b.centerAlignText(); }
+    return w;
+  }
+  // accessoryRectangular
+  text(w, "지금 하는 일", 11, { color: Color.white() });
+  text(w, cur ? catName(cur.cat) : "없음", 16, { bold: true, color: Color.white() });
+  text(w, cur ? `${durKo(now - cur.start)}째 · 오늘 ${durKo(todayTotal(blocks, now))}` : `오늘 ${durKo(todayTotal(blocks, now))} 기록`, 11, { color: Color.white() });
+  return w;
+}
+
+function messageWidget(msg, family) {
+  const w = new ListWidget();
+  const lock = String(family || "").startsWith("accessory");
+  if (!lock) { w.backgroundColor = C.ground; w.setPadding(14, 14, 14, 14); }
+  text(w, "하루살이", 12, { bold: true, color: lock ? Color.white() : C.ink });
+  const t = w.addText(msg);
+  t.font = Font.systemFont(11);
+  t.textColor = lock ? Color.white() : C.sub;
+  return w;
+}
+
+function render(family, blocks, now) {
+  if (family === "medium" || family === "large" || family === "extraLarge") return mediumWidget(blocks, now);
+  if (String(family).startsWith("accessory")) return lockWidget(family, blocks, now);
+  return smallWidget(blocks, now);
+}
+
+function errText(e) {
+  const m = String(e && e.message);
+  if (m === "NEED_LOGIN") return "Scriptable에서 하루살이를 한 번 실행해서 로그인해줘";
+  if (/PERMISSION|403/.test(m)) return "서버가 거절했어. 계정이나 보안 규칙을 확인해줘";
+  return m;
+}
+
+async function main() {
+  const now = Date.now();
+  const family = config.widgetFamily;
+
+  // 1) 위젯으로 그릴 때
+  if (config.runsInWidget) {
+    let w;
+    try {
+      const a = await auth();
+      w = render(family, await loadBlocks(a, now), now);
+    } catch (e) {
+      w = messageWidget(errText(e), family);
+    }
+    w.refreshAfterDate = new Date(Date.now() + 10 * 60_000); // 10분마다 다시 그려 달라고 해요 (언제 그릴지는 iOS가 정해요)
+    Script.setWidget(w);
+    Script.complete();
+    return;
+  }
+
+  // 2) 위젯 버튼으로 열렸을 때 (?cat=read): 지금 하는 일 바꾸기
+  const cat = args.queryParameters && args.queryParameters.cat;
+  if (cat) {
+    try {
+      const a = await auth();
+      const blocks = await loadBlocks(a, now);
+      const changes = switchPlan(blocks, cat, now);
+      await saveBlocks(a, changes);
+      const after = await loadBlocks(a, Date.now());
+      await mediumWidget(after, Date.now()).presentMedium();
+    } catch (e) {
+      const al = new Alert();
+      al.title = "못 바꿨어";
+      al.message = errText(e);
+      al.addAction("확인");
+      await al.presentAlert();
+    }
+    Script.complete();
+    return;
+  }
+
+  // 3) Scriptable 앱에서 직접 실행했을 때: 로그인 · 미리보기 · 로그아웃
+  if (!Keychain.contains(KC_REFRESH)) {
+    if (!(await signIn())) { Script.complete(); return; }
+  }
+  const menu = new Alert();
+  menu.title = "하루살이 위젯";
+  menu.addAction("4×2 미리보기");
+  menu.addAction("작은 위젯 미리보기");
+  menu.addDestructiveAction("로그아웃");
+  menu.addCancelAction("닫기");
+  const pick = await menu.presentSheet();
+  try {
+    if (pick === 0 || pick === 1) {
+      const blocks = await loadBlocks(await auth(), now);
+      if (pick === 0) await mediumWidget(blocks, now).presentMedium();
+      else await smallWidget(blocks, now).presentSmall();
+    } else if (pick === 2) {
+      signOutLocal();
+    }
+  } catch (e) {
+    const al = new Alert();
+    al.title = "문제가 생겼어";
+    al.message = errText(e);
+    al.addAction("확인");
+    await al.presentAlert();
+  }
+  Script.complete();
+}
+
+if (typeof Script !== "undefined") {
+  main();
+} else if (typeof module !== "undefined") {
+  // 테스트용 (Node에서 계산 부분만)
+  module.exports = { switchPlan, todayTotal, durKo, decode, encode, docToBlock, blockFields };
+}
