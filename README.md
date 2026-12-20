@@ -48,6 +48,6 @@
 
 ## 버전
 
-앱에 보이는 버전 = `package.json`의 `version` = `src/lib/changelog.ts` 맨 위 번호. 셋 다 늘 같아요.
-새 버전을 낼 때 `package.json` 버전을 올리고, `changelog.ts` 맨 위에 같은 번호로 한 묶음을 더해요.
+앱에 보이는 버전 = `package.json`의 `version` = `src/lib/changelog.ts` 맨 위 번호. 화면이 바뀐 버전이면 셋 다 같아요 (문서만 바꾼 업로드는 changelog에 안 더해서 package.json이 더 앞설 수 있어요).
+셋째 자리는 GitHub에 올린 횟수예요 (부자와 같게, 가운데 숫자가 바뀌어도 이어서 세요). 올릴 때마다 `package.json` 셋째 자리를 1 올리고, 화면이 바뀌었으면 `changelog.ts` 맨 위에 같은 번호로 한 묶음을 더해요.
 앱의 **나 → 업데이트 내역**에서 보이고, 새 버전이면 NEW가 붙어요.

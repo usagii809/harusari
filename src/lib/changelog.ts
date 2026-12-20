@@ -1,5 +1,6 @@
 // 업데이트 내역 (앱의 나 → 업데이트 내역에 보여요)
 // 새 버전을 낼 때: package.json version을 올리고, 여기 맨 위에 같은 번호로 한 묶음을 더해요.
+// 셋째 자리 = GitHub에 올린 횟수 (v0.7.28부터, 부자와 같게). 화면이 그대로인 업로드는 묶음을 안 더해도 돼요
 export type NoteTag = "새로움" | "바뀜" | "고침";
 
 export interface Release {
@@ -11,7 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: "v0.7.0",
+    version: "v0.7.28",
+    date: "12/20",
+    title: "버전 번호 바뀜",
+    items: [
+      { tag: "바뀜", text: "버전 셋째 자리가 GitHub에 올린 횟수로 바뀌었어요 (28번째). 바로 앞 버전 v0.7.0은 27번째라 v0.7.27로 고쳐 적었어요" }
+    ]
+  },
+  {
+    version: "v0.7.27",
     date: "12/20",
     title: "분류 · 세부 관리 · 목표 고치기",
     items: [
