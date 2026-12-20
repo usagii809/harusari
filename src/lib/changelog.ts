@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.10.62",
+    date: "12/21",
+    title: "나 탭 점",
+    items: [
+      { tag: "변경", text: "업데이트 내역을 안 읽었을 때 나 탭에 뜨던 점을 없앴어요. 새 버전을 받을 수 있을 때만 점이 떠요" }
+    ]
+  },
+  {
     version: "v0.10.61",
     date: "12/21",
     title: "문구 · 표시 손보기",

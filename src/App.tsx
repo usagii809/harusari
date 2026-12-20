@@ -163,7 +163,7 @@ function Main() {
               className={`relative h-14 text-[13px] ${tab === t.id ? "font-bold text-accent" : "text-sub"}`}
             >
               {t.label}
-              {t.id === "me" && (hasNew || !!newVersion) && <span aria-label="새 업데이트" className="absolute right-[30%] top-3 h-1.5 w-1.5 rounded-full bg-peach" />}
+              {t.id === "me" && !!newVersion && <span aria-label="새 버전" className="absolute right-[30%] top-3 h-1.5 w-1.5 rounded-full bg-peach" />}
             </button>
           ))}
         </div>
