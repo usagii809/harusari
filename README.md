@@ -42,6 +42,7 @@
 | `widget/harusari.js` | 아이폰 위젯 (Scriptable). 설정법은 [docs/widget.md](docs/widget.md) |
 | `src/lib/categories.ts` | 분류 13개 · 평가 4단계 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
+| `docs/icon.svg` · `scripts/make-icons.sh` | 앱 아이콘 원본 (하루살이) · PNG 만들기 (`public/` 아이콘들) |
 | `src/screens/` | 오늘 · 빠른 입력(LogSheet) · 일정 · 일정 추가/고치기(PlanSheet) · 목표 · 돌아보기 · 나 · 로그인 · 업데이트 내역 |
 
 ## 버전

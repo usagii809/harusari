@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.5.1",
+    date: "12/20",
+    title: "새 앱 아이콘",
+    items: [
+      { tag: "바뀜", text: "앱 아이콘이 하루살이로 바뀌었어요. 하루의 해 아래, 물결 위를 나는 하루살이예요" },
+      { tag: "바뀜", text: "아이폰은 홈 화면에 추가할 때 그림을 저장해 둬서, 다시 추가해야 새 아이콘이 보여요. 지우기 전에 동기화가 다 됐는지 확인하고, 다시 추가한 뒤 로그인 · 알림 켜기를 한 번 더 해주세요" }
+    ]
+  },
+  {
     version: "v0.5.0",
     date: "12/20",
     title: "알림",
