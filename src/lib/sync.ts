@@ -345,9 +345,18 @@ export async function resetPassword(email: string): Promise<string> {
 
 /** 로그아웃: 이 기기 기록은 그대로 남아요 (다시 로그인하면 합쳐요) */
 export async function signOutSync() {
+  // 로그아웃하면 이 기기 알림도 꺼요 (Worker가 로그인 정보를 계속 쓰지 않게)
+  await import("./push").then((m) => m.disablePush()).catch(() => { /* 알림을 안 켰으면 그대로 */ });
   stop();
   setMeta(() => ({ dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0 }));
   if (auth) await signOut(auth);
+}
+
+/** 알림 서버(Worker)에 넘길 로그인 갱신 토큰. 로그인 안 했으면 null */
+export async function refreshToken(): Promise<string | null> {
+  if (!auth) init();
+  await auth!.authStateReady();
+  return auth!.currentUser?.refreshToken ?? null;
 }
 
 const codeOf = (e: unknown) => (typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : "");

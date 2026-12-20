@@ -24,7 +24,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // main.tsx에서 직접 등록해요 (새 버전이면 바로 새로고침)
-      includeAssets: ["apple-touch-icon.png"],
+      includeAssets: ["apple-touch-icon.png", "push-sw.js"],
       manifest: {
         name: "하루살이",
         short_name: "하루살이",
@@ -43,13 +43,15 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg}"],
-        navigateFallback: "index.html"
+        navigateFallback: "index.html",
+        // 알림 받기 · 누르면 앱 열기 (public/push-sw.js)
+        importScripts: ["push-sw.js"]
       }
     })
   ],
   // Firebase(sync 조각)가 800KB쯤이라 경고 기준만 올려요. 앱 시작 때가 아니라 그다음에 따로 불러와요
   build: { chunkSizeWarningLimit: 900 },
   test: {
-    include: ["src/**/*.test.ts"]
+    include: ["src/**/*.test.ts", "worker/**/*.test.js"]
   }
 });

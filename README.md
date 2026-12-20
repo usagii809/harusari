@@ -4,6 +4,7 @@
 
 - **주소:** https://usagii809.github.io/harusari/
 - **기술:** TypeScript · React · Vite · Tailwind CSS · PWA
+- **알림:** Cloudflare Worker `harusari-push`가 1분마다 깨어나 웹 푸시를 보내요. 처음 설정은 [docs/push-setup.md](docs/push-setup.md).
 - **저장:** 기기(localStorage)에 저장하고, 로그인하면 Firebase(Firestore)로 폰 · 노트북이 같이 맞춰져요. 처음 설정은 [docs/firebase-setup.md](docs/firebase-setup.md). `나 → 백업 파일 내보내기`도 가끔 해두세요.
 
 ## 처음 한 번만
@@ -17,7 +18,7 @@
 | 명령 | 하는 일 |
 |---|---|
 | `npm run dev` | 내 컴퓨터에서 미리보기 |
-| `npm test` | 시간 계산 로직 자동 테스트 |
+| `npm test` | 시간 계산 · 동기화 · 알림 서버 자동 테스트 |
 | `npm run build` | 배포용 파일 만들기 (`dist/`) |
 
 `main`에 올라가면 GitHub Actions가 테스트 → 빌드 → GitHub Pages 배포까지 자동으로 해요.
@@ -35,6 +36,9 @@
 | `src/lib/syncCore.ts` | 동기화 계산 (합치기 · 충돌 규칙). 테스트 있음 |
 | `src/lib/firebaseConfig.ts` | Firebase 웹 설정값 (비밀 아님). `null`이면 동기화 꺼짐 |
 | `firestore.rules` | Firestore 보안 규칙 (콘솔에 붙여 넣는 원본) |
+| `worker/harusari-push.js` | 알림 서버 (Cloudflare Worker, 대시보드에 붙여넣는 파일 하나). 테스트: `worker/harusari-push.test.js` |
+| `src/lib/push.ts` · `pushConfig.ts` | 이 기기를 알림 받을 기기로 Worker에 등록 · 테스트 알림 · 서버 상태 |
+| `public/push-sw.js` | 알림 받기 · 누르면 앱 열기 (서비스 워커에 붙어요) |
 | `widget/harusari.js` | 아이폰 위젯 (Scriptable). 설정법은 [docs/widget.md](docs/widget.md) |
 | `src/lib/categories.ts` | 분류 13개 · 평가 4단계 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |

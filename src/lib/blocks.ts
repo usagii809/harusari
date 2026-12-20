@@ -70,6 +70,26 @@ export function clip(blocks: Block[], from: number, to: number, now: number): Bl
     .map((b) => ({ ...b, start: Math.max(b.start, from), end: b.end === null ? b.end : Math.min(b.end, to) }));
 }
 
+/** from ~ to 사이 빈 칸들 (지금 이후는 빼요). 지금 하는 일은 지금까지 채운 걸로 봐요 */
+export function gapsIn(blocks: Block[], from: number, to: number, now: number): [number, number][] {
+  const end = Math.min(to, Math.max(from, floorStep(now)));
+  const out: [number, number][] = [];
+  let t = from;
+  for (const b of clip(blocks, from, end, now).sort((a, c) => a.start - c.start)) {
+    if (b.start > t) out.push([t, Math.min(b.start, end)]);
+    t = Math.max(t, Math.min(b.end ?? now, end));
+  }
+  if (t < end) out.push([t, end]);
+  return out.filter(([s, e]) => e > s);
+}
+
+/** 빈 칸만 그 분류로 채워요 (이미 적은 칸은 그대로). 아침 8시 "밤사이 수면으로 채울까요?" 알림에서 써요 */
+export function fillGaps(blocks: Block[], from: number, to: number, cat: string, now: number): Block[] {
+  const gaps = gapsIn(blocks, from, to, now);
+  if (!gaps.length) return blocks;
+  return place(blocks, gaps.map(([start, end]) => ({ id: newId(), start, end, cat, memo: "" })));
+}
+
 export interface Slot { kind: "block"; block: Block; start: number; end: number }
 export interface Gap { kind: "gap"; start: number; end: number }
 

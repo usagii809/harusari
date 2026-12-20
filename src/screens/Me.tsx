@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CATEGORIES } from "../lib/categories";
+import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
 import { exportJson, importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import { Card } from "../ui/parts";
@@ -53,6 +54,113 @@ function SyncCard() {
   );
 }
 
+/** 알림 시각을 "오늘 22:00" / "12월 21일 08:00"으로 */
+function whenKo(t: number) {
+  const d = new Date(t);
+  const today = new Date().toDateString() === d.toDateString();
+  return `${today ? "오늘" : `${d.getMonth() + 1}월 ${d.getDate()}일`} ${hhmm(t)}`;
+}
+
+/** 알림: 이 기기에서 받기 켜기/끄기 · 테스트 · 서버 상태 */
+function NotifyCard() {
+  const support = pushSupport();
+  const ready = pushReady();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [st, setSt] = useState<PushStatus | null>(null);
+
+  useEffect(() => {
+    if (!ready || support !== "ok") { setOn(false); return; }
+    let alive = true;
+    void isPushOn().then((v) => {
+      if (!alive) return;
+      setOn(v);
+      if (v) pushStatus().then((s) => alive && setSt(s)).catch((e: Error) => alive && setMsg(e.message));
+    });
+    return () => { alive = false; };
+  }, [ready, support]);
+
+  const toggle = async () => {
+    if (busy || on === null) return;
+    setBusy(true);
+    setMsg("");
+    if (on) {
+      await disablePush();
+      setOn(false);
+      setSt(null);
+    } else {
+      const err = await enablePush(); // 허락 창은 버튼을 누른 바로 그 순간에만 떠요
+      if (err) setMsg(err);
+      else {
+        setOn(true);
+        setMsg("켜졌어요. 테스트 알림으로 확인해 보세요");
+        pushStatus().then(setSt).catch(() => { /* 상태는 다음에 */ });
+      }
+    }
+    setBusy(false);
+  };
+
+  const test = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMsg(await testPush());
+    setBusy(false);
+  };
+
+  const denied = support === "ok" && typeof Notification !== "undefined" && Notification.permission === "denied";
+  const note = !ready
+    ? "알림 서버를 준비하고 있어요"
+    : support === "install"
+      ? "아이폰은 홈 화면에 추가한 하루살이에서만 알림을 받을 수 있어요"
+      : support === "unsupported"
+        ? "이 브라우저는 알림을 받을 수 없어요"
+        : denied
+          ? "알림이 막혀 있어요. 아이폰 설정 → 알림 → 하루살이에서 허용해 주세요"
+          : "";
+  const canToggle = ready && support === "ok" && !denied && on !== null;
+  const server = st?.error
+    ? st.error
+    : st?.last
+      ? `마지막 알림 ${whenKo(st.last.at)} · ${st.last.title}`
+      : st
+        ? `받는 기기 ${st.devices.length}대 (${st.devices.join(" · ")})`
+        : "";
+
+  return (
+    <Card className="overflow-hidden">
+      <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림</div>
+      <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]">
+        <span>이 기기에서 알림 받기</span>
+        <button
+          role="switch"
+          aria-checked={!!on}
+          aria-label="이 기기에서 알림 받기"
+          disabled={!canToggle || busy}
+          onClick={() => void toggle()}
+          className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-lavStrong" : "bg-line"}`}
+        >
+          <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[23px]" : "left-[3px]"}`} />
+        </button>
+      </div>
+      {(note || msg) && <p role="status" className="border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-sub">{msg || note}</p>}
+      {on && (
+        <>
+          <button onClick={() => void test()} disabled={busy} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px] disabled:opacity-50">
+            <span>테스트 알림 보내기</span><span className="text-sub">{busy ? "보내는 중…" : "›"}</span>
+          </button>
+          {server && <p className={`border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal ${st?.error ? "text-accent" : "text-sub"}`}>{server}</p>}
+        </>
+      )}
+      <Row label="시간 기록 알림" value="정각, 빈 칸이 있을 때" />
+      <Row label="방해 금지" value="00:00 – 08:00" />
+      <Row label="아침 8시" value="밤사이 수면 채우기" />
+      <Row label="내일 브리핑" value="22:00, 일정 있을 때" />
+      <Row label="일정 알림" value="10분 전" />
+    </Card>
+  );
+}
+
 export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: boolean }) {
   const { name, blocks } = useData();
   const { email } = useSync();
@@ -98,13 +206,7 @@ export default function Me({ onNotes, hasNew }: { onNotes: () => void; hasNew: b
 
       <SyncCard />
 
-      <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림 <span className="text-xs">· 다음 버전에서 켜져요</span></div>
-        <Row label="시간 기록 알림" value="1시간마다" />
-        <Row label="방해 금지" value="00:00 – 08:00" />
-        <Row label="내일 브리핑" value="22:00" />
-        <Row label="일정 알림" value="10분 전" />
-      </Card>
+      <NotifyCard />
 
       <Card className="overflow-hidden">
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">기록</div>

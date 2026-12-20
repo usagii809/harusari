@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayTimeline, goalProgress, place, recentMemos, stopRunning, switchTo, totals } from "./blocks";
+import { dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, stopRunning, switchTo, totals } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -113,5 +113,27 @@ describe("타임라인 · 합계 · 목표", () => {
     const b = [blk("1", at(9), at(10), "study", "유튜브 지식인사이드"), blk("2", at(10), at(11), "rest", "유튜브")];
     expect(recentMemos(b, "지식")).toEqual(["유튜브 지식인사이드"]);
     expect(recentMemos(b, "")).toEqual(["유튜브", "유튜브 지식인사이드"]);
+  });
+});
+
+describe("빈 칸 채우기 (아침 8시 수면 알림)", () => {
+  it("빈 칸만 수면으로 채우고 적어둔 칸은 그대로", () => {
+    const blocks = [blk("a", at(0, 0), at(2), "rest"), blk("b", at(5), at(6), "wash")];
+    expect(gapsIn(blocks, at(0), at(8), at(9))).toEqual([[at(2), at(5)], [at(6), at(8)]]);
+    const out = fillGaps(blocks, at(0), at(8), "sleep", at(9));
+    expect(out.map((b) => [b.cat, b.start, b.end])).toEqual([
+      ["rest", at(0), at(2)],
+      ["sleep", at(2), at(5)],
+      ["wash", at(5), at(6)],
+      ["sleep", at(6), at(8)]
+    ]);
+  });
+  it("지금 하는 일은 지금까지 채운 걸로 · 지금 이후는 안 채워요", () => {
+    expect(gapsIn([blk("s", at(23, 0, 19), null, "sleep")], at(0), at(8), at(9))).toEqual([]);
+    expect(gapsIn([], at(0), at(8), at(7, 25))).toEqual([[at(0), at(7, 20)]]);
+  });
+  it("빈 칸이 없으면 그대로", () => {
+    const blocks = [blk("a", at(0), at(8), "sleep")];
+    expect(fillGaps(blocks, at(0), at(8), "sleep", at(9))).toBe(blocks);
   });
 });

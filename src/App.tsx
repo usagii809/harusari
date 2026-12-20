@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
+import { fillGaps, gapsIn } from "./lib/blocks";
 import { LATEST } from "./lib/changelog";
-import { useData } from "./lib/store";
+import { isKey, keyKo, parseKey } from "./lib/plans";
+import { keepPushAlive } from "./lib/push";
+import { getData, setBlocks, useData } from "./lib/store";
+import { durKo, HOUR } from "./lib/time";
 import { useSync } from "./lib/syncState";
 import Login, { Splash } from "./screens/Login";
 import Today from "./screens/Today";
@@ -32,14 +36,31 @@ function Main() {
   const [tab, setTab] = useState<Tab>("today");
   const [log, setLog] = useState<LogTarget | null>(null);
   const [notes, setNotes] = useState(false);
+  const [planDate, setPlanDate] = useState<string | undefined>();
 
-  // 알림을 누르면 ./?log=1 로 열려요 → 바로 빠른 입력
+  // 알림을 누르면 주소에 할 일이 붙어서 열려요 (앱이 이미 열려 있으면 서비스 워커가 메시지로 알려줘요)
+  // ?log=1 빠른 입력 · ?plan=날짜 일정 탭에서 그날 · ?sleep=날짜 그날 00~08시 빈 칸을 수면으로 채울지
   useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    if (q.has("log")) {
-      setLog({ kind: "new" });
+    const open = (search: string) => {
+      const q = new URLSearchParams(search);
+      const plan = q.get("plan");
+      const sleep = q.get("sleep");
+      if (q.has("log")) setLog({ kind: "new" });
+      else if (isKey(plan)) { setPlanDate(plan); setTab("schedule"); }
+      else if (isKey(sleep)) { setTab("today"); setTimeout(() => askSleep(sleep), 300); }
+    };
+    if (location.search) {
+      open(location.search);
       history.replaceState(null, "", location.pathname);
     }
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null;
+      if (d?.type === "harusari-open" && d.url) open(new URL(d.url).search);
+    };
+    navigator.serviceWorker?.addEventListener("message", onMsg);
+    // 알림을 켠 기기면 하루에 한 번 Worker에 다시 등록 (로그인이 풀렸으면 저절로 고쳐져요)
+    const t = setTimeout(() => void keepPushAlive().catch(() => { /* 다음에 */ }), 3000);
+    return () => { navigator.serviceWorker?.removeEventListener("message", onMsg); clearTimeout(t); };
   }, []);
 
   const hasNew = data.seenVersion !== LATEST;
@@ -48,7 +69,7 @@ function Main() {
     <div className="mx-auto flex min-h-screen max-w-md flex-col">
       <main className="safe-top flex-1 px-5 pb-28">
         {tab === "today" && <Today onLog={setLog} />}
-        {tab === "schedule" && <Schedule />}
+        {tab === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
         {tab === "goals" && <Goals />}
         {tab === "review" && <Review />}
         {tab === "me" && <Me onNotes={() => setNotes(true)} hasNew={hasNew} />}
@@ -72,4 +93,16 @@ function Main() {
       {notes && <Notes onClose={() => setNotes(false)} />}
     </div>
   );
+}
+
+/** 아침 8시 알림: 그날 00:00 ~ 08:00 빈 칸을 수면으로 채울까요? */
+function askSleep(key: string) {
+  const from = parseKey(key);
+  const to = from + 8 * HOUR;
+  const now = Date.now();
+  const gaps = gapsIn(getData().blocks, from, to, now);
+  const total = gaps.reduce((n, [s, e]) => n + e - s, 0);
+  if (!total) return;
+  if (!confirm(`${keyKo(key)} 00:00 ~ 08:00 중 비어 있는 ${durKo(total)}을 수면으로 채울까요?`)) return;
+  setBlocks((b) => fillGaps(b, from, to, "sleep", now));
 }

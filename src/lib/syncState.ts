@@ -136,3 +136,4 @@ export function startSync() {
 export const signIn = async (email: string, password: string) => (await load()).signIn(email, password);
 export const resetPassword = async (email: string) => (await load()).resetPassword(email);
 export const signOutSync = async () => (await load()).signOutSync();
+export const getRefreshToken = async () => (firebaseConfig ? (await load()).refreshToken() : null);

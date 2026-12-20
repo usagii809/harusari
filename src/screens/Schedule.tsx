@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { cat } from "../lib/categories";
-import { addKey, dayOfSpan, dowOf, keyKo, keyOf, keyShort, monthGrid, monthMarks, planInfo, plansOn, spanDays, upcoming, type Occ } from "../lib/plans";
+import { addKey, dayOfSpan, dowOf, keyKo, keyOf, keyShort, monthGrid, monthMarks, parseKey, planInfo, plansOn, spanDays, upcoming, type Occ } from "../lib/plans";
 import { hm } from "../lib/time";
 import { useData, useNow } from "../lib/store";
 import { Card } from "../ui/parts";
@@ -42,12 +42,13 @@ function TimedRow({ o, onClick, label, last }: { o: Occ; onClick: () => void; la
   );
 }
 
-export default function Schedule() {
+/** initialDate: 알림(밤 10시 브리핑)을 눌러 들어오면 그 날짜(내일)를 골라둬요 */
+export default function Schedule({ initialDate }: { initialDate?: string }) {
   const { plans } = useData();
   const now = useNow(60_000);
   const today = keyOf(now);
-  const [sel, setSel] = useState(today);
-  const [month, setMonth] = useState(() => { const d = new Date(now); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const [sel, setSel] = useState(initialDate ?? today);
+  const [month, setMonth] = useState(() => { const d = new Date(initialDate ? parseKey(initialDate) : now); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [sheet, setSheet] = useState<PlanTarget | null>(null);
 
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
