@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { settle } from "./lib/auto";
 import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
@@ -121,13 +121,28 @@ function Main() {
     return !busy && !document.querySelector('[role="dialog"]') && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
   });
   const [toast, setToast] = useState("");
+  const toastTimer = useRef(0);
+  /** 아래에 잠깐 떴다 사라지는 알림 */
+  const flash = useCallback((msg: string, ms = 3500) => {
+    clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = window.setTimeout(() => setToast(""), ms);
+  }, []);
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
   useEffect(() => {
     const done = takeJustUpdated();
     if (!done) return;
-    const show = setTimeout(() => setToast(`${APP_VERSION}로 ${done.auto ? "자동 " : ""}업데이트됐어요`), 700);
-    const hide = setTimeout(() => setToast(""), 4200);
-    return () => { clearTimeout(show); clearTimeout(hide); };
-  }, []);
+    const show = setTimeout(() => flash(`${APP_VERSION}로 ${done.auto ? "자동 " : ""}업데이트됐어요`, 3500), 700);
+    return () => clearTimeout(show);
+  }, [flash]);
+  /** 빠른 입력이 저장 · 지우기로 닫히면 오늘 화면으로 돌아와서 알려줘요 (v0.10.58, 탱이 #19) */
+  const closeLog = (msg?: string) => {
+    setLog(null);
+    if (msg) {
+      setTab("today");
+      flash(msg);
+    }
+  };
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col">
@@ -158,7 +173,7 @@ function Main() {
           {toast}
         </div>
       )}
-      {log && <LogSheet target={log} onClose={() => setLog(null)} />}
+      {log && <LogSheet target={log} onClose={closeLog} />}
       {notes && <Notes onClose={() => setNotes(false)} />}
       {care !== null && <Care key={care} focus={care || undefined} onClose={() => setCare(null)} />}
     </div>

@@ -14,7 +14,7 @@ import PlanSheet from "./PlanSheet";
 // - 아래: 시작 · 끝 버튼 → 휠로 정확히 (타임라인과 같이 바뀌어요) → 분류 → 세부 → 비고 칩 → 저장
 // - 비고 칸 · 평가는 늘 보여요 (v0.9.49 · v0.9.50, 탱이)
 // - 이미 적은 기록 위로는 끌 수 없어요 (v0.7.30). 고칠 땐 그 기록을 눌러서. 예전엔 새 칸이 이겨서 겹친 기록이 잘려 나갔어요
-// - 저장하면 창은 그대로라서 지난 기록을 이어서 몰아 쓸 수 있어요 (기록을 눌러 고치러 왔을 때만 닫혀요)
+// - 저장하면 창이 닫히고 오늘 화면에서 "저장했어요" 알림이 떠요 (v0.10.58, 탱이 #19. 예전엔 창이 그대로라 몰아 쓰기 좋았지만 저장됐는지 헷갈렸어요)
 // - 끌어서 새 칸 고르기는 오른쪽 위 "추가"를 누른 뒤에만 (v0.8.34). 그 전엔 타임라인 안을 끌어도 화면이 스크롤돼요.
 //   한 번 누르기(빈 시간 · 기록 · 일정) · 손잡이 끌기는 언제나 돼요. 끌어서 고르면 추가 모드는 저절로 꺼져요
 // - 지금 뒤 시간도 고를 수 있고, 그건 기록이 아니라 예약(slot: true인 일정)으로 저장돼요 (v0.8.34 · v0.10).
@@ -101,7 +101,7 @@ function initialWin(day: number, sel: Sel | null, now: number): [number, number]
 const tint = (hex: string) =>
   "#" + [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("");
 
-export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: () => void }) {
+export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: (msg?: string) => void }) {
   const { blocks, plans, cats: catList0 } = useData();
   const now = useNow(30_000);
   const [first] = useState(() => opening(target, blocks, plans, Date.now()));
@@ -110,7 +110,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const [win, setWin] = useState<[number, number]>(() => initialWin(first.day, first.sel, Date.now()));
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
   const [allCats, setAllCats] = useState(false);
-  const [done, setDone] = useState("");
   /** "추가"를 누른 뒤에만 타임라인을 끌어 새 칸을 골라요 (그 전엔 화면 스크롤) */
   const [adding, setAdding] = useState(false);
   const [planId, setPlanId] = useState<string | null>(null);
@@ -198,7 +197,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setSel(null);
     setWin(initialWin(d, null, Date.now()));
     setWheel(null);
-    setDone("");
     setAdding(false);
   };
 
@@ -218,7 +216,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     if (!b) return;
     setSel(selOf(b, ds));
     setWheel(null);
-    setDone("");
   };
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -284,7 +281,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const en = Math.min(rm[1], tAt(Math.max(d.anchor, rr) + 1));
     if (en > s) {
       setSel(forceCross({ start: s, end: en, ...d.keep }));
-      setDone("");
       setWheel(null);
     }
   };
@@ -304,7 +300,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const pick = (s: Sel) => {
       setSel(s);
       setWheel(null);
-      setDone("");
       setAdding(false);
     };
     if (isToday && t >= planFrom) {
@@ -363,13 +358,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const pickCat = (id: string) =>
     setSel((s) => (s ? { ...s, cat: id, sub: s.cat === id ? s.sub : "", memo: s.cat === id || s.editId ? s.memo : "" } : s));
 
-  const finish = (msg: string) => {
-    if (target.kind === "edit") return onClose();
-    setDone(msg);
-    setSel(null);
-    setWheel(null);
-    setAdding(false);
-  };
+  /** 저장 · 지우기가 끝나면 창을 닫고 오늘 화면에서 한마디 알려줘요 (v0.10.58, 탱이 #19) */
+  const finish = (msg: string) => onClose(msg);
   const range = sel ? `${hm(sel.start)}–${sel.end === null ? "지금" : hm(sel.end, ds)}` : "";
   /** 지금 뒤 칸이면 예약으로 저장해요 */
   // (끝이 지금 뒤면 예약. 고른 사이에 시간이 지나 시작이 지금 앞이 돼도 예약 그대로예요. 시작 시각이 지났으면 바로 기록이 돼요)
@@ -436,6 +426,10 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     finish(`${range} 기록을 지웠어요`);
   };
 
+  // 제목: 새로 적을 땐 "기록 추가", 이미 적은 기록을 누르면 "기록 수정", 진행 중인 칸을 누르면 "지금 하는 일 수정", 예약은 "예약 수정" (v0.10.58, 탱이 #17 · #18)
+  const editing = sel?.editId ? blocks.find((b) => b.id === sel.editId) : undefined;
+  const title = sel?.planId ? "예약 수정" : editing ? (editing.end === null ? "지금 하는 일 수정" : "기록 수정") : "기록 추가";
+
   // 짧은 칸(10 · 20분)이면 시각표 · 손잡이가 겹치지 않게 위아래로 벌려요
   const selH = sel ? yOf(selEnd) - yOf(sel.start) : 0;
   const spread = Math.max(0, (22 - selH) / 2);
@@ -447,8 +441,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   return (
     <>
     <Sheet
-      title="기록"
-      onClose={onClose}
+      title={title}
+      onClose={() => onClose()}
       right={
         <div className="flex items-center">
           <button aria-label="전날" onClick={() => changeDay(addDays(ds, -1))} className="h-11 w-10 text-lg text-sub">‹</button>
@@ -460,7 +454,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
               if (!adding) {
                 setSel(null);
                 setWheel(null);
-                setDone("");
               }
             }}
             aria-pressed={adding}
@@ -471,6 +464,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
         </div>
       }
     >
+      <h2 className="text-[22px] font-bold tracking-tight">{title}</h2>
       <Card className="flex flex-col py-1.5 pl-1.5 pr-3">
         {win[0] > ds && (
           <button onClick={() => setWin(([a, b]) => [Math.max(ds, a - MORE), b])} className="ml-[56px] min-h-9 text-left text-[13px] text-sub">
@@ -717,7 +711,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           )}
 
           <button onClick={save} disabled={!sel.cat} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-            {!sel.cat ? "분류를 골라주세요" : isCross && !sel.editId ? "지금 하는 일로 시작" : "저장"}
+            {!sel.cat ? "분류를 골라주세요" : "저장하기"}
           </button>
           {(sel.editId || sel.planId) && <button onClick={remove} className="-mt-1 min-h-10 text-sm text-sub">{sel.planId ? "이 일정 지우기" : "이 기록 지우기"}</button>}
         </Card>
@@ -729,7 +723,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             </>
           ) : (
             <>
-              <div className="text-base font-bold text-ink">{done || "시간을 골라주세요"}</div>
+              <div className="text-base font-bold text-ink">시간을 골라주세요</div>
             </>
           )}
         </Card>
