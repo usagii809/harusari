@@ -174,7 +174,8 @@ async function signIn() {
   a.addAction("로그인");
   a.addCancelAction("취소");
   if ((await a.presentAlert()) === -1) return false;
-  const email = a.textFieldValue(0).trim();
+  // 아이폰 키보드가 첫 글자를 대문자로 바꾸거나 공백을 붙여도 괜찮게
+  const email = a.textFieldValue(0).trim().toLowerCase();
   const password = a.textFieldValue(1);
   try {
     const r = await http(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
