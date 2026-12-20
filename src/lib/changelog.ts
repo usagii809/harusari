@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.8.35",
+    date: "12/20",
+    title: "12시 점심 알림",
+    items: [{ tag: "바뀜", text: "12시 정각 알림은 \"점심 식사하셨어요?\"로 와요. 누르면 빠른 입력에 식사가 골라져 있어서 시간만 맞추고 저장하면 돼요" }]
+  },
+  {
     version: "v0.8.34",
     date: "12/20",
     title: "빠른 입력: 추가 버튼 · 지금 뒤 일정",

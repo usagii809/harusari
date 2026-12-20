@@ -161,6 +161,17 @@ describe("매시 정각", () => {
     expect(n.url).toBe("./?log=1");
   });
 
+  it("12시는 점심 식사를 묻고, 누르면 식사가 골라져 있어요", async () => {
+    const { dev, env } = await setup();
+    db.blocks = [block("b1", at("2026-12-21", "11:00"), at("2026-12-21", "11:30"))];
+    await tick(env, at("2026-12-21", "12:00"));
+    expect(pushes).toHaveLength(1);
+    const n = await open(dev, pushes[0].body);
+    expect(n.title).toBe("점심 식사하셨어요?");
+    expect(n.body).toBe("11:00~12:00 중 30분이 비어 있어요. 눌러서 바로 기록해 주세요");
+    expect(n.url).toBe("./?log=1&cat=meal");
+  });
+
   it("지금 하는 일이 이어지고 있거나 다 채웠으면 안 울려요", async () => {
     const { env } = await setup();
     db.blocks = [block("b1", at("2026-12-21", "13:00"), null)];

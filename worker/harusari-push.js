@@ -4,6 +4,7 @@
  * 1분마다 한 번 깨어나서(Cron) 지금 보낼 알림이 있는지 보고, 있으면 탱이 기기들에 웹 푸시를 보내요.
  *   - 일정 10분 전 (시간 일정 중 "10분 전 알림"을 켠 것만, 방해 금지 시간에도 울려요: 직접 켠 알림이라서)
  *   - 매시 정각 09:00 ~ 23:00: 지난 한 시간에 빈 칸이 있을 때만 (지금 하는 일이 이어지고 있으면 안 울려요)
+ *     12시만 제목이 "점심 식사하셨어요?"이고, 누르면 빠른 입력에 식사가 골라져 있어요 (?log=1&cat=meal)
  *   - 밤 10시: 위 시간 알림 + 내일 브리핑을 하나로 (내일 일정이 없으면 브리핑은 빼요)
  *   - 아침 8시: 00:00 ~ 08:00에 빈 칸이 있으면 "수면으로 채울까요?"
  *   - 방해 금지 00:00 ~ 08:00 (위 일정 10분 전 알림만 예외)
@@ -30,12 +31,13 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-20a";
+const VERSION = "2026-12-20b";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
 const DND_END = 8; // 방해 금지 00:00 ~ 08:00
 const BRIEF_HOUR = 22;
+const LUNCH_HOUR = 12; // 12시 정각은 "점심 식사하셨어요?" · 누르면 빠른 입력에 식사가 골라져 있어요 (12/20 탱이)
 const SLEEP = "sleep";
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 
@@ -205,11 +207,12 @@ async function decide(now, plans, covered) {
   }
 
   if (blank) {
+    const lunch = t.h === LUNCH_HOUR;
     out.push({
-      title: "지난 한 시간은 어떻게 보냈나요?",
+      title: lunch ? "점심 식사하셨어요?" : "지난 한 시간은 어떻게 보냈나요?",
       body: `${range} 중 ${durKo(gap)}이 비어 있어요. 눌러서 바로 기록해 주세요`,
       tag: "hour",
-      url: "./?log=1",
+      url: lunch ? "./?log=1&cat=meal" : "./?log=1",
       ttl: 50 * MIN
     });
   }

@@ -48,13 +48,13 @@ function Main() {
   const [planDate, setPlanDate] = useState<string | undefined>();
 
   // 알림을 누르면 주소에 할 일이 붙어서 열려요 (앱이 이미 열려 있으면 서비스 워커가 메시지로 알려줘요)
-  // ?log=1 빠른 입력 · ?plan=날짜 일정 탭에서 그날 · ?sleep=날짜 그날 00~08시 빈 칸을 수면으로 채울지
+  // ?log=1 빠른 입력 (&cat=분류면 그 분류가 골라져 있어요, 12시 점심 알림) · ?plan=날짜 일정 탭에서 그날 · ?sleep=날짜 그날 00~08시 빈 칸을 수면으로 채울지
   useEffect(() => {
     const open = (search: string) => {
       const q = new URLSearchParams(search);
       const plan = q.get("plan");
       const sleep = q.get("sleep");
-      if (q.has("log")) setLog({ kind: "new" });
+      if (q.has("log")) setLog({ kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) });
       else if (isKey(plan)) { setPlanDate(plan); setTab("schedule"); }
       else if (isKey(sleep)) { setTab("today"); setTimeout(() => askSleep(sleep), 300); }
     };

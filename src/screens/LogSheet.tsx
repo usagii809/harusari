@@ -20,7 +20,7 @@ import PlanSheet from "./PlanSheet";
 // - 지금 뒤 시간도 고를 수 있고, 그건 기록이 아니라 일정(plans)으로 저장돼요 (v0.8.34, 12/20 탱이).
 //   기록은 지금(10분 내림)까지, 일정은 지금(10분 올림)부터. 한 칸이 둘에 걸치지는 않아요
 
-export type LogTarget = { kind: "new" } | { kind: "range"; start: number; end: number } | { kind: "edit"; id: string };
+export type LogTarget = { kind: "new"; cat?: string } | { kind: "range"; start: number; end: number } | { kind: "edit"; id: string };
 
 /** 고른 칸 (editId가 있으면 그 기록을 고치는 중, overId는 날을 넘는 기록의 그날 부분을 고칠 때 그 기록 id) */
 interface Sel { start: number; end: number | null; cat: string; sub: string; memo: string; rating?: Rating; editId?: string; overId?: string }
@@ -60,7 +60,9 @@ function opening(target: LogTarget, blocks: Block[], now: number): { day: number
   if (cur && cur.start < e && cur.start > s) e = cur.start;
   const longest = (gs: [number, number][]) => gs.slice().sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
   const g = longest(gapsIn(blocks, s, e, now)) ?? gapsIn(blocks, today, now, now).at(-1);
-  return g ? { day: startOfDay(g[0]), sel: blank(g[0], g[1]) } : { day: today, sel: null };
+  // 알림에서 분류가 정해져 왔으면 (12시 점심 → 식사) 그 분류를 골라둬요. 숨긴 · 없는 분류면 안 골라요
+  const pre = target.kind === "new" && target.cat && visibleCats().some((c) => c.id === target.cat) ? target.cat : "";
+  return g ? { day: startOfDay(g[0]), sel: { ...blank(g[0], g[1]), cat: pre } } : { day: today, sel: null };
 }
 
 /** 처음 보여줄 타임라인 범위: 고른 칸을 넣고 4시간쯤 (오늘은 지금 뒤 두 시간까지, 일정도 바로 고를 수 있게) */
