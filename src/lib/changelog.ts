@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.3.1",
+    date: "12/20",
+    title: "새 버전 바로 받기",
+    items: [
+      { tag: "고침", text: "새 버전이 나오면 앱이 알아서 새로고침돼요. 예전 화면이 계속 보이던 문제를 고쳤어요" }
+    ]
+  },
+  {
     version: "v0.3.0",
     date: "12/20",
     title: "로그인하고 들어가기 · 존댓말",

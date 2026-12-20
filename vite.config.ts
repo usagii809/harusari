@@ -23,6 +23,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: false, // main.tsx에서 직접 등록해요 (새 버전이면 바로 새로고침)
       includeAssets: ["apple-touch-icon.png"],
       manifest: {
         name: "하루살이",
