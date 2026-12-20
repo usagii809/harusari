@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.10.60",
+    date: "12/21",
+    title: "오늘 화면 문구",
+    items: [
+      { tag: "바뀜", text: "오늘 화면의 \"오늘 타임라인\"을 \"오늘 기록\"으로 바꿨어요" }
+    ]
+  },
+  {
     version: "v0.10.59",
     date: "12/21",
     title: "일정 추가 문구",

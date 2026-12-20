@@ -96,7 +96,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
       )}
 
       <div className="flex items-baseline justify-between pt-1">
-        <h2 className="text-[17px] font-bold">오늘 타임라인</h2>
+        <h2 className="text-[17px] font-bold">오늘 기록</h2>
         <div className="ml-2 mr-auto flex self-center rounded-full bg-[#EFECE5] p-0.5 text-[13px]" role="tablist">
           {(["list", "ring"] as const).map((v) => (
             <button key={v} role="tab" aria-selected={view === v} onClick={() => pickView(v)} className={`min-h-7 rounded-full px-2.5 ${view === v ? "bg-white font-bold shadow-sm" : "text-sub"}`}>
