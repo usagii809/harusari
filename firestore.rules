@@ -1,12 +1,15 @@
 rules_version = '2';
 
 // 하루살이 Firestore 보안 규칙
-// 로그인한 사람은 자기 칸(users/자기 uid/...)만 읽고 쓸 수 있어요. 그 밖은 전부 막혀요.
+// 탱이 계정(uid ffVlumE0wdeaW7LaD2sD7mW6wTJ3) 한 명만, 자기 칸(users/자기 uid/...)만 읽고 쓸 수 있어요. 그 밖은 전부 막혀요.
+// 가입을 실수로 켜두더라도 다른 계정은 아무것도 못 해요.
 // Firebase 콘솔 → Firestore Database → 규칙 탭에 이 내용을 그대로 붙여 넣고 게시해요.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if request.auth != null
+        && request.auth.uid == uid
+        && uid == "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
     }
   }
 }
