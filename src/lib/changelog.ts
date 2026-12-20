@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.9.49",
+    date: "12/20",
+    title: "빠른 입력: 비고 칸 늘 보이기",
+    items: [
+      { tag: "바뀜", text: "비고 칸이 \"+ 더 적기\"를 누르지 않아도 바로 보여요. 평가는 \"+ 평가\"에 있어요" }
+    ]
+  },
+  {
     version: "v0.9.48",
     date: "12/20",
     title: "오늘 화면: 지금 하는 일 칸 빼기",
