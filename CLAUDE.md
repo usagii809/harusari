@@ -42,7 +42,7 @@
 
 ## 다음 할 일
 
-1. Firebase 연결 마무리 — 코드는 v0.2.0에 다 있어요. 탱이가 [docs/firebase-setup.md](docs/firebase-setup.md) 대로 프로젝트를 만들고 `firebaseConfig`를 주면 `src/lib/firebaseConfig.ts`에 넣고 푸시 → 폰 먼저 로그인 → 노트북 로그인해서 실제로 맞춰지는지 확인
+1. Firebase 연결 마무리 — 프로젝트 harusari-b9262, 설정값은 v0.2.1에 넣었어요. 남은 것: 콘솔에서 이메일 로그인 · 계정 · 가입 끄기 · Firestore(서울) · 규칙 ([docs/firebase-setup.md](docs/firebase-setup.md)) → 폰 먼저 로그인 → 노트북 로그인해서 실제로 맞춰지는지 확인
 2. Cloudflare Worker + Cron: 매시 알림 · 밤 10시 브리핑 · 10분 전 알림
 3. 일정 탭 (종일 · 시간 일정)
 4. 목표 추가 · 고치기, 분류 관리

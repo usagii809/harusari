@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.2.1",
+    date: "12/20",
+    title: "Firebase 연결",
+    items: [
+      { tag: "새로움", text: "나 → 동기화에서 로그인할 수 있어요. 폰을 먼저 로그인하면 기록이 서버로 올라가요" }
+    ]
+  },
+  {
     version: "v0.2.0",
     date: "12/20",
     title: "폰 · 노트북 같이 쓰기 준비",
