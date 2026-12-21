@@ -18,6 +18,8 @@ button { -webkit-user-select: none; user-select: none; }
 
 /* 아이폰 홈 화면 앱: 노치 · 홈 막대 피하기 */
 .safe-top { padding-top: max(16px, env(safe-area-inset-top)); }
+/* 오늘 화면 목록 보기: 위 여백(safe-top) · 아래 탭 자리(App main의 pb-28 = 7rem)를 뺀 높이를 꽉 채워요 (v0.10.67) */
+.fit-screen { min-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - 7rem); }
 .safe-bottom { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {

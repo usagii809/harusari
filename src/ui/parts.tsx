@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { forwardRef, type ReactNode } from "react";
 import { cat } from "../lib/categories";
 
 export function Dot({ id, size = 8 }: { id: string; size?: number }) {
@@ -9,9 +9,9 @@ export function Dot({ id, size = 8 }: { id: string; size?: number }) {
 export const tint = (hex: string) =>
   "#" + [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("");
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl bg-white ${className}`}>{children}</div>;
-}
+export const Card = forwardRef<HTMLDivElement, { children: ReactNode; className?: string }>(function Card({ children, className = "" }, ref) {
+  return <div ref={ref} className={`rounded-2xl bg-white ${className}`}>{children}</div>;
+});
 
 export function Bar({ pct, color }: { pct: number; color: string }) {
   return (

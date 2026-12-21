@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
 import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, wakeUp } from "../lib/blocks";
 import { dateKo, durKo, endOfDay, floorStep, hm, startOfDay, STEP } from "../lib/time";
@@ -43,6 +43,24 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
   // 이미 기록으로 바뀐 회차는 빼요. 같은 시각이면 기록 먼저
   const ahead = todayPlans.timed.filter((o) => o.end > now && !o.plan.slot && !o.plan.started?.includes(o.startKey));
   const rows = [...timeline, ...ahead.map((o) => ({ kind: "plan" as const, o, start: o.start }))].sort((a, b) => a.start - b.start);
+  // 목록은 지금 줄이 가운데쯤 보이게 맞춰요 (v0.10.67). 화면을 열 때 · 목록으로 바꿀 때 · 앱을 다시 볼 때 · 지금 줄이 바뀔 때만
+  // (지난 기록을 보는 중에 저절로 움직이지 않게 매 분마다는 안 해요)
+  const listRef = useRef<HTMLDivElement>(null);
+  const nowRow = rows.reduce((at, r, i) => (r.start <= now ? i : at), -1);
+  const nowStart = nowRow < 0 ? 0 : rows[nowRow].start;
+  useLayoutEffect(() => {
+    const toNow = () => {
+      const box = listRef.current;
+      const el = box?.querySelector<HTMLElement>("[data-now]");
+      if (!box || !el) return;
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      box.scrollTop = top - (box.clientHeight - el.offsetHeight) / 2;
+    };
+    const onShow = () => { if (!document.hidden) toNow(); };
+    toNow();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [view, nowStart]);
   const sleepBtn = sleepButton(blocks, now);
   // 잘 거예요를 잘못 눌렀을 때: 8초 동안 "되돌리기" (v0.10.63, 탱이 #1)
   const [undo, setUndo] = useState<Block[] | null>(null);
@@ -68,7 +86,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
   }, [wake, onWoke]);
 
   return (
-    <div className="flex flex-col gap-3.5 pt-6">
+    <div className={`flex flex-col gap-3.5 pt-6 ${view === "list" ? "fit-screen" : ""}`}>
       <header className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <img src="./icon-192.png" alt="" className="h-7 w-7 rounded-lg" />
@@ -142,7 +160,9 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           />
         </Card>
       ) : (
-      <Card className="max-h-[56vh] overflow-y-auto overscroll-contain px-3.5 py-1.5">
+      // 목록 카드는 화면에 남은 높이까지만 (fit-screen). 페이지는 안 움직이고 카드 안만 스크롤돼요. 자리가 모자라면 220px은 지켜요
+      <div className="flex min-h-0 flex-[1_1_220px] flex-col">
+      <Card ref={listRef} className="min-h-0 overflow-y-auto overscroll-contain px-3.5 py-1.5">
         {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${rows.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
         {rows.map((it, i) => {
           const last = i === rows.length - 1;
@@ -152,6 +172,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
             // 분류 있는 일정은 기록처럼 분류 색(연하게), 그냥 일정은 점선
             return (
               <button
+                data-now={i === nowRow || undefined}
                 key={`p${o.plan.id}`}
                 onClick={() => setPlanId(o.plan.id)}
                 className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
@@ -175,6 +196,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           if (it.kind === "gap") {
             return (
               <button
+                data-now={i === nowRow || undefined}
                 key={`g${it.start}`}
                 onClick={() => onLog({ kind: "range", start: it.start, end: it.end })}
                 className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
@@ -190,6 +212,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           const later = it.start > now; // 지금 뒤에 미리 적은 기록은 연하게 (v0.10.65)
           return (
             <button
+              data-now={i === nowRow || undefined}
               key={b.id + it.start}
               onClick={() => onLog({ kind: "edit", id: b.id })}
               className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
@@ -205,6 +228,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           );
         })}
       </Card>
+      </div>
       )}
       {pickSleep && <SleepPick onClose={() => setPickSleep(false)} />}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
