@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.10.70",
+    date: "12/21",
+    time: "19:35",
+    title: "오른쪽 위에도 저장",
+    items: [{ tag: "신규", text: "기록 추가 · 수정 창 오른쪽 위에 저장 버튼이 생겼어요" }]
+  },
+  {
     version: "v0.10.69",
     date: "12/21",
     time: "19:17",

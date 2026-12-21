@@ -14,6 +14,7 @@ import PlanSheet from "./PlanSheet";
 // - 아래: 시작 · 끝 버튼 → 휠로 정확히 (타임라인과 같이 바뀌어요) → 분류 → 세부 → 비고 칩 → 저장
 // - 비고 칸 · 평가는 늘 보여요 (v0.9.49 · v0.9.50, 탱이)
 // - 이미 적은 기록 위로는 끌 수 없어요 (v0.7.30). 고칠 땐 그 기록을 눌러서. 예전엔 새 칸이 이겨서 겹친 기록이 잘려 나갔어요
+// - 오른쪽 위에도 "저장" 버튼 (v0.10.70, 탱이: 다른 앱처럼 오른쪽 위를 습관적으로 눌러서). 분류를 고르기 전엔 흐리게
 // - 저장하면 창이 닫히고 오늘 화면에서 "저장했어요" 알림이 떠요 (v0.10.58, 탱이 #19. 예전엔 창이 그대로라 몰아 쓰기 좋았지만 저장됐는지 헷갈렸어요)
 // - 끌어서 새 칸 고르기는 오른쪽 위 "추가"를 누른 뒤에만 (v0.8.34). 그 전엔 타임라인 안을 끌어도 화면이 스크롤돼요.
 //   한 번 누르기(빈 시간 · 기록 · 일정) · 손잡이 끌기는 언제나 돼요. 끌어서 고르면 추가 모드는 저절로 꺼져요
@@ -411,9 +412,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       onClose={() => onClose()}
       right={
         <div className="flex items-center">
-          <button aria-label="전날" onClick={() => changeDay(addDays(ds, -1))} className="h-11 w-10 text-lg text-sub">‹</button>
+          <button aria-label="전날" onClick={() => changeDay(addDays(ds, -1))} className="h-11 w-8 text-lg text-sub">‹</button>
           <span className="text-[14px] text-sub">{dateShort(ds)}</span>
-          <button aria-label="다음 날" disabled={isToday} onClick={() => changeDay(addDays(ds, 1))} className="h-11 w-10 text-lg text-sub disabled:opacity-30">›</button>
+          <button aria-label="다음 날" disabled={isToday} onClick={() => changeDay(addDays(ds, 1))} className="h-11 w-8 text-lg text-sub disabled:opacity-30">›</button>
           <button
             onClick={() => {
               setAdding(!adding);
@@ -426,6 +427,13 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             className={`ml-1 h-9 rounded-full px-3.5 text-[14px] font-bold ${adding ? "bg-lavStrong text-white" : "bg-lav text-lavInk"}`}
           >
             {adding ? "취소" : "+ 추가"}
+          </button>
+          <button
+            onClick={save}
+            disabled={!sel?.cat}
+            className="ml-1 h-9 rounded-full bg-peach px-3.5 text-[14px] font-bold text-peachInk disabled:opacity-40"
+          >
+            저장
           </button>
         </div>
       }
