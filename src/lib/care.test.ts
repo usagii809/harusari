@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoKo, doneOn, intervalDays, markDone, plantDueOn, plantRule, plantWaitingOn, snoozeToTomorrow, sortCare, STARTER_CARE, thirst, undoOn, unsnooze, weeksOf } from "./care";
+import { agoKo, ateOn, doneOn, eatAll, pillCount, pillsOf, setPills, togglePill, intervalDays, markDone, plantDueOn, plantRule, plantWaitingOn, snoozeToTomorrow, sortCare, STARTER_CARE, thirst, undoOn, unsnooze, weeksOf } from "./care";
 import type { CareItem } from "./types";
 
 const H = 3_600_000;
@@ -80,6 +80,67 @@ describe("먹었어요 · 취소", () => {
     for (let i = 0; i < 70; i++) p = markDone(p, at("2026-10-01") + i * D);
     expect(p.done).toHaveLength(60);
     expect(p.done[0]).toBe(at("2026-10-01") + 10 * D);
+  });
+});
+
+describe("영양제 하나하나 (v0.10.69)", () => {
+  const T = "2026-12-21";
+  const noon = pill({ id: "n", what: "종합비타민 · 오메가3 · 코큐텐" });
+  const eaten = (it: CareItem, key = T) => pillsOf(it).filter((p) => ateOn(it, p.id, key)).map((p) => p.name);
+
+  it("옛 항목은 먹는 것 글을 나눠 읽어요. 비어 있으면 이름 하나로", () => {
+    expect(pillsOf(noon)).toEqual([{ id: "p0", name: "종합비타민" }, { id: "p1", name: "오메가3" }, { id: "p2", name: "코큐텐" }]);
+    expect(pillsOf(pill({ what: "" }))).toEqual([{ id: "p0", name: "아침 영양제" }]);
+  });
+
+  it("하나씩 체크하고, 다 먹어야 그날 done이 생겨요 (알림 서버용). 누른 시각은 안 남아요", () => {
+    let p = togglePill(noon, "p1", T);
+    expect(eaten(p)).toEqual(["오메가3"]);
+    expect(doneOn(p, T)).toBe(false);
+    p = togglePill(togglePill(p, "p0", T), "p2", T);
+    expect(p.done).toEqual([at(T, "12:00")]);
+    p = togglePill(p, "p0", T);
+    expect(eaten(p)).toEqual(["오메가3", "코큐텐"]);
+    expect(p.done).toEqual([]);
+    expect(eaten(p, "2026-12-22")).toEqual([]);
+  });
+
+  it("모두 먹었어요 · 다시 다 풀기", () => {
+    let p = eatAll(togglePill(noon, "p1", T), T);
+    expect(p.done).toHaveLength(1);
+    for (const id of ["p0", "p1", "p2"]) p = togglePill(p, id, T);
+    expect(eaten(p)).toEqual([]);
+    expect(p.ate).toEqual({});
+    expect(p.done).toEqual([]);
+  });
+
+  it("예전 먹었어요 기록은 다 먹은 걸로 보고, 하나만 풀 수도 있어요. 어제 건 그대로", () => {
+    const old = { ...noon, done: [at("2026-12-20", "13:05"), at(T, "13:02")] };
+    expect(eaten(old)).toHaveLength(3);
+    const p = togglePill(old, "p2", T);
+    expect(eaten(p)).toEqual(["종합비타민", "오메가3"]);
+    expect(p.done).toEqual([at("2026-12-20", "13:05")]);
+    expect(eaten(p, "2026-12-20")).toHaveLength(3);
+  });
+
+  it("추가 · 이름 · 지우기: 오늘 체크는 남고, 새로 넣은 건 안 먹은 걸로", () => {
+    const old = { ...noon, done: [at(T, "13:02")] };
+    const added = setPills(old, [...pillsOf(old), { id: "pnew", name: "마그네슘" }], T);
+    expect(added.what).toBe("종합비타민 · 오메가3 · 코큐텐 · 마그네슘");
+    expect(eaten(added)).toEqual(["종합비타민", "오메가3", "코큐텐"]);
+    expect(doneOn(added, T)).toBe(false);
+    const renamed = setPills(added, added.pills!.map((p) => (p.id === "p1" ? { ...p, name: "크릴오일" } : p)), T);
+    expect(eaten(renamed)).toContain("크릴오일");
+    // 안 먹은 걸 지우면 남은 건 다 먹은 거예요
+    const removed = setPills(renamed, renamed.pills!.filter((p) => p.id !== "pnew"), T);
+    expect(doneOn(removed, T)).toBe(true);
+  });
+
+  it("몇 개 중 몇 개 · 60일까지만", () => {
+    expect(pillCount([pill(), togglePill(noon, "p0", T), plant()], T)).toEqual({ done: 1, total: 4 });
+    let p = noon;
+    for (let i = 0; i < 70; i++) p = togglePill(p, "p0", `2026-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`);
+    expect(Object.keys(p.ate!)).toHaveLength(60);
   });
 });
 

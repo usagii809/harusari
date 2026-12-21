@@ -216,6 +216,15 @@ describe("챙기기 문서", () => {
     expect(docToCare("p", { ...careToDoc(plant), days: [0, 9, 0, "x", 3], snooze: null })).toEqual({ ...plant, days: [0, 3], snooze: undefined });
   });
 
+  it("영양제 하나하나 · 날짜별 체크도 오가고, 날짜 순서가 달라도 같은 걸로 봐요 (v0.10.69)", () => {
+    const p: CareItem = { ...pill, pills: [{ id: "p0", name: "종합비타민" }, { id: "px", name: "오메가3" }], ate: { "2026-12-21": ["px"], "2026-12-20": ["p0", "px"] } };
+    expect(docToCare("a", { ...careToDoc(p) })).toEqual(p);
+    const flipped = { ...p, ate: { "2026-12-20": ["p0", "px"], "2026-12-21": ["px"] } };
+    expect(changedCareIds([p], [flipped])).toEqual([]);
+    expect(changedCareIds([p], [{ ...p, ate: { "2026-12-20": ["p0", "px"] } }])).toEqual(["a"]);
+    expect(docToCare("a", { ...careToDoc(pill), pills: [{ id: 1, name: "x" }, null], ate: { bad: ["p0"], "2026-12-21": "p0" } })).toEqual(pill);
+  });
+
   it("지운 것 · 이상한 것은 null", () => {
     expect(docToCare("a", { deleted: true })).toBeNull();
     expect(docToCare("a", { ...careToDoc(pill), time: "8:40" })).toBeNull();

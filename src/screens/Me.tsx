@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { doneOn, plantWaitingOn } from "../lib/care";
+import { pillCount, plantWaitingOn } from "../lib/care";
 import { visibleCats } from "../lib/categories";
 import { keyOf } from "../lib/plans";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
@@ -158,14 +158,14 @@ async function squarePhoto(f: File): Promise<string> {
   }
 }
 
-/** 나 → 챙기기 줄: 오늘 영양제 몇 번 먹었는지 · 물 줄 식물 몇 개 남았는지 */
+/** 나 → 챙기기 줄: 오늘 영양제 몇 개 먹었는지 · 물 줄 식물 몇 개 남았는지 */
 function careSummary(care: CareItem[]): string {
   if (!care.length) return "›";
   const today = keyOf(Date.now());
-  const pills = care.filter((c) => c.kind === "pill");
+  const pills = pillCount(care, today);
   const waiting = care.filter((c) => plantWaitingOn(c, today)).length;
   const parts = [
-    ...(pills.length ? [`영양제 ${pills.filter((c) => doneOn(c, today)).length}/${pills.length}`] : []),
+    ...(pills.total ? [`영양제 ${pills.done}/${pills.total}`] : []),
     ...(waiting ? [`물 줄 식물 ${waiting}`] : [])
   ];
   return `${parts.join(" · ")} ›`;

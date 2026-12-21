@@ -12,7 +12,7 @@
 // 나머지는 서버에서 온 게 이겨요.
 import { cleanCats } from "./catsCore";
 import { isKey, isTime } from "./plans";
-import type { AppData, Block, CareItem, Category, Goal, Plan, Rating, Repeat } from "./types";
+import type { AppData, Block, CareItem, Category, Goal, Pill, Plan, Rating, Repeat } from "./types";
 
 const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
 
@@ -263,6 +263,8 @@ export interface CareDoc {
   name: string;
   time: string;
   what: string | null;
+  pills: Pill[] | null;
+  ate: Record<string, string[]> | null;
   days: number[] | null;
   snooze: string | null;
   done: number[];
@@ -270,11 +272,31 @@ export interface CareDoc {
   deleted: false;
 }
 
+/** 날짜 순으로 (서버가 칸 이름 순으로 돌려줘서, 견줄 때 순서 때문에 다르게 보이지 않게) */
+const ateToDoc = (ate: CareItem["ate"]) => {
+  const keys = Object.keys(ate ?? {}).sort();
+  return keys.length ? Object.fromEntries(keys.map((k) => [k, ate![k]])) : null;
+};
+
+function docToPills(v: unknown): Pill[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((p) => (p && typeof p.id === "string" && p.id && typeof p.name === "string" ? [{ id: p.id, name: p.name }] : []));
+}
+
+function docToAte(v: unknown): Record<string, string[]> {
+  if (!v || typeof v !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(v).flatMap(([k, ids]) => (isKey(k) && Array.isArray(ids) ? [[k, ids.filter((x): x is string => typeof x === "string")]] : []))
+  );
+}
+
 export const careToDoc = (c: CareItem): CareDoc => ({
   kind: c.kind,
   name: c.name,
   time: c.time,
   what: c.kind === "pill" ? c.what ?? "" : null,
+  pills: c.kind === "pill" && c.pills?.length ? c.pills.map(({ id, name }) => ({ id, name })) : null,
+  ate: c.kind === "pill" ? ateToDoc(c.ate) : null,
   days: c.kind === "plant" ? [...(c.days ?? [])].sort((a, b) => a - b) : null,
   snooze: c.kind === "plant" ? c.snooze ?? null : null,
   done: c.done,
@@ -297,8 +319,13 @@ export function docToCare(id: string, d: Record<string, unknown>): CareItem | nu
     done: Array.isArray(done) ? done.filter((t): t is number => typeof t === "number").sort((a, b) => a - b) : [],
     order: typeof order === "number" ? order : 0
   };
-  if (kind === "pill") c.what = typeof what === "string" ? what : "";
-  else {
+  if (kind === "pill") {
+    c.what = typeof what === "string" ? what : "";
+    const pills = docToPills(d.pills);
+    if (pills.length) c.pills = pills;
+    const ate = docToAte(d.ate);
+    if (Object.keys(ate).length) c.ate = ate;
+  } else {
     c.days = Array.isArray(days) ? [...new Set(days.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b) : [];
     if (isKey(snooze)) c.snooze = snooze;
   }

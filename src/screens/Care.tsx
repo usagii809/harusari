@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import {
   agoKo,
+  ateOn,
   doneAtOn,
   DOW_KO,
+  eatAll,
   lastDone,
   markDone,
   newCareId,
+  pillCount,
+  pillsOf,
   plantDueOn,
   plantRule,
   plantWaitingOn,
+  setPills,
   snoozeToTomorrow,
   sortCare,
   STARTER_CARE,
   thirst,
+  togglePill,
   undoOn,
   unsnooze,
   weeksOf
@@ -20,14 +26,14 @@ import {
 import { isTime, keyOf } from "../lib/plans";
 import { setCare, useData, useNow } from "../lib/store";
 import { hm } from "../lib/time";
-import type { CareItem } from "../lib/types";
+import type { CareItem, Pill } from "../lib/types";
 import { Card } from "../ui/parts";
 
 // 챙기기: 영양제 · 식물 물 주기 (v0.9.0, 나 → 챙기기 · 알림을 누르면 ?care=항목 id / plant 로 열려요)
-// - 영양제: 오늘 회차마다 "먹었어요" (정한 시각 전에 먹어도 돼요. 그날 먹었으면 알림이 안 와요)
+// - 영양제: 시간마다 하나하나 체크 (v0.10.69, 먹은 시각은 안 남겨요. 정한 시각 전에 먹어도 되고, 그 시간 걸 다 먹었으면 알림이 안 와요)
 // - 식물: 목마름 막대(마지막으로 물 준 뒤 ÷ 간격) + 8주 물 준 날 + "5일 3시간 전"
 //   물 줄 날엔 "물 줬어요" / "내일 다시" (내일 같은 시각에 다시 알려요)
-// - 편집: 추가 · 이름 · 시각 · 먹는 것 · 요일 · 지우기
+// - 편집: 추가 · 이름 · 시각 · 영양제 하나하나 · 요일 · 지우기
 
 const WATER = "#9DC3E6";
 const field = "h-[46px] w-full rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong";
@@ -119,56 +125,54 @@ function Pills({ list, focus, editMode, onOpen }: { list: CareItem[]; focus?: st
   const now = useNow(30_000);
   const today = keyOf(now);
   const nowHm = hm(now);
-  const doneCount = list.filter((c) => doneAtOn(c, today) !== null).length;
+  const count = pillCount(list, today);
   if (!list.length && !editMode) return null;
+  const change = (id: string, fn: (x: CareItem) => CareItem) => setCare((cs) => cs.map((x) => (x.id === id ? fn(x) : x)));
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
+      <div className="flex items-baseline justify-between px-4 pb-2 pt-3">
         <span className="text-[13px] text-sub">오늘 영양제</span>
-        {list.length > 0 && <span className="text-[13px] font-bold text-lavInk">{doneCount}/{list.length}</span>}
+        {list.length > 0 && <span className="text-[13px] font-bold text-lavInk">{count.done}/{count.total}</span>}
       </div>
       {!list.length && <p className="px-4 pb-3 text-[13px] text-sub">아직 없어요</p>}
       {list.map((c) => {
-        const at = doneAtOn(c, today);
-        const late = at === null && c.time <= nowHm;
-        const hot = focus === c.id && at === null;
+        const pills = pillsOf(c);
         if (editMode) {
           return (
-            <button key={c.id} onClick={() => onOpen(c.id)} className="flex min-h-[60px] w-full items-center gap-3 border-t border-[#EFECE5] px-4 text-left">
+            <button key={c.id} onClick={() => onOpen(c.id)} className="flex min-h-[60px] w-full items-center gap-3 border-t border-[#EFECE5] px-4 py-2 text-left">
               <span className="w-12 shrink-0 text-[15px] font-bold tabular-nums">{c.time}</span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-[15px]">{c.name}</span>
-                {c.what && <span className="truncate text-xs text-sub">{c.what}</span>}
+                <span className="text-xs leading-snug text-sub">{pills.map((p) => p.name).join(" · ")}</span>
               </span>
               <span className="text-sub">›</span>
             </button>
           );
         }
+        const left = pills.filter((p) => !ateOn(c, p.id, today)).length;
+        const late = left > 0 && c.time <= nowHm;
+        const hot = focus === c.id && left > 0;
         return (
-          <div key={c.id} id={`care-${c.id}`} className={`flex min-h-[64px] items-center gap-3 border-t border-[#EFECE5] px-4 py-2.5 ${hot ? "bg-[#F7F4FD]" : ""}`}>
-            <span className={`w-12 shrink-0 text-[15px] font-bold tabular-nums ${at !== null ? "text-sub" : ""}`}>{c.time}</span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className={`text-[15px] ${at !== null ? "text-sub" : "font-medium"}`}>{c.name}</span>
-              {c.what && <span className="text-xs leading-snug text-sub">{c.what}</span>}
-            </span>
-            {at !== null ? (
-              <span className="flex shrink-0 flex-col items-end gap-0.5">
-                <span className="flex items-center gap-1 rounded-full bg-[#C9EDD0] px-2.5 py-1 text-xs font-bold text-[#2F5A38]">
-                  <Check /> {hm(at)}에 먹었어요
-                </span>
-                <button onClick={() => setCare((cs) => cs.map((x) => (x.id === c.id ? undoOn(x, today) : x)))} className="min-h-8 px-1 text-xs text-sub underline underline-offset-2">
-                  취소
+          <div key={c.id} id={`care-${c.id}`} role="group" aria-label={c.name} className={`border-t border-[#EFECE5] px-4 pb-1.5 pt-2 ${hot ? "bg-[#F7F4FD]" : ""}`}>
+            <div className="flex min-h-9 items-center gap-2">
+              <span className={`text-[13px] font-bold tabular-nums ${late ? "text-accent" : "text-sub"}`}>{c.time}</span>
+              <span className="min-w-0 flex-1 truncate text-[13px] text-sub">{c.name}</span>
+              {left > 1 && (
+                <button onClick={() => change(c.id, (x) => eatAll(x, today))} className="h-9 shrink-0 rounded-[10px] border border-line bg-white px-3 text-xs font-bold">모두 먹었어요</button>
+              )}
+            </div>
+            {pills.map((p) => {
+              const on = ateOn(c, p.id, today);
+              return (
+                <button key={p.id} role="checkbox" aria-checked={on} onClick={() => change(c.id, (x) => togglePill(x, p.id, today))} className="flex min-h-11 w-full items-center gap-3 py-1.5 text-left">
+                  <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? "bg-[#C9EDD0] text-[#2F5A38]" : "border-[1.5px] border-[#CFC9BD] bg-white"}`}>
+                    {on && <Check />}
+                  </span>
+                  <span className={`min-w-0 flex-1 break-words text-[15px] ${on ? "text-sub" : "font-medium"}`}>{p.name}</span>
                 </button>
-              </span>
-            ) : (
-              <button
-                onClick={() => setCare((cs) => cs.map((x) => (x.id === c.id ? markDone(x, Date.now()) : x)))}
-                className={`h-10 shrink-0 rounded-[12px] px-4 text-sm font-bold ${late || hot ? "bg-peach text-peachInk" : "border border-line text-ink"}`}
-              >
-                먹었어요
-              </button>
-            )}
+              );
+            })}
           </div>
         );
       })}
@@ -322,10 +326,19 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
   const isPill = type === "pill";
   const [name, setName] = useState(item?.name ?? "");
   const [time, setTime] = useState(item?.time ?? (isPill ? "08:40" : "13:00"));
-  const [what, setWhat] = useState(item?.what ?? "");
+  const [pills, setPillRows] = useState<Pill[]>(() => (isPill ? (item ? pillsOf(item) : [{ id: newCareId([], "p"), name: "" }]) : []));
+  const [focusPill, setFocusPill] = useState<string | null>(null);
   const [days, setDays] = useState<number[]>(item?.days ?? [0]);
 
-  const problem = !name.trim() ? (isPill ? "이름을 적어주세요" : "식물 이름을 적어주세요") : !isTime(time) ? "시각을 골라주세요" : !isPill && !days.length ? "물 주는 요일을 골라주세요" : "";
+  const named = pills.map((p) => ({ id: p.id, name: p.name.trim() })).filter((p) => p.name);
+
+  const problem = !name.trim() ? (isPill ? "이름을 적어주세요" : "식물 이름을 적어주세요") : !isTime(time) ? "시각을 골라주세요" : !isPill && !days.length ? "물 주는 요일을 골라주세요" : isPill && !named.length ? "영양제를 추가해주세요" : "";
+
+  const addPill = () => {
+    const id = newCareId(pills.map((p) => p.id), "p");
+    setPillRows((ps) => [...ps, { id, name: "" }]);
+    setFocusPill(id);
+  };
 
   const save = () => {
     if (problem) return;
@@ -337,10 +350,13 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
       done: [],
       order: Math.max(-1, ...care.filter((c) => c.kind === type).map((c) => c.order)) + 1
     };
-    const next: CareItem = { ...base, name: name.trim(), time };
-    if (isPill) next.what = what.trim();
-    else next.days = [...days].sort((a, b) => a - b);
-    setCare((cs) => (item ? cs.map((x) => (x.id === item.id ? next : x)) : [...cs, next]));
+    const apply = (x: CareItem): CareItem => {
+      const next: CareItem = { ...x, name: name.trim(), time };
+      if (isPill) return setPills(next, named, keyOf(Date.now()));
+      next.days = [...days].sort((a, b) => a - b);
+      return next;
+    };
+    setCare((cs) => (item ? cs.map((x) => (x.id === item.id ? apply(x) : x)) : [...cs, apply(base)]));
     onBack();
   };
 
@@ -365,8 +381,22 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
 
       {isPill && (
         <div className="flex flex-col gap-2">
-          <label htmlFor="care-what" className="text-sm font-medium">먹는 것</label>
-          <input id="care-what" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="예) 종합비타민 · 오메가3" className={field} />
+          <div className="text-sm font-medium">영양제</div>
+          {pills.length > 0 && (
+            <div className="rounded-2xl bg-white py-1 pl-3.5 pr-1.5">
+              {pills.map((p, i) => (
+                <PillRow
+                  key={p.id}
+                  p={p}
+                  last={i === pills.length - 1}
+                  autoFocus={focusPill === p.id}
+                  onRename={(v) => setPillRows((ps) => ps.map((x) => (x.id === p.id ? { ...x, name: v } : x)))}
+                  onRemove={() => setPillRows((ps) => ps.filter((x) => x.id !== p.id))}
+                />
+              ))}
+            </div>
+          )}
+          <button onClick={addPill} className="h-11 rounded-xl border-[1.5px] border-dashed border-lavLine bg-white text-sm font-bold text-lavInk">+ 영양제 추가</button>
         </div>
       )}
 
@@ -395,7 +425,7 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
         <label htmlFor="care-time" className="text-sm font-medium">알림 시각</label>
         <input id="care-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={field} />
         <p className="text-xs leading-relaxed text-sub">
-          {isPill ? "매일 이 시각에 \"영양제 드셨어요?\" 알림이 와요. 그날 이미 먹었으면 안 와요." : "물 주는 요일 이 시각에 알림이 와요. 그날 이미 물을 줬으면 안 와요."}
+          {isPill ? "매일 이 시각에 \"영양제 드셨어요?\" 알림이 와요. 그날 이미 다 먹었으면 안 와요." : "물 주는 요일 이 시각에 알림이 와요. 그날 이미 물을 줬으면 안 와요."}
         </p>
       </div>
 
@@ -406,5 +436,27 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
         {item && <button onClick={remove} className="min-h-11 text-sm text-sub">{isPill ? "이 영양제 시간 지우기" : "이 식물 지우기"}</button>}
       </div>
     </>
+  );
+}
+
+/** 영양제 하나: 이름 고치기 · 지우기 (저장을 눌러야 바뀌어요) */
+function PillRow({ p, last, autoFocus, onRename, onRemove }: { p: Pill; last: boolean; autoFocus: boolean; onRename: (v: string) => void; onRemove: () => void }) {
+  return (
+    <div className={`flex h-[50px] items-center gap-1.5 ${last ? "" : "border-b border-[#EFECE5]"}`}>
+      <input
+        aria-label="영양제 이름"
+        value={p.name}
+        maxLength={30}
+        autoFocus={autoFocus}
+        placeholder="예) 오메가3"
+        enterKeyHint="done"
+        onChange={(e) => onRename(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+      />
+      <button onClick={onRemove} aria-label={`${p.name || "빈 칸"} 지우기`} className="flex h-11 w-11 items-center justify-center">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M2 2l10 10M12 2L2 12" stroke="#6B675F" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>
+    </div>
   );
 }

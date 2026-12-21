@@ -91,9 +91,15 @@ export interface Plan {
   started?: string[];
 }
 
+/** 영양제 하나 (예: 오메가3). 이름을 바꿔도 체크가 따라오게 id로 (v0.10.69) */
+export interface Pill {
+  id: string;
+  name: string;
+}
+
 /**
  * 챙기기 하나 (v0.9.0, 나 → 챙기기). 정한 시각에 알림이 오고, 한 시각을 done에 쌓아요.
- * - pill(영양제): 매일 time에 "영양제 드셨어요?" · 그날 먹었으면 안 울려요
+ * - pill(영양제): 매일 time에 "영양제 드셨어요?" · 그 시간 영양제를 그날 다 먹었으면 안 울려요
  * - plant(식물): days 요일 time에 "식물 물 줄 시간이에요" · 그날 물 줬으면 안 울려요.
  *   "내일 다시"를 누르면 snooze 날짜로 옮겨요 (그날까지는 요일 알림 대신 그날만)
  */
@@ -103,13 +109,17 @@ export interface CareItem {
   name: string;
   /** 알림 시각 "HH:MM" */
   time: string;
-  /** 영양제: 먹는 것 (예: 종합비타민 · 오메가3) */
+  /** 영양제: 먹는 것 이름을 이은 글 (예: 종합비타민 · 오메가3). 알림 문구용, pills에서 만들어요 */
   what?: string;
+  /** 영양제: 이 시간에 먹는 것 하나하나 (v0.10.69. 옛 항목은 없어서 what을 나눠 읽어요 → care.ts pillsOf) */
+  pills?: Pill[];
+  /** 영양제: 날짜 "YYYY-MM-DD" → 그날 먹은 영양제 id (v0.10.69, 시각은 안 남겨요. 최근 60일) */
+  ate?: Record<string, string[]>;
   /** 식물: 물 주는 요일 (0 = 일 ~ 6 = 토) */
   days?: number[];
   /** 식물: "내일 다시" → 이 날짜 "YYYY-MM-DD"에 다시 알려요 */
   snooze?: string;
-  /** 먹은 · 물 준 시각들 (ms, 오래된 것부터, 최근 60개까지) */
+  /** 물 준 시각들 (ms, 오래된 것부터, 최근 60개까지). 영양제는 그날 다 먹었다는 표시 (그날 정오, 알림 서버가 봐요) */
   done: number[];
   /** 같은 종류 안에서 보이는 순서 (식물). 영양제는 시각 순 */
   order: number;

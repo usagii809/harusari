@@ -2,7 +2,7 @@
 // 날짜는 plans.ts처럼 "YYYY-MM-DD"(기기 현지 날짜), 시각은 "HH:MM".
 // 알림 서버(worker/harusari-push.js)의 plantDueOn · doneOn · docToCare가 이걸 옮긴 거예요. 규칙을 바꾸면 둘 다 고쳐요.
 import { addKey, keyOf, parseKey } from "./plans";
-import type { CareItem } from "./types";
+import type { CareItem, Pill } from "./types";
 import { DAY, HOUR, MIN } from "./time";
 
 /** done에 남겨두는 개수 (식물은 매주라 8주 그래프에 충분, 영양제는 하루 한 번이라 두 달) */
@@ -22,6 +22,59 @@ export function doneAtOn(it: CareItem, key: string): number | null {
 
 /** 마지막으로 한 시각 (없으면 null) */
 export const lastDone = (it: CareItem): number | null => (it.done.length ? Math.max(...it.done) : null);
+
+// ── 영양제 하나하나 (v0.10.69) ──
+
+/** 이 시간에 먹는 영양제들. 옛 항목은 what("종합비타민 · 오메가3")을 나눠요 (순서로 id를 정해서 폰 · 노트북이 같아요) */
+export function pillsOf(it: CareItem): Pill[] {
+  if (it.pills?.length) return it.pills;
+  const names = (it.what ?? "").split(/[·,]/).map((s) => s.trim()).filter(Boolean);
+  return (names.length ? names : [it.name]).map((name, i) => ({ id: `p${i}`, name }));
+}
+
+/** 그날 이 영양제를 먹었는지. 그날 체크가 따로 없으면 예전 "먹었어요"(done)가 통째로 먹은 거예요 */
+export const ateOn = (it: CareItem, pillId: string, key: string) => it.ate?.[key]?.includes(pillId) ?? doneOn(it, key);
+
+/** 그날 먹은 걸 ids로. 다 먹었으면 done에 그날 정오를 하나 두고(시각은 안 남겨요), 아니면 그날 done을 빼요 */
+function withAte(it: CareItem, key: string, ids: string[]): CareItem {
+  const pills = pillsOf(it);
+  const eaten = pills.filter((p) => ids.includes(p.id)).map((p) => p.id);
+  const ate = { ...it.ate };
+  if (eaten.length) ate[key] = eaten;
+  else delete ate[key];
+  const kept = Object.keys(ate).sort().slice(-DONE_CAP);
+  const others = it.done.filter((t) => keyOf(t) !== key);
+  const done = eaten.length === pills.length ? [...others, parseKey(key) + 12 * HOUR].sort((a, b) => a - b).slice(-DONE_CAP) : others;
+  return { ...it, pills, ate: Object.fromEntries(kept.map((k) => [k, ate[k]])), done };
+}
+
+const eatenIds = (it: CareItem, key: string) => pillsOf(it).filter((p) => ateOn(it, p.id, key)).map((p) => p.id);
+
+/** 영양제 하나 체크 · 체크 풀기 */
+export function togglePill(it: CareItem, pillId: string, key: string): CareItem {
+  const ids = eatenIds(it, key);
+  return withAte(it, key, ids.includes(pillId) ? ids.filter((x) => x !== pillId) : [...ids, pillId]);
+}
+
+/** 이 시간 영양제 모두 먹음 */
+export const eatAll = (it: CareItem, key: string) => withAte(it, key, pillsOf(it).map((p) => p.id));
+
+/** 영양제 목록 바꾸기 (추가 · 이름 · 지우기). 오늘 체크한 건 남고, 새로 넣은 건 안 먹은 걸로 */
+export function setPills(it: CareItem, pills: Pill[], todayKey: string): CareItem {
+  return withAte({ ...it, pills, what: pills.map((p) => p.name).join(" · ") }, todayKey, eatenIds(it, todayKey));
+}
+
+/** 그날 영양제 몇 개 중 몇 개 먹었는지 */
+export function pillCount(list: CareItem[], key: string): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const it of list) {
+    if (it.kind !== "pill") continue;
+    total += pillsOf(it).length;
+    done += eatenIds(it, key).length;
+  }
+  return { done, total };
+}
 
 export const weekdayOf = (key: string) => new Date(parseKey(key)).getDay();
 
@@ -121,11 +174,11 @@ export function plantRule(it: CareItem): string {
   return days.length === 1 ? `매주 ${DOW_KO[days[0]]}요일 ${it.time}` : `매주 ${days.map((d) => DOW_KO[d]).join(" · ")} ${it.time}`;
 }
 
-/** 새 id: k + 무작위 6자 */
-export function newCareId(used: Iterable<string>): string {
+/** 새 id: k(항목) · p(영양제 하나) + 무작위 6자 */
+export function newCareId(used: Iterable<string>, prefix = "k"): string {
   const taken = new Set(used);
   for (;;) {
-    const id = `k${Math.random().toString(36).slice(2, 8)}`;
+    const id = `${prefix}${Math.random().toString(36).slice(2, 8)}`;
     if (!taken.has(id)) return id;
   }
 }

@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.10.69",
+    date: "12/21",
+    time: "19:17",
+    title: "영양제를 하나하나 체크해요",
+    items: [
+      { tag: "변경", text: "챙기기 영양제를 종합비타민 · 오메가3처럼 하나씩 체크해요. 먹은 시각은 안 남아요" },
+      { tag: "신규", text: "편집에서 영양제를 하나씩 추가하고, 이름을 고치고, 지울 수 있어요" }
+    ]
+  },
+  {
     version: "v0.10.68",
     date: "12/21",
     time: "19:09",
