@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.11.72",
+    date: "12/22",
+    time: "00:20",
+    title: "지난 날 기록 보기",
+    items: [
+      { tag: "신규", text: "오늘 화면 날짜 옆 ‹ › 로 전날 · 다음 날 기록을 볼 수 있어요. 자정이 지나도 어제 기록을 바로 볼 수 있어요" },
+      { tag: "신규", text: "지난 날에서도 기록 보기 · 고치기 · 추가하기가 돼요. 지난 날을 보는 중엔 위에 오늘 버튼이 떠요" },
+      { tag: "수정", text: "자정을 넘어 이어지는 기록이 전날 화면에서는 24:00까지만 보여요" },
+    ],
+  },
+  {
     version: "v0.10.70",
     date: "12/21",
     time: "19:35",

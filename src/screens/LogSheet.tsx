@@ -26,9 +26,9 @@ import PlanSheet from "./PlanSheet";
 //   지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고, 그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 
 export type LogTarget =
-  | { kind: "new"; cat?: string }
+  | { kind: "new"; cat?: string; day?: number } // day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
   | { kind: "range"; start: number; end: number }
-  | { kind: "edit"; id: string };
+  | { kind: "edit"; id: string; day?: number }; // day: 지난 날 화면에서 눌렀으면 그날 부분으로 열어요
 
 /**
  * 고른 칸 (editId가 있으면 그 기록을 고치는 중, overId는 날을 넘는 기록의 그날 부분을 고칠 때 그 기록 id)
@@ -61,11 +61,17 @@ function opening(target: LogTarget, blocks: Block[], now: number): { day: number
   if (target.kind === "edit") {
     const b = blocks.find((x) => x.id === target.id);
     if (b) {
-      const day = endOf(b, now) > today ? today : startOfDay(b.start);
+      const day = target.day !== undefined ? startOfDay(target.day) : endOf(b, now) > today ? today : startOfDay(b.start);
       return { day, sel: selOf(b, day) };
     }
   }
   if (target.kind === "range") return { day: startOfDay(target.start), sel: blank(target.start, target.end) };
+  // 지난 날 화면에서 열면 그날의 가장 긴 빈 칸을 골라둬요
+  if (target.kind === "new" && target.day !== undefined && startOfDay(target.day) < today) {
+    const d = startOfDay(target.day);
+    const g = gapsIn(blocks, d, endOfDay(d), now).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+    return { day: d, sel: g ? blank(g[0], g[1]) : null };
+  }
   // 지난 한 시간에서 가장 긴 빈 칸. 지금 하는 일이 그 시간을 채우고 있으면 그 앞까지만
   let [s, e] = lastHour(now);
   const cur = running(blocks);

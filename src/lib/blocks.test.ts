@@ -94,6 +94,15 @@ describe("타임라인 · 합계 · 목표", () => {
     const tl = dayTimeline([blk("x", at(23, 0, 19), at(7), "sleep")], at(12), at(12));
     expect(tl[0]).toMatchObject({ kind: "block", start: at(0), end: at(7) });
   });
+  it("지난 날을 볼 때: 자정을 넘어 이어지는 진행 중 기록은 그날 끝(24:00)까지만, 뒤에 빈 칸이 안 생겨요", () => {
+    // 20일 23:00부터 지금(21일 07:00)까지 이어지는 수면, 20일 화면
+    const tl = dayTimeline([blk("x", at(23), null, "sleep")], at(0, 0, 20), at(7, 0, 21));
+    expect(tl.at(-1)).toMatchObject({ kind: "block", start: at(23), end: at(0, 0, 21) });
+    expect(tl.some((x) => x.kind === "gap" && x.start >= at(23))).toBe(false);
+    // 21일 화면에는 0시부터 지금까지
+    const next = dayTimeline([blk("x", at(23), null, "sleep")], at(0, 0, 21), at(7, 0, 21));
+    expect(next[0]).toMatchObject({ kind: "block", start: at(0, 0, 21), end: at(7, 0, 21) });
+  });
   it("분류별 시간 (진행 중은 지금까지)", () => {
     const t = totals(blocks, at(0), at(24), at(11, 10));
     expect(t.get("read")).toBe(30 * 60_000);

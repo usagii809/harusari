@@ -205,7 +205,7 @@ export function dayTimeline(blocks: Block[], day: number, now: number): (Slot | 
   const items: (Slot | Gap)[] = [];
   let t = ds;
   for (const b of clip(blocks, ds, endOfDay(day), now)) {
-    const e = b.end === null ? Math.max(b.start, now) : b.end;
+    const e = Math.min(b.end === null ? Math.max(b.start, now) : b.end, endOfDay(day)); // 지난 날은 그날 끝까지만 (v0.11)
     if (b.start > t && t < de) items.push({ kind: "gap", start: t, end: Math.min(b.start, de) });
     items.push({ kind: "block", block: b, start: b.start, end: e });
     t = Math.max(t, e);

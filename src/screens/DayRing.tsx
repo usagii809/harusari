@@ -42,7 +42,7 @@ export default function DayRing({ items, ds, now, onPick }: { items: Item[]; ds:
 
   return (
     <div className="flex flex-col items-center gap-3 py-3">
-      <svg viewBox="0 0 260 260" className="w-full max-w-[300px]" role="img" aria-label={`오늘 기록 ${durKo(recorded)}`}>
+      <svg viewBox="0 0 260 260" className="w-full max-w-[300px]" role="img" aria-label={`기록 ${durKo(recorded)}`}>
         {/* 바탕 고리 (아직 안 온 시간) */}
         <circle cx={C} cy={C} r={R} fill="none" stroke="#F1EEE8" strokeWidth={W} />
         {items.map((it) => {
@@ -63,7 +63,7 @@ export default function DayRing({ items, ds, now, onPick }: { items: Item[]; ds:
           const [x, y] = pt((h / 24) * 2 * Math.PI, R + W / 2 + 11);
           return <text key={h} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize="11" fill="#9A958C">{h}</text>;
         })}
-        <line x1={nx0} y1={ny0} x2={nx1} y2={ny1} stroke="#C2572F" strokeWidth={2.5} strokeLinecap="round" />
+        {now >= ds && now < ds + 24 * HOUR && <line x1={nx0} y1={ny0} x2={nx1} y2={ny1} stroke="#C2572F" strokeWidth={2.5} strokeLinecap="round" />}
         <text x={C} y={C - 8} textAnchor="middle" fontSize="13" fill="#9A958C">기록</text>
         <text x={C} y={C + 14} textAnchor="middle" fontSize="19" fontWeight="700" fill="#2F2D29">{durKo(recorded)}</text>
       </svg>
