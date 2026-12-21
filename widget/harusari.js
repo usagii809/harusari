@@ -16,7 +16,7 @@ const FAVORITES = [];
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-21a";
+const WIDGET_VERSION = "2026-12-21b";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -73,6 +73,7 @@ function parseCats(fields) {
 
 const roundStep = (t) => Math.round(t / STEP) * STEP;
 const floorStep = (t) => Math.floor(t / STEP) * STEP;
+const ceilStep = (t) => Math.ceil(t / STEP) * STEP;
 function startOfDay(t) {
   const d = new Date(t);
   d.setHours(0, 0, 0, 0);
@@ -89,6 +90,42 @@ const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toStrin
 
 /** 진행 중인 칸의 끝: 끝 예정(until)이 지났으면 그때, 아니면 지금 (앱 v0.10) */
 const liveEnd = (b, now) => (b.end !== null ? b.end : b.until && b.until <= now ? b.until : now);
+
+/**
+ * 지금에 맞춰 정리 (앱 v0.10.65 blocks.ts startDue와 같은 규칙). 앱에서 지금 뒤 시간도 미리 적을 수 있어서,
+ * 앱을 안 연 사이 그 시각이 되면 위젯도 그걸 지금 하는 일로 보여줘요
+ * - 지금 하는 일은 끝 예정이 지났거나 그 뒤에 적어둔 기록이 시작됐으면 그때 끝나요
+ * - 시작한 미리 적은 기록은 지금 하는 일 + 끝 예정으로 · 지금 하는 일 시작을 넘어가는 앞 기록은 그 시작까지만
+ */
+function startDue(blocks, now) {
+  let bs = blocks;
+  const cur = bs.find((b) => b.end === null);
+  if (cur) {
+    let t = cur.until && cur.until <= now ? cur.until : Infinity;
+    for (const b of bs) if (b.end !== null && b.start > cur.start && b.start <= now && b.start < t) t = b.start;
+    if (t !== Infinity) bs = bs.map((b) => (b === cur ? { ...b, end: Math.max(b.start + STEP, t), until: null } : b));
+  }
+  if (!bs.some((b) => b.end === null)) {
+    let on = null;
+    for (const b of bs) if (b.start <= now && b.end > ceilStep(now) && (!on || b.start > on.start)) on = b;
+    if (on) bs = bs.map((b) => (b === on ? { ...b, end: null, until: b.end } : b));
+  }
+  const run = bs.find((b) => b.end === null);
+  if (run) {
+    bs = bs
+      .map((b) => (b.end !== null && b.start <= run.start && b.end > run.start ? { ...b, end: run.start } : b))
+      .filter((b) => b.end === null || b.end > b.start);
+  }
+  return bs;
+}
+
+/** 버튼을 눌렀을 때 쓸 문서들: 지금에 맞춰 정리하면서 바뀐 것 + 바꾸기 (앱을 안 연 사이 시작한 기록이 있어도 겹치지 않게) */
+function pressPlan(blocks, cat, now) {
+  const fixed = startDue(blocks, now);
+  const changes = switchPlan(fixed, cat, now);
+  const ids = new Set(changes.map((b) => b.id));
+  return [...fixed.filter((b) => !blocks.includes(b) && !ids.has(b.id)), ...changes];
+}
 
 /** 오늘 0시부터 지금까지 기록한 시간 (ms) */
 function todayTotal(blocks, now) {
@@ -318,10 +355,10 @@ async function loadCats(a) {
   return CATS;
 }
 
-/** 기록 + 분류 목록 같이 받기 */
+/** 기록 + 분류 목록 같이 받기 (그릴 때 쓰는 거라 지금에 맞춰 정리해서) */
 async function loadAll(a, now) {
   const [blocks] = await Promise.all([loadBlocks(a, now), loadCats(a)]);
-  return blocks;
+  return startDue(blocks, now);
 }
 
 async function saveBlocks(a, blocks) {
@@ -533,7 +570,7 @@ async function main() {
     try {
       const a = await auth();
       const blocks = await loadBlocks(a, now);
-      const changes = switchPlan(blocks, cat, now);
+      const changes = pressPlan(blocks, cat, now);
       await saveBlocks(a, changes);
       const after = await loadAll(a, Date.now());
       await mediumWidget(after, Date.now()).presentMedium();
@@ -581,5 +618,5 @@ if (typeof Script !== "undefined") {
   main();
 } else if (typeof module !== "undefined") {
   // 테스트용 (Node에서 계산 부분만)
-  module.exports = { switchPlan, todayTotal, durKo, decode, encode, docToBlock, blockFields, parseCats, favorites };
+  module.exports = { startDue, pressPlan, switchPlan, todayTotal, durKo, decode, encode, docToBlock, blockFields, parseCats, favorites };
 }

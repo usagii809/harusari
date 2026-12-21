@@ -1,7 +1,7 @@
 import { cat, label } from "../lib/categories";
 import type { Block } from "../lib/types";
 import { HOUR, durKo, hm } from "../lib/time";
-import { Dot } from "../ui/parts";
+import { Dot, tint } from "../ui/parts";
 
 // 오늘 타임라인 원형 보기 (v0.9.53, 12/20 탱이: "몇 시간 동안 뭘 했는지 길이를 모르겠어")
 // - 하루 24시간 한 바퀴, 0시가 맨 위, 시계 방향. 기록은 분류 색 조각, 빈 시간은 점선 조각, 지금은 빨간 선
@@ -28,11 +28,13 @@ function arc(a0: number, a1: number) {
 }
 
 export default function DayRing({ items, ds, now, onPick }: { items: Item[]; ds: number; now: number; onPick: (it: Item) => void }) {
-  const recorded = items.filter((i) => i.kind === "block").reduce((s, i) => s + (i.end - i.start), 0);
+  // 합계는 지금까지만. 지금 뒤에 미리 적은 기록은 연한 조각으로만 보여요 (v0.10.65)
+  const len = (i: Item) => Math.max(0, Math.min(i.end, now) - i.start);
+  const recorded = items.filter((i) => i.kind === "block").reduce((s, i) => s + len(i), 0);
   const gaps = items.filter((i) => i.kind === "gap").reduce((s, i) => s + (i.end - i.start), 0);
   // 분류별 합계 (세부는 합쳐서)
   const sums = new Map<string, number>();
-  for (const i of items) if (i.kind === "block") sums.set(i.block.cat, (sums.get(i.block.cat) ?? 0) + (i.end - i.start));
+  for (const i of items) if (i.kind === "block" && i.start < now) sums.set(i.block.cat, (sums.get(i.block.cat) ?? 0) + len(i));
   const rows = [...sums.entries()].sort((a, b) => b[1] - a[1]);
   const nowA = angle(now, ds);
   const [nx0, ny0] = pt(nowA, R - W / 2 - 4);
@@ -47,7 +49,7 @@ export default function DayRing({ items, ds, now, onPick }: { items: Item[]; ds:
           if (it.end - it.start < 60_000) return null;
           const d = arc(angle(it.start, ds), angle(it.end, ds) - 0.004);
           return it.kind === "block" ? (
-            <path key={`b${it.block.id}${it.start}`} d={d} fill={cat(it.block.cat).color} onClick={() => onPick(it)} className="cursor-pointer">
+            <path key={`b${it.block.id}${it.start}`} d={d} fill={it.start > now ? tint(cat(it.block.cat).color) : cat(it.block.cat).color} onClick={() => onPick(it)} className="cursor-pointer">
               <title>{`${hm(it.start)}–${hm(it.end, ds)} ${label(it.block.cat, it.block.sub)}`}</title>
             </path>
           ) : (

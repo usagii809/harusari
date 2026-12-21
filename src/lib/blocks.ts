@@ -1,5 +1,5 @@
 import type { Block, Goal } from "./types";
-import { addDays, endOfDay, floorStep, roundStep, startOfDay, startOfWeek, STEP } from "./time";
+import { addDays, ceilStep, endOfDay, floorStep, roundStep, startOfDay, startOfWeek, STEP } from "./time";
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -16,24 +16,33 @@ export function close(b: Block, t: number): Block {
 }
 
 /**
- * 새 칸을 넣어요. 겹치는 기존 칸은 그 부분만 잘라내요 (앞뒤로 남는 건 그대로).
- * 진행 중인 칸이 새 칸과 겹치면: 새 칸 끝부터 다시 시작해요 (새 칸이 진행 중 칸을 덮으면 진행 중 칸이 새 칸 뒤로 밀려요).
+ * 칸이 차지하는 끝 (v0.10.65). 진행 중이면 지금 · 끝 예정(until) 중 늦은 쪽 (5분 올림).
+ * 지금 뒤에 미리 적은 기록이 있어서, 진행 중인 칸을 "끝없이"로 보면 뒤 기록까지 덮어요
  */
-export function place(blocks: Block[], add: Block[]): Block[] {
+const reach = (b: Block, now: number) => b.end ?? ceilStep(Math.max(b.start + STEP, now, b.until ?? 0));
+
+/**
+ * 새 칸을 넣어요. 겹치는 기존 칸은 그 부분만 잘라내요 (앞뒤로 남는 건 그대로).
+ * 진행 중인 칸 가운데를 지난 시간으로 덮으면: 새 칸 끝부터 다시 이어져요.
+ * 지금 뒤에 미리 적은 기록은 진행 중인 칸을 새로 넣어도 그대로 남아요 (v0.10.65)
+ */
+export function place(blocks: Block[], add: Block[], now: number): Block[] {
   let out = blocks.slice();
   for (const nb of add) {
     const ns = nb.start;
-    const ne = nb.end ?? Infinity;
+    const ne = reach(nb, now);
     const next: Block[] = [];
     for (const b of out) {
       if (b.id === nb.id) continue;
       const bs = b.start;
-      const be = b.end ?? Infinity;
+      const be = reach(b, now);
       if (be <= ns || bs >= ne) { next.push(b); continue; }
+      // 지금 하는 일의 끝 예정 쪽만 겹치면 끝 예정만 당겨요
+      if (b.end === null && bs < ns && ns > now) { next.push({ ...b, until: ns }); continue; }
       // 겹침: 앞부분
       if (bs < ns) next.push(close(b, ns));
-      // 뒷부분
-      if (be > ne) next.push({ ...b, id: bs < ns ? newId() : b.id, start: ne });
+      // 뒷부분 (진행 중인 칸은 새 칸이 지금까지 안 닿았을 때만 이어져요)
+      if (b.end === null ? nb.end !== null && ne <= now : be > ne) next.push({ ...b, id: bs < ns ? newId() : b.id, start: ne });
     }
     next.push(nb);
     out = next;
@@ -45,6 +54,51 @@ export function place(blocks: Block[], add: Block[]): Block[] {
     out = out.map((b) => (b.end === null && b !== keep ? close(b, Math.max(b.start, keep.start)) : b));
   }
   return out.filter((b) => b.end === null || b.end > b.start).sort((a, b) => a.start - b.start);
+}
+
+/**
+ * 지금(now)에 맞춰 정리해요 (v0.10.65, 미리 적은 기록이 생겨서). 바뀐 게 없으면 같은 배열
+ * - 지금 하는 일은 끝 예정이 지났거나 그 뒤에 적어둔 기록이 시작됐으면 그때 끝나요
+ * - 시작 시각이 된 미리 적은 기록은 지금 하는 일 + 끝 예정으로 (위젯 · 끝 알림 · 바꾸기가 그대로 되게)
+ *   끝이 이번 5분 칸이면 그냥 둬요 (방금 끝낸 일이 5분 올림으로 끝나서, 다시 켜지지 않게)
+ * - 지금 하는 일 시작을 넘어가는 앞 기록은 그 시작까지만 (위젯에서 바꿨을 때)
+ * 위젯(widget/harusari.js)의 startDue와 같은 규칙이에요
+ */
+export function startDue(blocks: Block[], now: number): Block[] {
+  let bs = blocks;
+  const cur = running(bs);
+  if (cur) {
+    let t = cur.until !== undefined && cur.until <= now ? cur.until : Infinity;
+    for (const b of bs) if (b.end !== null && b.start > cur.start && b.start <= now && b.start < t) t = b.start;
+    if (t !== Infinity) bs = bs.map((b) => (b === cur ? close(b, Math.max(b.start + STEP, t)) : b));
+  }
+  if (!running(bs)) {
+    let on: Block | null = null;
+    for (const b of bs) if (b.start <= now && (b.end as number) > ceilStep(now) && (!on || b.start > on.start)) on = b;
+    if (on) {
+      const o = on;
+      bs = bs.map((b) => (b === o ? { ...b, end: null, until: b.end as number } : b));
+    }
+  }
+  const run = running(bs);
+  if (run && bs.some((b) => b.end !== null && b.start <= run.start && b.end > run.start)) {
+    bs = bs
+      .map((b) => (b.end !== null && b.start <= run.start && b.end > run.start ? close(b, run.start) : b))
+      .filter((b) => b.end === null || b.end > b.start);
+  }
+  return bs;
+}
+
+/** from ~ to에서 아무 기록도 없는 곳 (지금 뒤도, v0.10.65). 지금 하는 일은 끝 예정까지 채운 걸로 */
+export function freeIn(blocks: Block[], from: number, to: number, now: number): [number, number][] {
+  const out: [number, number][] = [];
+  let t = from;
+  for (const b of blocks.filter((x) => x.start < to && reach(x, now) > from).sort((a, c) => a.start - c.start)) {
+    if (b.start > t) out.push([t, b.start]);
+    t = Math.max(t, reach(b, now));
+  }
+  if (t < to) out.push([t, to]);
+  return out;
 }
 
 /** 세부를 붙이거나 떼요 (빈 문자열이면 sub 칸을 아예 없애요) */
@@ -65,7 +119,7 @@ export function switchTo(blocks: Block[], cat: string, now: number, memo = ""): 
     t = floorStep(now);
   }
   const ended = blocks.map((b) => (b.end === null ? close(b, t) : b));
-  return place(ended, [{ id: newId(), start: t, end: null, cat, memo }]);
+  return place(ended, [{ id: newId(), start: t, end: null, cat, memo }], now);
 }
 
 /** "지금 / 10분 전 / 30분 전"의 기준 시각: 진행 중인 칸이 있으면 반올림(switchTo와 같게), 없으면 내림 */
@@ -75,20 +129,20 @@ export const startBase = (blocks: Block[], now: number) => (running(blocks) ? ro
  * t부터 cat(세부 sub)을 "지금 하는 일"로 시작해요 (오늘 화면 시작 칩, v0.6.0)
  * - 진행 중인 칸은 t에 끝나요. t가 그 칸 시작보다 앞이거나 같으면 그 칸을 통째로 바꿔요 (잘못 눌렀을 때 · "30분 전부터였어")
  * - 같은 분류 · 같은 세부를 더 앞에서 시작하면 시작만 당겨요 (비고는 그대로)
- * - t 뒤에 있던 다른 칸은 새 기록이 이겨요 (place)
+ * - t ~ 지금 사이에 있던 다른 칸은 새 기록이 이겨요 (place). 지금 뒤에 미리 적은 기록은 그대로
  */
-export function startAt(blocks: Block[], cat: string, t: number, sub = "", memo = ""): Block[] {
+export function startAt(blocks: Block[], cat: string, t: number, now: number, sub = "", memo = ""): Block[] {
   const cur = running(blocks);
   if (cur) {
     const same = cur.cat === cat && (cur.sub ?? "") === sub;
     if (same && t >= cur.start) return blocks;
     if (t <= cur.start) {
       const nb = withSub({ ...cur, start: t, cat, memo: cur.cat === cat ? cur.memo : memo }, sub);
-      return place(blocks.filter((b) => b.id !== cur.id), [nb]);
+      return place(blocks.filter((b) => b.id !== cur.id), [nb], now);
     }
   }
   const ended = blocks.map((b) => (b.end === null ? close(b, t) : b));
-  return place(ended, [withSub({ id: newId(), start: t, end: null, cat, memo }, sub)]);
+  return place(ended, [withSub({ id: newId(), start: t, end: null, cat, memo }, sub)], now);
 }
 
 /** 진행 중인 칸 끝내기 */
@@ -113,7 +167,7 @@ export function roomAt(blocks: Block[], t: number, now: number): [number, number
   let lo = -Infinity;
   let hi = Infinity;
   for (const b of blocks) {
-    const e = endOf(b, now);
+    const e = b.end === null ? Math.max(endOf(b, now), b.until ?? 0) : b.end; // 끝 예정까지 막아요 (v0.10.65)
     if (b.start <= t && t < e) return null;
     if (e <= t && e > lo) lo = e;
     if (b.start > t && b.start < hi) hi = b.start;
@@ -138,13 +192,13 @@ export function gapsIn(blocks: Block[], from: number, to: number, now: number): 
 export function fillGaps(blocks: Block[], from: number, to: number, cat: string, now: number): Block[] {
   const gaps = gapsIn(blocks, from, to, now);
   if (!gaps.length) return blocks;
-  return place(blocks, gaps.map(([start, end]) => ({ id: newId(), start, end, cat, memo: "" })));
+  return place(blocks, gaps.map(([start, end]) => ({ id: newId(), start, end, cat, memo: "" })), now);
 }
 
 export interface Slot { kind: "block"; block: Block; start: number; end: number }
 export interface Gap { kind: "gap"; start: number; end: number }
 
-/** 하루 타임라인: 칸과 빈 시간 (지금 이후는 빼요) */
+/** 하루 타임라인: 칸과 빈 시간. 빈 시간은 지금까지만, 미리 적은 기록은 지금 뒤에도 나와요 (v0.10.65) */
 export function dayTimeline(blocks: Block[], day: number, now: number): (Slot | Gap)[] {
   const ds = startOfDay(day);
   const de = Math.min(endOfDay(day), now >= ds ? Math.max(ds, floorStep(now)) : ds);
@@ -160,8 +214,9 @@ export function dayTimeline(blocks: Block[], day: number, now: number): (Slot | 
   return items;
 }
 
-/** 범위 안에서 분류별 시간 (ms) */
+/** 범위 안에서 분류별 시간 (ms). 합계는 다 지금까지만 세요: 지금 뒤에 미리 적은 기록은 시간이 되면 들어가요 (v0.10.65) */
 export function totals(blocks: Block[], from: number, to: number, now: number): Map<string, number> {
+  to = Math.min(to, now);
   const m = new Map<string, number>();
   for (const b of clip(blocks, from, to, now)) {
     const e = Math.min(b.end ?? now, to);
@@ -170,8 +225,9 @@ export function totals(blocks: Block[], from: number, to: number, now: number): 
   return m;
 }
 
-/** 범위 안에서 평가별 시간 (ms) */
+/** 범위 안에서 평가별 시간 (ms, 지금까지만) */
 export function ratingTotals(blocks: Block[], from: number, to: number, now: number): Map<string, number> {
+  to = Math.min(to, now);
   const m = new Map<string, number>();
   for (const b of clip(blocks, from, to, now)) {
     if (!b.rating || b.cat === SLEEP) continue; // 수면은 평가에서 빼요 (v0.10.61)
@@ -213,6 +269,7 @@ export function frequentCats(blocks: Block[], now: number, all: string[]): strin
 
 /** 범위 안에서 분류별 · 세부별 시간 (ms). 세부 없이 적은 건 빼요 (돌아보기) */
 export function subTotals(blocks: Block[], from: number, to: number, now: number): Map<string, Map<string, number>> {
+  to = Math.min(to, now);
   const m = new Map<string, Map<string, number>>();
   for (const b of clip(blocks, from, to, now)) {
     if (!b.sub) continue;
@@ -294,7 +351,7 @@ export function sleepButton(blocks: Block[], now: number): "wake" | "extend" | "
   if (h < WAKE_FROM || h >= WAKE_TO) return "sleep";
   if (sleepToExtend(blocks, now)) return "extend";
   const since = startOfDay(now) + WAKE_FROM * 3_600_000 - 12 * 3_600_000;
-  const slept = blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > since);
+  const slept = blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > since && b.start < now);
   return slept ? null : "pick";
 }
 
@@ -302,7 +359,7 @@ export function sleepButton(blocks: Block[], now: number): "wake" | "extend" | "
 export function wakeUp(blocks: Block[], now: number): Block[] {
   if (running(blocks)?.cat === SLEEP) return stopRunning(blocks, now);
   const s = sleepToExtend(blocks, now);
-  return s ? place(blocks, [{ ...s, end: floorStep(now) }]) : blocks;
+  return s ? place(blocks, [{ ...s, end: floorStep(now) }], now) : blocks;
 }
 
 /** 잔 시각 고르기의 범위: 전날 18:00 ~ 지금 5분 전 */
@@ -326,6 +383,6 @@ export function sleepGuess(blocks: Block[], now: number): number {
  */
 export function sleptFrom(blocks: Block[], from: number, now: number): Block[] {
   const cur = running(blocks);
-  const b = cur && cur.start < from ? blocks.map((x) => (x.id === cur.id ? { ...x, end: from } : x)) : blocks;
+  const b = cur && cur.start < from ? blocks.map((x) => (x.id === cur.id ? close(x, from) : x)) : blocks;
   return fillGaps(b, from, floorStep(now), SLEEP, now);
 }

@@ -101,6 +101,29 @@ describe("예약 (빠른 입력에서 지금 뒤, 탱이 #9 · #21)", () => {
   });
 });
 
+describe("미리 적은 기록 · 예전 예약 옮기기 (v0.10.65)", () => {
+  it("아직 안 온 예약은 바로 기록으로 옮기고 지워요 (이미 적은 기록이 있으면 빈 곳만)", () => {
+    const slot = plan("s", "20:00", 60, { slot: true, cat: "read", sub: "book", memo: "소설", title: "소설" });
+    const d = settle(data([blk("w", at(13), null), blk("m", at(20, 30), at(22), "meal")], [slot]), at(14), opts);
+    expect(d.plans).toEqual([]);
+    expect(rows(d)).toEqual([["work", at(13), null, null], ["read", at(20), at(20, 30), null], ["meal", at(20, 30), at(22), null]]);
+    expect(d.blocks[1]).toMatchObject({ id: "as-2026-12-21-0", sub: "book", memo: "소설" });
+  });
+  it("미리 적은 기록이 시각이 되면 지금 하는 일로, 바뀔 게 없으면 같은 객체", () => {
+    const d0 = data([blk("w", at(13), null), blk("c", at(14), at(15), "read")]);
+    expect(settle(d0, at(13, 30), opts)).toBe(d0);
+    expect(rows(settle(d0, at(14, 1), opts))).toEqual([["work", at(13), at(14), null], ["read", at(14), null, at(15)]]);
+  });
+  it("일정 시간 안에 미리 적은 기록이 있으면 그게 이겨요: 일정은 그 앞뒤 빈 곳만", () => {
+    const d0 = data([blk("c", at(14, 30), at(15), "read")], [plan("p", "14:00", 120)]);
+    const live = settle(d0, at(14, 1), opts);
+    expect(rows(live)).toEqual([["work", at(14), null, at(14, 30)], ["read", at(14, 30), at(15), null], ["work", at(15), at(16), null]]);
+    // 켜둔 채로 지나가도, 다 지나서 열어도 같아요
+    const end = settle(settle(settle(live, at(14, 31), opts), at(15, 1), opts), at(17), opts);
+    expect(end.blocks).toEqual(settle(d0, at(17), opts).blocks);
+  });
+});
+
 describe("예전 \"○○ 끝\" 일정 정리", () => {
   const end = (time: string): Plan => ({ id: "e", title: "프로젝트 끝", allDay: false, date: "2026-12-21", time, minutes: 10, repeat: "none", memo: "20:30부터 프로젝트", remind: true });
   it("알아봐요", () => {

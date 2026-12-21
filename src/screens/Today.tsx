@@ -39,9 +39,10 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
   const timeline = dayTimeline(blocks, now, now);
   const todayKey = keyOf(now);
   const todayPlans = useMemo(() => plansOn(plans, todayKey), [plans, todayKey]);
-  // 아직 안 끝난 오늘 시간 일정 · 예약은 타임라인 뒤에 이어서 (v0.10: "예정" 글자 · 시작 버튼 없이, 시간이 되면 저절로 기록이 돼요)
-  // 이미 기록으로 바뀐 회차는 빼요
-  const ahead = todayPlans.timed.filter((o) => o.end > now && !o.plan.started?.includes(o.startKey));
+  // 아직 안 끝난 오늘 시간 일정은 기록과 시각 순으로 섞어서 (v0.10: "예정" 글자 · 시작 버튼 없이, 분류가 있으면 시간이 되면 저절로 기록이 돼요)
+  // 이미 기록으로 바뀐 회차는 빼요. 같은 시각이면 기록 먼저
+  const ahead = todayPlans.timed.filter((o) => o.end > now && !o.plan.slot && !o.plan.started?.includes(o.startKey));
+  const rows = [...timeline, ...ahead.map((o) => ({ kind: "plan" as const, o, start: o.start }))].sort((a, b) => a.start - b.start);
   const sleepBtn = sleepButton(blocks, now);
   // 잘 거예요를 잘못 눌렀을 때: 8초 동안 "되돌리기" (v0.10.63, 탱이 #1)
   const [undo, setUndo] = useState<Block[] | null>(null);
@@ -142,9 +143,32 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
         </Card>
       ) : (
       <Card className="max-h-[56vh] overflow-y-auto overscroll-contain px-3.5 py-1.5">
-        {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${ahead.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
-        {timeline.map((it, i) => {
-          const last = i === timeline.length - 1 && ahead.length === 0;
+        {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${rows.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
+        {rows.map((it, i) => {
+          const last = i === rows.length - 1;
+          if (it.kind === "plan") {
+            const o = it.o;
+            const c = o.plan.cat;
+            // 분류 있는 일정은 기록처럼 분류 색(연하게), 그냥 일정은 점선
+            return (
+              <button
+                key={`p${o.plan.id}`}
+                onClick={() => setPlanId(o.plan.id)}
+                className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
+              >
+                <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>
+                {c ? (
+                  <span className="w-1 self-stretch rounded-full opacity-50" style={{ background: cat(c).color }} />
+                ) : (
+                  <span className="w-1 self-stretch rounded-full border border-dashed border-lavStrong" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium text-[#77736B]">{o.plan.title}</span>
+                  {planInfo(o) && <span className="block truncate text-xs text-sub">{planInfo(o)}</span>}
+                </span>
+              </button>
+            );
+          }
           const run = it.kind === "block" && it.block.end === null;
           // 끝 예정이 있는 지금 하는 일은 그 시각까지 (v0.10)
           const time = `${hm(it.start)}–${run ? (it.block.until ? hm(it.block.until, ds) : "지금") : hm(it.end, ds)}`;
@@ -163,6 +187,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
             );
           }
           const b = it.block;
+          const later = it.start > now; // 지금 뒤에 미리 적은 기록은 연하게 (v0.10.65)
           return (
             <button
               key={b.id + it.start}
@@ -170,35 +195,12 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
               className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
             >
               <span className="w-[88px] shrink-0 text-[13px] text-sub">{time}</span>
-              <span className="w-1 self-stretch rounded-full" style={{ background: cat(b.cat).color }} />
+              <span className={`w-1 self-stretch rounded-full ${later ? "opacity-50" : ""}`} style={{ background: cat(b.cat).color }} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-medium">{label(b.cat, b.sub)}</span>
+                <span className={`block text-[15px] font-medium ${later ? "text-[#77736B]" : ""}`}>{label(b.cat, b.sub)}</span>
                 {b.memo && <span className="block truncate text-xs text-sub">{b.memo}</span>}
               </span>
               <span className={`shrink-0 text-xs ${b.end === null ? "font-bold text-accent" : "text-sub"}`}>{b.end === null ? "지금" : ratingLabel(b.rating)}</span>
-            </button>
-          );
-        })}
-        {ahead.map((o, i) => {
-          const c = o.plan.cat;
-          const slot = !!o.plan.slot;
-          // 예약 · 분류 있는 일정은 기록처럼 분류 색(연하게), 그냥 일정은 점선. 예약은 빠른 입력에서 고쳐요
-          return (
-            <button
-              key={o.plan.id}
-              onClick={() => (slot ? onLog({ kind: "plan", id: o.plan.id }) : setPlanId(o.plan.id))}
-              className={`flex w-full items-center gap-3 py-2.5 text-left ${i === ahead.length - 1 ? "" : "border-b border-[#EFECE5]"}`}
-            >
-              <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>
-              {c ? (
-                <span className="w-1 self-stretch rounded-full opacity-50" style={{ background: cat(c).color }} />
-              ) : (
-                <span className="w-1 self-stretch rounded-full border border-dashed border-lavStrong" />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium text-[#77736B]">{slot && c ? label(c, o.plan.sub) : o.plan.title}</span>
-                {(slot ? o.plan.memo : planInfo(o)) && <span className="block truncate text-xs text-sub">{slot ? o.plan.memo : planInfo(o)}</span>}
-              </span>
             </button>
           );
         })}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, recentMemos, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
+import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, recentMemos, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -21,7 +21,7 @@ describe("시간", () => {
 
 describe("place: 겹치면 그 부분만 잘라요", () => {
   it("가운데를 덮으면 앞뒤로 나뉘어요", () => {
-    const out = place([blk("a", at(9), at(12))], [blk("n", at(10), at(11), "read")]);
+    const out = place([blk("a", at(9), at(12))], [blk("n", at(10), at(11), "read")], at(20));
     expect(out.map((b) => [b.cat, b.start, b.end])).toEqual([
       ["work", at(9), at(10)],
       ["read", at(10), at(11)],
@@ -30,19 +30,19 @@ describe("place: 겹치면 그 부분만 잘라요", () => {
     expect(new Set(out.map((b) => b.id)).size).toBe(3);
   });
   it("통째로 덮으면 사라져요", () => {
-    const out = place([blk("a", at(10), at(11))], [blk("n", at(9), at(12), "rest")]);
+    const out = place([blk("a", at(10), at(11))], [blk("n", at(9), at(12), "rest")], at(20));
     expect(out).toHaveLength(1);
     expect(out[0].cat).toBe("rest");
   });
   it("진행 중인 칸 앞부분을 덮으면 진행 중 칸이 뒤로 밀려요", () => {
-    const out = place([blk("r", at(10), null, "read")], [blk("n", at(10), at(10, 30), "study")]);
+    const out = place([blk("r", at(10), null, "read")], [blk("n", at(10), at(10, 30), "study")], at(20));
     expect(out.map((b) => [b.cat, b.start, b.end])).toEqual([
       ["study", at(10), at(10, 30)],
       ["read", at(10, 30), null]
     ]);
   });
   it("같은 id로 다시 넣으면 고친 것으로 봐요", () => {
-    const out = place([blk("a", at(9), at(10))], [blk("a", at(9), at(10, 30), "meal")]);
+    const out = place([blk("a", at(9), at(10))], [blk("a", at(9), at(10, 30), "meal")], at(20));
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ cat: "meal", end: at(10, 30) });
   });
@@ -106,7 +106,7 @@ describe("타임라인 · 합계 · 목표", () => {
   });
   it("운동 주 3회는 기록한 날 수", () => {
     const ex = [blk("a", at(7, 0, 16), at(8, 0, 16), "exercise"), blk("b", at(7, 0, 16), at(7, 30, 16), "exercise"), blk("c", at(19, 0, 18), at(20, 0, 18), "exercise")];
-    const p = goalProgress({ id: "g", cat: "exercise", kind: "weekCount", count: 3 }, place([], ex), at(11));
+    const p = goalProgress({ id: "g", cat: "exercise", kind: "weekCount", count: 3 }, place([], ex, at(11)), at(11));
     expect(p.done).toBe(2);
   });
   it("비고 자동완성", () => {
@@ -141,27 +141,27 @@ describe("빈 칸 채우기 (아침 8시 수면 알림)", () => {
 describe("startAt: 시작 칩 (지금 · 10분 전 · 30분 전)", () => {
   const cut = (bs: Block[]) => bs.map((b) => [b.cat, b.sub ?? "", b.start, b.end]);
   it("30분 전부터: 진행 중인 칸은 그때 끝나고 새 칸이 시작해요", () => {
-    const out = startAt([blk("w", at(9), null)], "meal", at(11, 50), "lunch");
+    const out = startAt([blk("w", at(9), null)], "meal", at(11, 50), at(12), "lunch");
     expect(cut(out)).toEqual([["work", "", at(9), at(11, 50)], ["meal", "lunch", at(11, 50), null]]);
   });
   it("진행 중인 칸 시작보다 앞이면 그 칸을 통째로 바꿔요 (비고는 비워요)", () => {
-    const out = startAt([blk("a", at(11), at(12)), blk("w", at(12), null, "work", "메일")], "meal", at(11, 40));
+    const out = startAt([blk("a", at(11), at(12)), blk("w", at(12), null, "work", "메일")], "meal", at(11, 40), at(12, 10));
     expect(cut(out)).toEqual([["work", "", at(11), at(11, 40)], ["meal", "", at(11, 40), null]]);
     expect(out[1].id).toBe("w");
     expect(out[1].memo).toBe("");
   });
   it("같은 분류 · 같은 세부를 더 앞에서: 시작만 당기고 비고는 그대로", () => {
-    const out = startAt([blk("w", at(12), null, "work", "메일")], "work", at(11, 30));
+    const out = startAt([blk("w", at(12), null, "work", "메일")], "work", at(11, 30), at(12, 10));
     expect(cut(out)).toEqual([["work", "", at(11, 30), null]]);
     expect(out[0].memo).toBe("메일");
   });
   it("같은 분류 · 같은 세부를 지금 누르면 그대로", () => {
     const bs = [blk("w", at(12), null)];
-    expect(startAt(bs, "work", at(12, 30))).toBe(bs);
+    expect(startAt(bs, "work", at(12, 30), at(12, 30))).toBe(bs);
   });
   it("세부만 바꿔도 새 칸으로 나눠요", () => {
     const bs = [{ ...blk("e", at(18), null, "exercise"), sub: "walk" }];
-    expect(cut(startAt(bs, "exercise", at(18, 30), "run"))).toEqual([["exercise", "walk", at(18), at(18, 30)], ["exercise", "run", at(18, 30), null]]);
+    expect(cut(startAt(bs, "exercise", at(18, 30), at(18, 30), "run"))).toEqual([["exercise", "walk", at(18), at(18, 30)], ["exercise", "run", at(18, 30), null]]);
   });
   it("기준 시각: 진행 중이면 반올림, 없으면 내림", () => {
     expect(startBase([blk("w", at(9), null)], at(12, 28))).toBe(at(12, 30));
@@ -266,5 +266,65 @@ describe("잘 거예요 · 일어났어요", () => {
       ["sleep", at(0, 10, 21), at(7, 20, 21)],
       ["wash", at(7, 20, 21), null]
     ]);
+  });
+});
+
+describe("지금 뒤에 미리 적은 기록 (v0.10.65)", () => {
+  const rows = (bs: Block[]) => bs.map((b) => [b.cat, b.start, b.end, b.until ?? null]);
+  const now = at(14, 2);
+
+  it("합계 · 평가 · 세부 · 목표는 지금까지만 세요", () => {
+    const bs: Block[] = [
+      { ...blk("a", at(13), at(13, 30), "read"), rating: "good", sub: "x" },
+      { ...blk("b", at(14), at(15), "read"), rating: "good", sub: "x" },
+      { ...blk("c", at(20), at(21), "exercise"), rating: "best", sub: "run" }
+    ];
+    const to = at(24);
+    expect([...totals(bs, at(0), to, now)]).toEqual([["read", 32 * 60_000]]);
+    expect([...ratingTotals(bs, at(0), to, now)]).toEqual([["good", 32 * 60_000]]);
+    expect([...subTotals(bs, at(0), to, now).keys()]).toEqual(["read"]);
+    expect(goalProgress({ id: "g", cat: "read", kind: "day", minutes: 30 }, bs, now).done).toBe(32);
+    expect(goalProgress({ id: "g", cat: "exercise", kind: "weekCount", count: 3 }, bs, now).done).toBe(0);
+  });
+  it("타임라인에는 나오고, 그 앞은 빈 시간으로 안 채워요", () => {
+    const items = dayTimeline([blk("a", at(0), at(14)), blk("c", at(20), at(21))], now, now);
+    expect(items.map((i) => [i.kind, i.start, i.end])).toEqual([["block", at(0), at(14)], ["block", at(20), at(21)]]);
+  });
+  it("지금 하는 일이 있어도 나란히 저장돼요 (하던 일이 쪼개지거나 밀리지 않아요)", () => {
+    const out = place([blk("w", at(13), null)], [blk("c", at(20), at(21), "read")], now);
+    expect(rows(out)).toEqual([["work", at(13), null, null], ["read", at(20), at(21), null]]);
+  });
+  it("지금 하는 일을 새로 시작해도 미리 적은 기록은 그대로", () => {
+    const bs = [blk("w", at(13), null), blk("c", at(20), at(21), "read")];
+    expect(rows(switchTo(bs, "sleep", now))).toEqual([["work", at(13), at(14), null], ["sleep", at(14), null, null], ["read", at(20), at(21), null]]);
+    expect(rows(startAt(bs, "rest", at(13, 30), now))).toEqual([["work", at(13), at(13, 30), null], ["rest", at(13, 30), null, null], ["read", at(20), at(21), null]]);
+  });
+  it("끝 예정 쪽만 겹치면 끝 예정만 당겨요", () => {
+    const out = place([{ ...blk("w", at(13), null), until: at(16) }], [blk("c", at(15), at(17), "read")], now);
+    expect(rows(out)).toEqual([["work", at(13), null, at(15)], ["read", at(15), at(17), null]]);
+  });
+  it("시작 시각이 되면 하던 일이 끝나고 지금 하는 일 + 끝 예정", () => {
+    const bs = [blk("w", at(13), null), blk("c", at(14), at(15), "read")];
+    expect(startDue(bs, at(13, 59))).toBe(bs);
+    const on = startDue(bs, now);
+    expect(rows(on)).toEqual([["work", at(13), at(14), null], ["read", at(14), null, at(15)]]);
+    expect(startDue(on, now)).toBe(on);
+    expect(rows(startDue(on, at(15, 1)))).toEqual([["work", at(13), at(14), null], ["read", at(14), at(15), null]]);
+  });
+  it("앱을 늦게 열어도 결과가 같아요 (끝난 뒤는 빈 시간)", () => {
+    const late = startDue([blk("w", at(13), null), blk("c", at(14), at(15), "read")], at(16));
+    expect(rows(late)).toEqual([["work", at(13), at(14), null], ["read", at(14), at(15), null]]);
+  });
+  it("방금 끝낸 일(5분 올림)은 다시 켜지지 않아요", () => {
+    const bs = stopRunning([blk("s", at(6), null, "sleep")], at(8, 3));
+    expect(bs[0].end).toBe(at(8, 5));
+    expect(startDue(bs, at(8, 3))).toBe(bs);
+  });
+  it("위젯에서 바꾼 뒤에 겹친 앞 기록은 새 일 시작까지만", () => {
+    const bs = [blk("c", at(14), at(15), "read"), blk("x", at(14, 30), null, "rest")];
+    expect(rows(startDue(bs, at(15, 30)))).toEqual([["read", at(14), at(14, 30), null], ["rest", at(14, 30), null, null]]);
+  });
+  it("미리 적은 수면은 아침 일어났어요 버튼을 가리지 않아요", () => {
+    expect(sleepButton([blk("s", at(23), at(24), "sleep")], at(8))).toBe("pick");
   });
 });

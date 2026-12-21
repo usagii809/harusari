@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cat as catOf, visibleCats } from "../lib/categories";
 import { newId } from "../lib/blocks";
-import { REPEATS, diffDays, isKey, isTime, keyKo } from "../lib/plans";
-import { setPlans, useData } from "../lib/store";
+import { REPEATS, diffDays, hitsBlock, isKey, isTime, keyKo } from "../lib/plans";
+import { setPlans, useData, useNow } from "../lib/store";
 import type { Plan, Repeat } from "../lib/types";
 import { Card, Dot, Sheet, Seg } from "../ui/parts";
 
@@ -20,7 +20,8 @@ const dtField = `${field} block min-w-0 appearance-none text-left [&::-webkit-da
 
 /** 일정 추가 · 고치기 */
 export default function PlanSheet({ target, onClose }: { target: PlanTarget; onClose: () => void }) {
-  const { plans } = useData();
+  const { plans, blocks } = useData();
+  const now = useNow(30_000);
   const [editing] = useState(() => (target.kind === "edit" ? plans.find((p) => p.id === target.id) : undefined));
   const startDate = target.kind === "new" ? target.date : editing?.date ?? "";
   const [title, setTitle] = useState(editing?.title ?? "");
@@ -36,6 +37,12 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
 
   const end = endDate && endDate > date ? endDate : date;
   const span = isKey(date) && isKey(end) ? diffDays(date, end) + 1 : 1;
+  // 이미 적은 기록과 겹치면 못 넣어요 (v0.10.65). 고칠 때 시간을 그대로 두면 안 막아요 (지난 일정의 제목 · 메모는 고칠 수 있게)
+  const moved = !editing || editing.allDay !== allDay || editing.date !== date || editing.time !== time || (editing.minutes ?? 60) !== minutes || editing.repeat !== repeat;
+  const taken = useMemo(
+    () => moved && !allDay && isKey(date) && isTime(time) && hitsBlock({ id: editing?.id ?? "", title: "", allDay, date, time, minutes, repeat, memo: "" }, blocks, now),
+    [moved, allDay, date, time, minutes, repeat, editing, blocks, now]
+  );
   const problem = !title.trim()
     ? "제목을 적어주세요"
     : !isKey(date)
@@ -44,7 +51,9 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         ? "시각을 골라주세요"
         : allDay && repeat === "weekly" && span > 7
           ? "매주 반복은 7일까지만 돼요"
-          : "";
+          : taken
+            ? "이미 기록이 있는 시간이에요"
+            : "";
 
   const save = () => {
     if (problem) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Plan } from "./types";
-import { addKey, diffDays, isKey, keyOf, monthGrid, occStartOn, parseKey, plansOn, spanDays, upcoming } from "./plans";
+import type { Block, Plan } from "./types";
+import { addKey, diffDays, hitsBlock, isKey, keyOf, monthGrid, occStartOn, parseKey, plansOn, spanDays, upcoming } from "./plans";
 
 const P = (p: Partial<Plan> & { id: string; date: string }): Plan => ({ title: p.id, allDay: true, repeat: "none", memo: "", ...p });
 
@@ -82,5 +82,37 @@ describe("그날 일정 · 다가오는 일정", () => {
   it("매년 일정은 다음 해에도 나와요", () => {
     const now = parseKey("2027-12-20");
     expect(upcoming(plans, "2027-12-20", now, 10).map((o) => o.plan.id)).toEqual(["bday"]);
+  });
+});
+
+describe("일정이 기록과 겹치는지 (v0.10.65)", () => {
+  const now = new Date(2026, 11, 21, 14, 2).getTime();
+  const t = (h: number, m = 0, d = 21) => new Date(2026, 11, d, h, m).getTime();
+  const p = (time: string, minutes = 60, extra: Partial<Plan> = {}): Plan => ({ id: "p", title: "", allDay: false, date: "2026-12-21", time, minutes, repeat: "none", memo: "", ...extra });
+  const b = (start: number, end: number | null, extra: Partial<Block> = {}): Block => ({ id: "b", start, end, cat: "work", memo: "", ...extra });
+
+  it("조금이라도 겹치면 막고, 딱 붙은 건 괜찮아요", () => {
+    const bs = [b(t(20), t(21))];
+    expect(hitsBlock(p("19:30"), bs, now)).toBe(true);
+    expect(hitsBlock(p("20:59"), bs, now)).toBe(true);
+    expect(hitsBlock(p("19:00"), bs, now)).toBe(false);
+    expect(hitsBlock(p("21:00"), bs, now)).toBe(false);
+  });
+  it("지금 하는 일은 지금 · 끝 예정까지", () => {
+    expect(hitsBlock(p("14:00"), [b(t(13), null)], now)).toBe(true);
+    expect(hitsBlock(p("15:00"), [b(t(13), null)], now)).toBe(false);
+    expect(hitsBlock(p("15:00"), [b(t(13), null, { until: t(15, 30) })], now)).toBe(true);
+  });
+  it("종일 일정 · 그 일정이 만든 기록은 안 막아요", () => {
+    expect(hitsBlock({ ...p("14:00"), allDay: true }, [b(t(13), t(15))], now)).toBe(false);
+    expect(hitsBlock(p("14:00"), [b(t(14), null, { id: "ap-2026-12-21-0" })], now)).toBe(false);
+  });
+  it("자정을 넘기는 일정", () => {
+    expect(hitsBlock(p("23:30", 60, { date: "2026-12-20" }), [b(t(0, 10), t(1))], now)).toBe(true);
+  });
+  it("매주 반복은 오늘부터의 회차만", () => {
+    const weekly = { date: "2026-12-14", repeat: "weekly" as const };
+    expect(hitsBlock(p("10:00", 60, weekly), [b(t(10, 0, 14), t(11, 0, 14))], now)).toBe(false);
+    expect(hitsBlock(p("10:00", 60, weekly), [b(t(10), t(11))], now)).toBe(true);
   });
 });

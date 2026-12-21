@@ -186,6 +186,14 @@ describe("끝 예정 · 자동 시작 (앱 v0.10)", () => {
     expect(pushes).toHaveLength(0);
   });
 
+  it("정각: 지금 뒤에 미리 적은 기록은 안 세고, 시작한 기록도 지금까지만 (앱 v0.10.65)", async () => {
+    const { dev, env } = await setup();
+    db.blocks = [block("a", at("2026-12-21", "14:40"), at("2026-12-21", "16:00")), block("b", at("2026-12-21", "20:00"), at("2026-12-21", "21:00"))];
+    await tick(env, at("2026-12-21", "15:00"));
+    const n = await open(dev, pushes[0].body);
+    expect(n.body).toBe("14:00~15:00 중 40분이 비어 있어요. 눌러서 바로 기록해 주세요");
+  });
+
   it("예약은 브리핑에 안 넣어요", async () => {
     const { env } = await setup();
     db.blocks = [block("b", at("2026-12-21", "20:00"), null)];

@@ -1,6 +1,6 @@
 // 일정 계산: 날짜 문자열 · 반복 펼치기 · 그날 일정 · 다가오는 일정
 // 날짜는 "YYYY-MM-DD"(기기 현지 날짜), 시각은 "HH:MM"으로 저장해요. types.ts의 Plan 설명 참고.
-import type { Plan, Repeat } from "./types";
+import type { Block, Plan, Repeat } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -116,6 +116,30 @@ export function upcoming(plans: Plan[], from: string, now: number, days = 60, li
     }
   }
   return out.slice(0, limit);
+}
+
+/**
+ * 시간 일정이 이미 적은 기록과 겹치는지 (v0.10.65, 일정 창에서 저장을 막을 때).
+ * - 지금 하는 일은 지금(끝 예정이 있으면 그때)까지 채운 걸로
+ * - 반복 일정은 오늘부터의 회차만 봐요 (매주 회의 시각을 고칠 때 지난주 기록에 막히지 않게)
+ * - 그 일정이 저절로 만든 기록(id a{일정 id}-…)은 빼요
+ */
+export function hitsBlock(p: Plan, blocks: Block[], now: number): boolean {
+  if (p.allDay) return false;
+  const today = keyOf(now);
+  const from = p.repeat !== "none" && p.date < today ? today : p.date;
+  const since = parseKey(from);
+  return blocks.some((b) => {
+    const end = b.end ?? Math.max(now, b.until ?? 0);
+    if (end <= since || b.id.startsWith(`a${p.id}-`)) return false;
+    // 자정을 넘기는 일정도 보게 기록 전날 회차부터
+    for (let key = addKey(keyOf(b.start), -1); key <= keyOf(end); key = addKey(key, 1)) {
+      if (key < from || occStartOn(p, key) !== key) continue;
+      const o = occAt(p, key);
+      if (o.start < end && o.end > b.start) return true;
+    }
+    return false;
+  });
 }
 
 /** 달력에 찍을 표시: 그 달 각 날짜의 일정 (종일 · 시간 개수) */

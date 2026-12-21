@@ -45,7 +45,7 @@ function TimedRow({ o, onClick, label, last }: { o: Occ; onClick: () => void; la
 /** initialDate: 알림(밤 10시 브리핑)을 눌러 들어오면 그 날짜(내일)를 골라둬요 */
 export default function Schedule({ initialDate }: { initialDate?: string }) {
   const { plans: all } = useData();
-  // 빠른 입력 예약은 일정 탭에 안 나와요 (타임라인에만, v0.10)
+  // 일정 창에서 만든 일정만. 예전 예약(slot)은 기록으로 옮겨지기 전에도 안 보여줘요 (v0.10.65)
   const plans = useMemo(() => all.filter((p) => !p.slot), [all]);
   const now = useNow(60_000);
   const today = keyOf(now);

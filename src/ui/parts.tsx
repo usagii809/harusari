@@ -5,6 +5,10 @@ export function Dot({ id, size = 8 }: { id: string; size?: number }) {
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: cat(id).color }} />;
 }
 
+/** 파스텔 색을 흰색과 반반 섞어 더 연하게 (고른 칸 바탕 · 지금 뒤 기록) */
+export const tint = (hex: string) =>
+  "#" + [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("");
+
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-2xl bg-white ${className}`}>{children}</div>;
 }

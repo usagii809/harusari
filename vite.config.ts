@@ -70,6 +70,6 @@ export default defineConfig({
   // Firebase(sync 조각)가 800KB쯤이라 경고 기준만 올려요. 앱 시작 때가 아니라 그다음에 따로 불러와요
   build: { chunkSizeWarningLimit: 900 },
   test: {
-    include: ["src/**/*.test.ts", "worker/**/*.test.js"]
+    include: ["src/**/*.test.ts", "worker/**/*.test.js", "widget/**/*.test.js"]
   }
 });
