@@ -14,6 +14,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.10.68",
+    date: "12/21",
+    time: "19:09",
+    title: "앱 문구 바꿈",
+    items: [
+      { tag: "변경", text: "오늘 화면 · 로그인 · 로딩 화면 문구를 \"오늘 하루가 마지막인 것처럼, 모든 순간을 알차게\"로 바꿨어요" }
+    ]
+  },
+  {
     version: "v0.10.67",
     date: "12/21",
     time: "18:55",

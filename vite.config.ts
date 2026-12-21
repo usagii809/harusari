@@ -46,7 +46,7 @@ export default defineConfig({
       manifest: {
         name: "하루살이",
         short_name: "하루살이",
-        description: "오늘이 마지막인 것처럼, 10분씩 기록하는 하루",
+        description: "오늘 하루가 마지막인 것처럼, 모든 순간을 알차게",
         lang: "ko",
         start_url: "./",
         scope: "./",

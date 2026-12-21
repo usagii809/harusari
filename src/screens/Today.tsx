@@ -92,7 +92,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           <img src="./icon-192.png" alt="" className="h-7 w-7 rounded-lg" />
           <div className="leading-tight">
             <div className="text-[15px] font-bold">하루살이</div>
-            <div className="text-xs text-sub">오늘이 마지막인 것처럼</div>
+            <div className="text-xs text-sub">오늘 하루가 마지막인 것처럼, 모든 순간을 알차게</div>
           </div>
         </div>
         <div className="pt-1 text-sm text-sub">{dateKo(now)}</div>
