@@ -691,7 +691,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 aria-label="비고"
                 value={sel.memo}
                 onChange={(e) => patch({ memo: e.target.value })}
-                placeholder={sel.cat === "work" ? "예) 리콘 주간 점검 · 메일 작성" : "예) 유튜브 지식인사이드 · 경제 편"}
+                placeholder="예) 유튜브 지식인사이드 · 경제 편"
                 className="h-[46px] rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong"
               />
               {showRating && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}

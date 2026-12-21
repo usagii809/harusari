@@ -69,7 +69,14 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
   return (
     <div className="flex flex-col gap-3.5 pt-6">
       <header className="flex flex-col gap-1.5">
-        <div className="text-sm text-sub">{dateKo(now)}</div>
+        <div className="flex items-center gap-2">
+          <img src="./icon-192.png" alt="" className="h-7 w-7 rounded-lg" />
+          <div className="leading-tight">
+            <div className="text-[15px] font-bold">하루살이</div>
+            <div className="text-xs text-sub">오늘이 마지막인 것처럼</div>
+          </div>
+        </div>
+        <div className="pt-1 text-sm text-sub">{dateKo(now)}</div>
         <div className="flex items-center justify-between gap-1">
           <h1 className="min-w-0 whitespace-nowrap text-[24px] font-bold tracking-tight min-[400px]:text-[26px]">
             오늘 남은 시간 <Left />

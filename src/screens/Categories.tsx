@@ -182,6 +182,8 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
   const patch = (p: Partial<Category>) => setCats((cs) => cs.map((x) => (x.id === c.id ? { ...x, ...p } : x)));
   const setSubs = (fn: (s: Sub[]) => Sub[]) => setCats((cs) => cs.map((x) => (x.id === c.id ? { ...x, subs: fn(x.subs) } : x)));
   const [name, setName] = useState(c.name);
+  /** 다른 분류가 이미 쓰는 색 (고르는 칸에 작은 점으로 표시) */
+  const usedBy = new Set(allCats().filter((x) => x.id !== c.id && !x.hidden).map((x) => x.color));
   const [focusSub, setFocusSub] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -249,11 +251,13 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
               <button
                 key={col}
                 onClick={() => patch({ color: col })}
-                aria-label={`색 ${i + 1}`}
+                aria-label={`색 ${i + 1}${usedBy.has(col) ? " (다른 분류가 쓰는 중)" : ""}`}
                 aria-pressed={c.color === col}
-                className="aspect-square min-h-9 rounded-full"
+                className="flex aspect-square min-h-9 items-center justify-center rounded-full"
                 style={{ background: col, boxShadow: c.color === col ? "0 0 0 2px #FFFFFF, 0 0 0 4px #8E7CC3" : "none" }}
-              />
+              >
+                {usedBy.has(col) && c.color !== col && <span className="h-2 w-2 rounded-full bg-white/90" />}
+              </button>
             ))}
           </div>
         </div>

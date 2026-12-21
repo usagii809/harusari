@@ -145,7 +145,7 @@ function Main() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col">
       <main className="safe-top flex-1 px-5 pb-28">
         {tab === "today" && <Today onLog={setLog} wake={wake} onWoke={() => setWake(false)} />}
         {tab === "schedule" && <Schedule key={planDate} initialDate={planDate} />}

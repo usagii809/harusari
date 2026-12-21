@@ -10,11 +10,11 @@ export { cleanCats } from "./catsCore";
 // - 가족 분류는 없어요: 와이프와 거의 모든 걸 같이 해서, 같이 한 일도 하는 일로 분류해요
 // 기본 목록 (v0.7.0부터 탱이가 나 → 분류 관리에서 바꿀 수 있어요. 바꾸면 계정에 저장돼요)
 // 순서 = 분류 관리 · 일정 분류 칸 순서, 위에서 8개가 위젯 버튼. 예전 위젯 버튼 8개와 같도록 휴식을 씻기 앞에 뒀어요
-// 세부: 기록에는 세부 id가 들어가요 (이름을 바꿔도 이미 적은 기록이 따라오게). 회사는 일이 너무 방대해서 세부 대신 비고에 (12/20 탱이)
+// 세부: 기록에는 세부 id가 들어가요 (이름을 바꿔도 이미 적은 기록이 따라오게). 회사는 일이 방대해서 세부는 일하는 곳(롤텍 · 신세계 …)만, 할 일은 비고에 (12/20 → 12/21 탱이 #30)
 const C = (id: string, name: string, color: string, subs: [string, string][] = []): Category =>
   ({ id, name, color, subs: subs.map(([sid, sname]) => ({ id: sid, name: sname })) });
 export const DEFAULT_CATS: Category[] = [
-  C("work", "회사", "#A5B8F0"),
+  C("work", "회사", "#A5B8F0", [["roltek", "롤텍"], ["sinsegye", "신세계"]]),
   C("project", "프로젝트", "#8EC3E6"),
   C("study", "공부", "#C3B1F0", [["lecture", "강의"], ["book", "책"], ["video", "영상"]]),
   C("read", "독서", "#8FCFD4"),
@@ -30,10 +30,11 @@ export const DEFAULT_CATS: Category[] = [
   C("sleep", "수면", "#B9BEC9")
 ];
 
-/** 고를 수 있는 색 14개 (파스텔, tailwind.config.js와 같은 톤) */
+/** 고를 수 있는 색 21개 (v0.10.64에 7개 더) (파스텔, tailwind.config.js와 같은 톤) */
 export const SWATCHES = [
   "#A5B8F0", "#8EC3E6", "#C3B1F0", "#8FCFD4", "#A8DCB0", "#F6BE9A", "#D4E8A8",
-  "#DCC3A0", "#C9CDD2", "#F7D98B", "#E7B7E3", "#F2B1C6", "#B9BEC9", "#E8C4A8"
+  "#DCC3A0", "#C9CDD2", "#F7D98B", "#E7B7E3", "#F2B1C6", "#B9BEC9", "#E8C4A8",
+  "#9FB4E8", "#7FD1B9", "#F2A6A0", "#CDE7F0", "#E9D8A6", "#BFA2DB", "#A3A9B8"
 ];
 
 /** 위젯 버튼 수 (분류 관리에서 위에서 이만큼이 위젯에 나와요) */
