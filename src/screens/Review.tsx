@@ -6,14 +6,28 @@ import { useData, useNow } from "../lib/store";
 import { Card, Dot } from "../ui/parts";
 
 const DAYS = ["월", "화", "수", "목", "금", "토", "일"];
+type Range = "day" | "week" | "month" | "last";
+const RANGES: { id: Range; label: string }[] = [
+  { id: "day", label: "오늘" },
+  { id: "week", label: "이번 주" },
+  { id: "month", label: "이번 달" },
+  { id: "last", label: "지난 달" }
+];
+/** 고른 기간의 [시작, 끝) (월은 1일 0시부터 다음 달 1일 0시 전까지) */
+function rangeOf(r: Range, now: number): [number, number] {
+  if (r === "day") return [startOfDay(now), endOfDay(now)];
+  if (r === "week") { const s = startOfWeek(now); return [s, addDays(s, 7)]; }
+  const d = new Date(now);
+  const m = r === "month" ? d.getMonth() : d.getMonth() - 1;
+  return [new Date(d.getFullYear(), m, 1).getTime(), new Date(d.getFullYear(), m + 1, 1).getTime()];
+}
 const hours = (ms: number) => `${Math.round((ms / 3_600_000) * 10) / 10}h`;
 
 export default function Review() {
   const { blocks } = useData();
   const now = useNow(60_000);
-  const [range, setRange] = useState<"day" | "week">("day");
-  const from = range === "day" ? startOfDay(now) : startOfWeek(now);
-  const to = range === "day" ? endOfDay(now) : addDays(from, 7);
+  const [range, setRange] = useState<Range>("day");
+  const [from, to] = rangeOf(range, now);
   const t = [...totals(blocks, from, to, now).entries()].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...t.map(([, v]) => v));
   const r = ratingTotals(blocks, from, to, now);
@@ -23,10 +37,10 @@ export default function Review() {
   return (
     <div className="flex flex-col gap-3 pt-6">
       <h1 className="text-[26px] font-bold tracking-tight">돌아보기</h1>
-      <div className="grid grid-cols-2 rounded-[10px] bg-[#E9E5DD] p-[3px]" role="tablist">
-        {(["day", "week"] as const).map((k) => (
-          <button key={k} role="tab" aria-selected={range === k} onClick={() => setRange(k)} className={`h-[38px] rounded-lg text-sm ${range === k ? "bg-white font-bold" : "text-sub"}`}>
-            {k === "day" ? "오늘" : "이번 주"}
+      <div className="grid grid-cols-4 rounded-[10px] bg-[#E9E5DD] p-[3px]" role="tablist">
+        {RANGES.map((k) => (
+          <button key={k.id} role="tab" aria-selected={range === k.id} onClick={() => setRange(k.id)} className={`h-[38px] rounded-lg text-sm ${range === k.id ? "bg-white font-bold" : "text-sub"}`}>
+            {k.label}
           </button>
         ))}
       </div>

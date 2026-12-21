@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
 import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, wakeUp } from "../lib/blocks";
 import { dateKo, durKo, endOfDay, floorStep, hm, startOfDay, STEP } from "../lib/time";
@@ -10,6 +10,7 @@ import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
 import { Wheel, type LogTarget } from "./LogSheet";
+import type { Block } from "../lib/types";
 
 /** 오늘 남은 시간 "1:55:32" (초까지, 1초마다 이 부분만 다시 그려요, v0.9.49) */
 function Left() {
@@ -42,8 +43,17 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
   // 이미 기록으로 바뀐 회차는 빼요
   const ahead = todayPlans.timed.filter((o) => o.end > now && !o.plan.started?.includes(o.startKey));
   const sleepBtn = sleepButton(blocks, now);
+  // 잘 거예요를 잘못 눌렀을 때: 8초 동안 "되돌리기" (v0.10.63, 탱이 #1)
+  const [undo, setUndo] = useState<Block[] | null>(null);
+  const undoTimer = useRef(0);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
   const onSleep = () => {
-    if (sleepBtn === "sleep") setBlocks((b) => switchTo(b, SLEEP, Date.now()));
+    if (sleepBtn === "sleep") {
+      setUndo(getData().blocks);
+      clearTimeout(undoTimer.current);
+      undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
+      setBlocks((b) => switchTo(b, SLEEP, Date.now()));
+    }
     else if (sleepBtn === "wake" || sleepBtn === "extend") setBlocks((b) => wakeUp(b, Date.now()));
     else if (sleepBtn === "pick") setPickSleep(true);
   };
@@ -71,6 +81,14 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           )}
         </div>
         <Bar pct={passed} color="#F4B39A" />
+        {undo && (
+          <button
+            onClick={() => { const snap = undo; setUndo(null); clearTimeout(undoTimer.current); setBlocks(() => snap); }}
+            className="min-h-9 self-start text-[13px] font-medium text-accent"
+          >
+            수면 시작 되돌리기
+          </button>
+        )}
         {todayPlans.allDay.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-1" aria-label="오늘 종일 일정">
             {todayPlans.allDay.map((o) => <AllDayBand key={o.plan.id} o={o} dayKey={todayKey} compact onClick={() => setPlanId(o.plan.id)} />)}
@@ -116,7 +134,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
           />
         </Card>
       ) : (
-      <Card className="px-3.5 py-1.5">
+      <Card className="max-h-[56vh] overflow-y-auto overscroll-contain px-3.5 py-1.5">
         {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${ahead.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
         {timeline.map((it, i) => {
           const last = i === timeline.length - 1 && ahead.length === 0;

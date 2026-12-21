@@ -29,9 +29,9 @@ const TABS: { id: Tab; label: string }[] = [
 /** 로그인해야 들어갈 수 있어요. 한 번 로그인하면 이 기기에서는 계속 유지되고, 인터넷이 없어도 열려요 */
 export default function App() {
   const sync = useSync();
-  // 로딩 화면은 너무 번쩍 지나가지 않게 0.6초는 보여줘요. 그 뒤 로그인 확인이 끝나면 사라져요
+  // 로딩 화면은 너무 번쩍 지나가지 않게 1.5초는 보여줘요. 그 뒤 로그인 확인이 끝나면 사라져요
   const [minDone, setMinDone] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setMinDone(true), 600); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => setMinDone(true), 1500); return () => clearTimeout(t); }, []);
   const checking = sync.status === "loading" && !sync.email;
   const body = sync.status !== "off" && !sync.email ? (checking ? null : <Login />) : <Main />;
   return (

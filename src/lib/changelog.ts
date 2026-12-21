@@ -6,11 +6,26 @@ export type NoteTag = "신규" | "변경" | "수정";
 export interface Release {
   version: string;
   date: string;
+  /** 올린 시각 "09:05" (v0.10.63부터, 예전 내역은 없어요) */
+  time?: string;
   title: string;
   items: { tag: NoteTag; text: string }[];
 }
 
 export const CHANGELOG: Release[] = [
+  {
+    version: "v0.10.63",
+    date: "12/21",
+    time: "09:10",
+    title: "되돌리기 · 이번 달 · 지난 달",
+    items: [
+      { tag: "신규", text: "잘 거예요를 누르면 8초 동안 \"수면 시작 되돌리기\"가 떠요" },
+      { tag: "신규", text: "돌아보기에서 이번 달 · 지난 달을 볼 수 있어요" },
+      { tag: "변경", text: "업데이트 내역에 올린 시각이 같이 보여요 (이번 버전부터)" },
+      { tag: "변경", text: "오늘 기록 목록이 길면 그 안에서 스크롤돼요" },
+      { tag: "변경", text: "로딩 화면이 조금 더 오래 보여요" }
+    ]
+  },
   {
     version: "v0.10.62",
     date: "12/21",

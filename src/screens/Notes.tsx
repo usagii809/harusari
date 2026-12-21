@@ -16,7 +16,7 @@ export default function Notes({ onClose }: { onClose: () => void }) {
         <section key={r.version} className={`flex flex-col gap-2.5 rounded-2xl p-4 ${i === 0 ? "bg-lav" : "bg-white"}`}>
           <div className="flex items-baseline justify-between">
             <h2 className="flex items-center gap-2"><span className="text-lg font-bold">{r.version}</span><span className="text-[15px] font-bold">{r.title}</span></h2>
-            <span className="text-xs text-sub">{r.date}</span>
+            <span className="text-xs text-sub">{r.date}{r.time ? ` ${r.time}` : ""}</span>
           </div>
           <ul className="flex flex-col gap-2">
             {r.items.map((it, j) => (
