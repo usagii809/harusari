@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisOf, nextStop, swiped } from "./swipe";
+import { axisOf, lands, nextStop, swiped } from "./swipe";
 
 describe("밀어서 넘기기", () => {
   it("오늘은 목록 → 원형 → 일정 순서로 넘어가요", () => {
@@ -17,6 +17,13 @@ describe("밀어서 넘기기", () => {
     expect(axisOf(5, 5)).toBeNull();
     expect(axisOf(20, 15)).toBe("v");
     expect(axisOf(-30, 10)).toBe("h");
+  });
+  it("탭은 40% 넘게 밀거나 튕기면 넘어가고, 되돌리면 제자리예요", () => {
+    expect(lands(200, 0, 390)).toBe(true);
+    expect(lands(150, 0, 390)).toBe(false);
+    expect(lands(60, 0.6, 390)).toBe(true);
+    expect(lands(250, -0.6, 390)).toBe(false);
+    expect(lands(-50, 1, 390)).toBe(false);
   });
   it("멀리 밀거나 짧아도 빠르게 밀면 넘어가요", () => {
     expect(swiped(80, 900, 70)).toBe(true);

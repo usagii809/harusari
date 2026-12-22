@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.74",
+    date: "12/22",
+    time: "21:02",
+    title: "손가락을 따라 넘어가요",
+    items: [
+      { tag: "변경", text: "옆으로 밀면 옆 화면이 손가락을 따라 같이 나와요. 절반만 밀면 절반만 보이고, 되돌리면 제자리로 가요" },
+      { tag: "변경", text: "오늘 화면에서 목록 · 원형을 바꿀 때는 아래 카드만 움직여요" },
+      { tag: "변경", text: "챙기기 · 분류 고치기에서 뒤로 밀면 앞 화면이 뒤에 보여요" }
+    ]
+  },
+  {
     version: "v0.12.73",
     date: "12/22",
     time: "20:44",

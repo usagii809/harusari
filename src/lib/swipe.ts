@@ -25,5 +25,9 @@ export function axisOf(dx: number, dy: number): "h" | "v" | null {
   return Math.abs(dx) > Math.abs(dy) * 1.5 ? "h" : "v";
 }
 
-/** 놓았을 때 넘길 만큼 밀었는지: 충분히 멀리(far) 또는 짧아도 빠르게 (0.4px/ms) */
+/** 탭: 놓았을 때 넘어갈지. 40% 넘게 밀었거나 그쪽으로 빠르게 튕기면 넘어가고, 되돌리듯 튕기면 제자리 (v는 px/ms) */
+export const lands = (dist: number, v: number, width: number) =>
+  dist > 0 && v > -0.3 && (dist >= width * 0.4 || (dist >= 20 && v >= 0.3));
+
+/** 뒤로 가기: 놓았을 때 넘길 만큼 밀었는지: 충분히 멀리(far) 또는 짧아도 빠르게 (0.4px/ms) */
 export const swiped = (dist: number, ms: number, far: number) => dist >= far || (dist >= 30 && dist / Math.max(1, ms) >= 0.4);

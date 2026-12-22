@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { settle } from "./lib/auto";
 import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
 import { isKey } from "./lib/plans";
 import { keepPushAlive } from "./lib/push";
 import { update, useData } from "./lib/store";
-import { nextStop, type Tab, type TodayView } from "./lib/swipe";
+import { type Tab, type TodayView } from "./lib/swipe";
 import { useSync } from "./lib/syncState";
 import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable } from "./lib/version";
 import Login, { Splash } from "./screens/Login";
@@ -17,7 +17,7 @@ import Me from "./screens/Me";
 import LogSheet, { type LogTarget } from "./screens/LogSheet";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
-import { slideIn, useSwipeTabs } from "./ui/useSwipe";
+import { usePager } from "./ui/usePager";
 
 /** 오늘 타임라인 보기: 목록 / 원형 (v0.9.53). 버튼으로 고른 것만 이 기기에 기억해요 (밀어서 지나간 건 기억 안 해요, v0.12) */
 const VIEW_KEY = "harusari:todayView";
@@ -86,25 +86,15 @@ function Main() {
   const [tab, setTab] = useState<Tab>("today");
   const [view, setView] = useState<TodayView>(savedView);
   const pickView = (v: TodayView) => {
-    setView(v);
+    pager.go({ tab: "today", view: v });
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* 기억 못 해도 괜찮아요 */ }
   };
   // 옆으로 밀어 넘기기 (v0.12, 12/22 탱이): 오늘 목록 → 원형 → 일정 → 목표 → 돌아보기 → 나
   const main = useRef<HTMLElement>(null);
-  const slid = useRef<1 | -1 | null>(null);
-  useSwipeTabs(main, (dir) => {
-    const s = nextStop(tab, view, dir);
-    if (!s) return;
-    slid.current = dir;
+  const pager = usePager(main, tab, view, (s) => {
     setTab(s.tab);
     if (s.view) setView(s.view);
   });
-  useLayoutEffect(() => {
-    if (slid.current === null) return;
-    window.scrollTo(0, 0);
-    slideIn(main.current, slid.current);
-    slid.current = null;
-  }, [tab, view]);
   const [log, setLog] = useState<LogTarget | null>(null);
   const [notes, setNotes] = useState(false);
   const [planDate, setPlanDate] = useState<string | undefined>();
@@ -173,19 +163,38 @@ function Main() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
-      <main ref={main} className="safe-top flex-1 px-5 pb-28">
-        {tab === "today" && <Today onLog={setLog} view={view} onView={pickView} wake={wake} onWoke={() => setWake(false)} />}
-        {tab === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
-        {tab === "goals" && <Goals />}
-        {tab === "review" && <Review />}
-        {tab === "me" && <Me onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined)} />}
+      <main ref={main} className="flex flex-1 flex-col">
+        {/* 미는 동안엔 옆 탭도 같이 그려요. key가 탭이라 넘어간 뒤에도 그 화면이 그대로 이어져요 */}
+        {(pager.peek && pager.peek.tab !== tab ? [tab, pager.peek.tab] : [tab]).map((t) => {
+          const cur = t === tab;
+          return (
+            <div key={t} aria-hidden={!cur || undefined} className={cur ? "flex-1 overflow-x-clip" : "pointer-events-none fixed inset-0 z-10 overflow-hidden"}>
+              <div data-pane={cur ? "cur" : "next"} className="safe-top mx-auto max-w-md px-5 pb-28">
+                {t === "today" && (
+                  <Today
+                    onLog={setLog}
+                    view={cur ? view : pager.peek?.view ?? view}
+                    peekView={cur && pager.peek?.tab === "today" ? pager.peek.view : undefined}
+                    onView={pickView}
+                    wake={wake}
+                    onWoke={() => setWake(false)}
+                  />
+                )}
+                {t === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
+                {t === "goals" && <Goals />}
+                {t === "review" && <Review />}
+                {t === "me" && <Me onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined)} />}
+              </div>
+            </div>
+          );
+        })}
       </main>
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white">
         <div className="mx-auto grid max-w-md grid-cols-5">
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => { if (t.id === "today" && tab !== "today") setView(savedView()); setTab(t.id); }}
+              onClick={() => { pager.flush(); if (t.id === "today" && tab !== "today") setView(savedView()); setTab(t.id); }}
               aria-current={tab === t.id ? "page" : undefined}
               className={`relative h-14 text-[13px] ${tab === t.id ? "font-bold text-accent" : "text-sub"}`}
             >

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { SWATCHES, WIDGET_SLOTS, allCats, newCatId, setCats } from "../lib/categories";
 import { useData } from "../lib/store";
 import type { Category, Sub } from "../lib/types";
-import { useSwipeBack } from "../ui/useSwipe";
+import { Layer } from "../ui/parts";
 
 // 분류 · 세부 관리 (v0.7.0, 시안 "하루살이 화면 시안" → Categories.dc.html)
 // - 목록: 손잡이를 끌어 순서 바꾸기 · 위에서 8개가 위젯 버튼 · + 분류 추가 · 숨긴 분류 다시 보이기
@@ -18,13 +18,7 @@ export default function Categories({ onClose }: { onClose: () => void }) {
   const [fresh, setFresh] = useState<string | null>(null); // 방금 추가한 분류: 이름 칸을 바로 열어요
   const editing = edit ? list.find((c) => c.id === edit) : undefined;
 
-  useEffect(() => { window.scrollTo(0, 0); }, [edit]);
-
   const back = () => { setEdit(null); setFresh(null); };
-  // 왼쪽 끝에서 밀면 한 단계 뒤로 (고치기 → 분류 관리 → 나)
-  const box = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  useSwipeBack(box, editing ? back : onClose, editing ? inner : box);
 
   const add = () => {
     const visible = list.filter((c) => !c.hidden);
@@ -38,15 +32,17 @@ export default function Categories({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div ref={box} className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label="분류 관리">
-      <div ref={inner} className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5 pb-6">
-        {editing ? (
+    <>
+      <Layer label="분류 관리" onBack={onClose}>
+        <List list={list} onClose={onClose} onOpen={setEdit} onAdd={add} />
+      </Layer>
+      {/* 고치기는 위에 한 장 더 겹쳐요: 왼쪽 끝에서 밀면 뒤에 분류 관리가 보여요 */}
+      {editing && (
+        <Layer label="분류 고치기" onBack={back}>
           <Edit key={editing.id} c={editing} autoFocus={fresh === editing.id} onBack={back} />
-        ) : (
-          <List list={list} onClose={onClose} onOpen={setEdit} onAdd={add} />
-        )}
-      </div>
-    </div>
+        </Layer>
+      )}
+    </>
   );
 }
 

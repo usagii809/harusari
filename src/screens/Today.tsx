@@ -22,7 +22,7 @@ function Left() {
 }
 
 /** wake: 아침 8시 알림을 눌러 왔어요 (일어났어요를 대신 눌러줘요, v0.10 탱이 #32). 하고 나면 onWoke */
-export default function Today({ onLog, view, onView, wake = false, onWoke }: { onLog: (t: LogTarget) => void; view: TodayView; onView: (v: TodayView) => void; wake?: boolean; onWoke?: () => void }) {
+export default function Today({ onLog, view, peekView, onView, wake = false, onWoke }: { onLog: (t: LogTarget) => void; view: TodayView; peekView?: TodayView; onView: (v: TodayView) => void; wake?: boolean; onWoke?: () => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const [pickSleep, setPickSleep] = useState(false);
@@ -44,6 +44,16 @@ export default function Today({ onLog, view, onView, wake = false, onWoke }: { o
   // 목록은 지금 줄이 가운데쯤 보이게 맞춰요 (v0.10.67). 화면을 열 때 · 목록으로 바꿀 때 · 앱을 다시 볼 때 · 지금 줄이 바뀔 때만
   // (지난 기록을 보는 중에 저절로 움직이지 않게 매 분마다는 안 해요)
   const listRef = useRef<HTMLDivElement>(null);
+  const listBox = useRef<HTMLDivElement>(null);
+  // 옆으로 미는 동안엔 목록 · 원형을 같이 그려요 (peekView = 옆에서 나오는 쪽, v0.12.74)
+  const showList = view === "list" || peekView === "list";
+  const showRing = view === "ring" || peekView === "ring";
+  // 옆에서 나오는 목록은 넘어간 뒤와 같은 높이로 (화면 높이 - 위 자리 - 아래 탭 자리 7rem, 적어도 220px)
+  useLayoutEffect(() => {
+    const el = listBox.current;
+    if (!el) return;
+    el.style.height = view === "list" ? "" : `${Math.max(220, window.innerHeight - (el.parentElement!.getBoundingClientRect().top + window.scrollY) - 112)}px`;
+  }, [view, showList]);
   const nowRow = past ? -1 : rows.reduce((at, r, i) => (r.start <= now ? i : at), -1);
   const nowStart = nowRow < 0 ? 0 : rows[nowRow].start;
   useLayoutEffect(() => {
@@ -59,7 +69,7 @@ export default function Today({ onLog, view, onView, wake = false, onWoke }: { o
     toNow();
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
-  }, [view, nowStart, past, day]);
+  }, [showList, nowStart, past, day]);
   const sleepBtn = sleepButton(blocks, now);
   // 잘 거예요를 잘못 눌렀을 때: 8초 동안 "되돌리기" (v0.10.63, 탱이 #1)
   const [undo, setUndo] = useState<Block[] | null>(null);
@@ -159,7 +169,9 @@ export default function Today({ onLog, view, onView, wake = false, onWoke }: { o
         </div>
         <button onClick={() => onLog(past ? { kind: "new", day } : { kind: "new" })} className="min-h-11 text-sm font-medium text-accent">+ 기록 추가</button>
       </div>
-      {view === "ring" ? (
+      <div className={`relative flex flex-col ${view === "list" ? "min-h-0 flex-[1_1_220px]" : ""}`}>
+      {showRing && (
+        <div key="ring" data-view={view === "ring" ? "cur" : "next"} className={view === "ring" ? "" : "absolute inset-x-0 top-0"}>
         <Card className="px-3.5">
           <DayRing
             items={timeline}
@@ -168,9 +180,11 @@ export default function Today({ onLog, view, onView, wake = false, onWoke }: { o
             onPick={(it) => onLog(it.kind === "block" ? { kind: "edit", id: it.block.id, ...(past ? { day } : {}) } : { kind: "range", start: it.start, end: it.end })}
           />
         </Card>
-      ) : (
-      // 목록 카드는 화면에 남은 높이까지만 (fit-screen). 페이지는 안 움직이고 카드 안만 스크롤돼요. 자리가 모자라면 220px은 지켜요
-      <div className="flex min-h-0 flex-[1_1_220px] flex-col">
+        </div>
+      )}
+      {/* 목록 카드는 화면에 남은 높이까지만 (fit-screen). 페이지는 안 움직이고 카드 안만 스크롤돼요. 자리가 모자라면 220px은 지켜요 */}
+      {showList && (
+      <div key="list" ref={listBox} data-view={view === "list" ? "cur" : "next"} className={`flex flex-col ${view === "list" ? "min-h-0 flex-1" : "absolute inset-x-0 top-0"}`}>
       <Card ref={listRef} className="min-h-0 overflow-y-auto overscroll-contain px-3.5 py-1.5">
         {timeline.length === 0 && <div className={`py-6 text-center text-sm text-sub ${rows.length ? "border-b border-[#EFECE5]" : ""}`}>아직 기록이 없어요</div>}
         {rows.map((it, i) => {
@@ -239,6 +253,7 @@ export default function Today({ onLog, view, onView, wake = false, onWoke }: { o
       </Card>
       </div>
       )}
+      </div>
       {pickSleep && <SleepPick onClose={() => setPickSleep(false)} />}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </div>
