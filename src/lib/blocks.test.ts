@@ -337,3 +337,16 @@ describe("지금 뒤에 미리 적은 기록 (v0.10.65)", () => {
     expect(sleepButton([blk("s", at(23), at(24), "sleep")], at(8))).toBe("pick");
   });
 });
+
+describe("진행 중 평가 (v0.12)", () => {
+  const now = new Date(2026, 11, 22, 20, 2).getTime();
+  const start = new Date(2026, 11, 22, 20, 0).getTime();
+  const cur = { id: "x", start, end: null, cat: "work", memo: "", rating: "good" as const };
+  it("시작하자마자 다른 분류로 바꾸면 평가를 떼요", () => {
+    expect(switchTo([cur], "read", now)[0].rating).toBeUndefined();
+    expect(startAt([cur], "read", start, now)[0].rating).toBeUndefined();
+  });
+  it("끝나도 평가는 남아요", () => {
+    expect(stopRunning([cur], now + 3_600_000)[0].rating).toBe("good");
+  });
+});

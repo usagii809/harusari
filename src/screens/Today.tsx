@@ -10,6 +10,7 @@ import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
 import { Wheel, type LogTarget } from "./LogSheet";
+import type { TodayView } from "../lib/swipe";
 import type { Block } from "../lib/types";
 
 /** 오늘 남은 시간 "1:55:32" (초까지, 1초마다 이 부분만 다시 그려요, v0.9.49) */
@@ -21,18 +22,10 @@ function Left() {
 }
 
 /** wake: 아침 8시 알림을 눌러 왔어요 (일어났어요를 대신 눌러줘요, v0.10 탱이 #32). 하고 나면 onWoke */
-export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogTarget) => void; wake?: boolean; onWoke?: () => void }) {
+export default function Today({ onLog, view, onView, wake = false, onWoke }: { onLog: (t: LogTarget) => void; view: TodayView; onView: (v: TodayView) => void; wake?: boolean; onWoke?: () => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const [pickSleep, setPickSleep] = useState(false);
-  // 타임라인 보기: 목록 / 원형 (v0.9.53). 이 기기에 기억해요
-  const [view, setView] = useState<"list" | "ring">(() => {
-    try { return localStorage.getItem("harusari:todayView") === "ring" ? "ring" : "list"; } catch { return "list"; }
-  });
-  const pickView = (v: "list" | "ring") => {
-    setView(v);
-    try { localStorage.setItem("harusari:todayView", v); } catch { /* 기억 못 해도 괜찮아요 */ }
-  };
   const now = useNow();
   const today = startOfDay(now);
   // 보고 있는 날: null = 오늘 (자정이 지나면 새 오늘로 넘어가요). ‹ › 로 지난 날 기록을 볼 수 있어요 (v0.11)
@@ -159,7 +152,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
         <h2 className="text-[17px] font-bold">{!past ? "오늘 기록" : day === addDays(today, -1) ? "어제 기록" : "기록"}</h2>
         <div className="ml-2 mr-auto flex self-center rounded-full bg-[#EFECE5] p-0.5 text-[13px]" role="tablist">
           {(["list", "ring"] as const).map((v) => (
-            <button key={v} role="tab" aria-selected={view === v} onClick={() => pickView(v)} className={`min-h-7 rounded-full px-2.5 ${view === v ? "bg-white font-bold shadow-sm" : "text-sub"}`}>
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => onView(v)} className={`min-h-7 rounded-full px-2.5 ${view === v ? "bg-white font-bold shadow-sm" : "text-sub"}`}>
               {v === "list" ? "목록" : "원형"}
             </button>
           ))}
@@ -239,7 +232,7 @@ export default function Today({ onLog, wake = false, onWoke }: { onLog: (t: LogT
                 <span className={`block text-[15px] font-medium ${later ? "text-[#77736B]" : ""}`}>{label(b.cat, b.sub)}</span>
                 {b.memo && <span className="block truncate text-xs text-sub">{b.memo}</span>}
               </span>
-              <span className={`shrink-0 text-xs ${b.end === null && !past ? "font-bold text-accent" : "text-sub"}`}>{b.end === null ? (past ? "이어져요" : "지금") : ratingLabel(b.rating)}</span>
+              <span className={`shrink-0 text-xs ${b.end === null && !past ? "font-bold text-accent" : "text-sub"}`}>{b.end === null ? [past ? "이어져요" : "지금", ratingLabel(b.rating)].filter(Boolean).join(" · ") : ratingLabel(b.rating)}</span>
             </button>
           );
         })}

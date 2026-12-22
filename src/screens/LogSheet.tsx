@@ -364,29 +364,31 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const range = sel ? `${hm(sel.start)}–${sel.end === null ? "지금" : hm(sel.end, ds)}` : "";
   /** 지금을 걸친 칸이면 지금 하는 일로 시작 + 끝 예정 */
   const isCross = !!sel && crossLo !== null && sel.end !== null && sel.start < planFrom && sel.end > recEnd;
-  /** 아직 안 온 시간이면 평가는 안 물어요 */
-  const showRating = !!sel && !isCross && !(isToday && sel.end !== null && sel.end > recEnd);
+  /** 시작한 일이면 진행 중이어도 평가할 수 있어요 (v0.12). 아직 안 온 시간이면 안 물어요 */
+  const showRating = !!sel && !(isToday && sel.start >= planFrom);
   const save = () => {
     if (!sel?.cat) return;
     const name = label(sel.cat, sel.sub);
     const memo = sel.memo.trim();
+    const rating = showRating ? sel.rating : undefined;
     if (isCross && sel.end !== null) {
       const until = sel.end;
       if (sel.editId) {
         // 고치던 기록을 늘린 거면 그 칸(같은 id)을 시작부터 지금 하는 일로 (v0.9.47)
         const id = sel.editId;
-        const nb = withSub({ id, start: sel.start, end: null, until, cat: sel.cat, memo, ...(sel.rating ? { rating: sel.rating } : {}) }, sel.sub);
+        const nb = withSub({ id, start: sel.start, end: null, until, cat: sel.cat, memo, ...(rating ? { rating } : {}) }, sel.sub);
         setBlocks((bs) => place(bs.filter((b) => b.id !== id), [nb], Date.now()));
       } else {
         setBlocks((bs) => {
           const next = startAt(bs, sel.cat, sel.start, Date.now(), sel.sub, memo);
-          return next.map((b) => (b.end === null ? { ...b, until } : b));
+          return next.map((b) => (b.end === null ? { ...b, until, ...(rating ? { rating } : {}) } : b));
         });
       }
-      return finish(`${name} 시작했어요 · ${hm(until, ds)}까지`);
+      // 이미 하고 있던 일을 고친 거면 (평가 · 비고) "시작했어요"가 아니라 "저장했어요"
+      return finish(editing?.end === null ? `${name} 저장했어요` : `${name} 시작했어요 · ${hm(until, ds)}까지`);
     }
     const b = withSub(
-      { id: sel.editId ?? newId(), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(sel.rating ? { rating: sel.rating } : {}) },
+      { id: sel.editId ?? newId(), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(rating ? { rating } : {}) },
       sel.sub
     );
     setBlocks((bs) => place(bs, [b], Date.now()));
@@ -394,6 +396,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   };
   const remove = () => {
     if (!sel?.editId) return;
+    if (!confirm(`${range} ${label(editing?.cat ?? sel.cat, editing ? editing.sub : sel.sub)} 기록을 지울까요? 지우면 되돌릴 수 없어요`)) return;
     const id = sel.editId;
     setBlocks((bs) => bs.filter((x) => x.id !== id));
     finish(`${range} 기록을 지웠어요`);
@@ -668,13 +671,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                   ))}
                 </div>
               )}
-              <input
-                aria-label="비고"
-                value={sel.memo}
-                onChange={(e) => patch({ memo: e.target.value })}
-                placeholder="예) 유튜브 지식인사이드 · 경제 편"
-                className="h-[46px] rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong"
-              />
+              <MemoBox value={sel.memo} onChange={(memo) => patch({ memo })} />
               {showRating && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}
               {showRating && <div className="grid grid-cols-4 gap-1.5">
                 {RATINGS.map((r) => (
@@ -712,6 +709,34 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     </Sheet>
     {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </>
+  );
+}
+
+const MEMO_MIN = 76; // 두 줄쯤
+const MEMO_MAX = 172; // 여섯 줄쯤. 더 길면 칸 안에서 스크롤
+
+/** 비고 칸: 쓰는 만큼 아래로 늘어나요 (v0.12, 12/22 탱이) */
+function MemoBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const top = el.scrollTop;
+    el.style.height = `${MEMO_MIN}px`; // 줄어들 때도 맞게 다시 재요
+    const h = el.scrollHeight + 2; // 위아래 테두리
+    el.style.height = `${Math.max(MEMO_MIN, Math.min(MEMO_MAX, h))}px`;
+    el.style.overflowY = h > MEMO_MAX ? "auto" : "hidden";
+    el.scrollTop = top;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      aria-label="비고"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="설명을 입력하세요"
+      className="block w-full shrink-0 resize-none rounded-[10px] border border-[#D9D4C9] bg-white px-3 py-2.5 text-[15px] leading-6 outline-none focus:border-lavStrong"
+    />
   );
 }
 

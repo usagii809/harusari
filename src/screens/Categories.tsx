@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { SWATCHES, WIDGET_SLOTS, allCats, newCatId, setCats } from "../lib/categories";
 import { useData } from "../lib/store";
 import type { Category, Sub } from "../lib/types";
+import { useSwipeBack } from "../ui/useSwipe";
 
 // 분류 · 세부 관리 (v0.7.0, 시안 "하루살이 화면 시안" → Categories.dc.html)
 // - 목록: 손잡이를 끌어 순서 바꾸기 · 위에서 8개가 위젯 버튼 · + 분류 추가 · 숨긴 분류 다시 보이기
@@ -19,6 +20,12 @@ export default function Categories({ onClose }: { onClose: () => void }) {
 
   useEffect(() => { window.scrollTo(0, 0); }, [edit]);
 
+  const back = () => { setEdit(null); setFresh(null); };
+  // 왼쪽 끝에서 밀면 한 단계 뒤로 (고치기 → 분류 관리 → 나)
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useSwipeBack(box, editing ? back : onClose, editing ? inner : box);
+
   const add = () => {
     const visible = list.filter((c) => !c.hidden);
     const used = new Set(visible.map((c) => c.color));
@@ -31,10 +38,10 @@ export default function Categories({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label="분류 관리">
-      <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5 pb-6">
+    <div ref={box} className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label="분류 관리">
+      <div ref={inner} className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5 pb-6">
         {editing ? (
-          <Edit key={editing.id} c={editing} autoFocus={fresh === editing.id} onBack={() => { setEdit(null); setFresh(null); }} />
+          <Edit key={editing.id} c={editing} autoFocus={fresh === editing.id} onBack={back} />
         ) : (
           <List list={list} onClose={onClose} onOpen={setEdit} onAdd={add} />
         )}
@@ -199,7 +206,10 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
     setSubs((s) => [...s, { id, name: "새 세부" }]);
     setFocusSub(id);
   };
-  const hideSub = (id: string) => setSubs((s) => s.map((x) => (x.id === id ? { ...x, hidden: true } : x)));
+  const hideSub = (id: string) => {
+    if (!confirm(`${c.subs.find((s) => s.id === id)?.name ?? "이"} 세부를 지울까요? 이미 적은 기록은 그대로 남아요`)) return;
+    setSubs((s) => s.map((x) => (x.id === id ? { ...x, hidden: true } : x)));
+  };
   const showSub = (id: string) => setSubs((s) => {
     const it = s.find((x) => x.id === id);
     if (!it) return s;

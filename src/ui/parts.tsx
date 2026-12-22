@@ -1,5 +1,6 @@
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useRef, type ReactNode } from "react";
 import { cat } from "../lib/categories";
+import { useSwipeBack } from "./useSwipe";
 
 export function Dot({ id, size = 8 }: { id: string; size?: number }) {
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: cat(id).color }} />;
@@ -21,10 +22,12 @@ export function Bar({ pct, color }: { pct: number; color: string }) {
   );
 }
 
-/** 화면 전체를 덮는 창 (빠른 입력 · 업데이트 내역) */
+/** 화면 전체를 덮는 창 (빠른 입력 · 업데이트 내역). 왼쪽 끝에서 밀면 닫혀요 (v0.12) */
 export function Sheet({ title, onClose, children, right }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useSwipeBack(box, onClose);
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={box} className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label={title}>
       <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5">
         <div className="flex min-h-11 items-center justify-between">
           <button onClick={onClose} className="min-h-11 pr-4 text-[15px] text-accent">닫기</button>

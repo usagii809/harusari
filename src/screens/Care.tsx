@@ -28,6 +28,7 @@ import { setCare, useData, useNow } from "../lib/store";
 import { hm } from "../lib/time";
 import type { CareItem, Pill } from "../lib/types";
 import { Card } from "../ui/parts";
+import { useSwipeBack } from "../ui/useSwipe";
 
 // 챙기기: 영양제 · 식물 물 주기 (v0.9.0, 나 → 챙기기 · 알림을 누르면 ?care=항목 id / plant 로 열려요)
 // - 영양제: 시간마다 하나하나 체크 (v0.10.69, 먹은 시각은 안 남겨요. 정한 시각 전에 먹어도 되고, 그 시간 걸 다 먹었으면 알림이 안 와요)
@@ -48,6 +49,10 @@ export default function Care({ focus, onClose }: { focus?: string; onClose: () =
   const pills = list.filter((c) => c.kind === "pill");
   const plants = list.filter((c) => c.kind === "plant");
   const plantBox = useRef<HTMLElement>(null);
+  // 왼쪽 끝에서 밀면 한 단계 뒤로 (고치기 → 챙기기 → 나)
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useSwipeBack(box, edit ? () => setEdit(null) : onClose, edit ? inner : box);
 
   // 알림에서 왔으면 그 칸으로
   useEffect(() => {
@@ -63,8 +68,8 @@ export default function Care({ focus, onClose }: { focus?: string; onClose: () =
   const editing = edit?.kind === "edit" ? care.find((c) => c.id === edit.id) : undefined;
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label="챙기기">
-      <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5 pb-6">
+    <div ref={box} className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label="챙기기">
+      <div ref={inner} className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5 pb-6">
         {edit ? (
           <EditItem key={edit.kind === "edit" ? edit.id : `new-${edit.type}`} item={editing} type={edit.kind === "new" ? edit.type : editing?.kind ?? "pill"} onBack={() => setEdit(null)} />
         ) : (
@@ -391,7 +396,10 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
                   last={i === pills.length - 1}
                   autoFocus={focusPill === p.id}
                   onRename={(v) => setPillRows((ps) => ps.map((x) => (x.id === p.id ? { ...x, name: v } : x)))}
-                  onRemove={() => setPillRows((ps) => ps.filter((x) => x.id !== p.id))}
+                  onRemove={() => {
+                    if (p.name.trim() && !confirm(`${p.name.trim()} 영양제를 지울까요?`)) return;
+                    setPillRows((ps) => ps.filter((x) => x.id !== p.id));
+                  }}
                 />
               ))}
             </div>

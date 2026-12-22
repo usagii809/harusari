@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { settle } from "./lib/auto";
 import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
 import { isKey } from "./lib/plans";
 import { keepPushAlive } from "./lib/push";
 import { update, useData } from "./lib/store";
+import { nextStop, type Tab, type TodayView } from "./lib/swipe";
 import { useSync } from "./lib/syncState";
 import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable } from "./lib/version";
 import Login, { Splash } from "./screens/Login";
@@ -16,8 +17,13 @@ import Me from "./screens/Me";
 import LogSheet, { type LogTarget } from "./screens/LogSheet";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
+import { slideIn, useSwipeTabs } from "./ui/useSwipe";
 
-type Tab = "today" | "schedule" | "goals" | "review" | "me";
+/** 오늘 타임라인 보기: 목록 / 원형 (v0.9.53). 버튼으로 고른 것만 이 기기에 기억해요 (밀어서 지나간 건 기억 안 해요, v0.12) */
+const VIEW_KEY = "harusari:todayView";
+const savedView = (): TodayView => {
+  try { return localStorage.getItem(VIEW_KEY) === "ring" ? "ring" : "list"; } catch { return "list"; }
+};
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "오늘" },
   { id: "schedule", label: "일정" },
@@ -78,6 +84,27 @@ function Main() {
   /** 아침 8시 알림을 눌러 왔어요 (오늘 화면이 일어났어요를 대신 누르고 끄면 false) */
   const [wake, setWake] = useState(false);
   const [tab, setTab] = useState<Tab>("today");
+  const [view, setView] = useState<TodayView>(savedView);
+  const pickView = (v: TodayView) => {
+    setView(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* 기억 못 해도 괜찮아요 */ }
+  };
+  // 옆으로 밀어 넘기기 (v0.12, 12/22 탱이): 오늘 목록 → 원형 → 일정 → 목표 → 돌아보기 → 나
+  const main = useRef<HTMLElement>(null);
+  const slid = useRef<1 | -1 | null>(null);
+  useSwipeTabs(main, (dir) => {
+    const s = nextStop(tab, view, dir);
+    if (!s) return;
+    slid.current = dir;
+    setTab(s.tab);
+    if (s.view) setView(s.view);
+  });
+  useLayoutEffect(() => {
+    if (slid.current === null) return;
+    window.scrollTo(0, 0);
+    slideIn(main.current, slid.current);
+    slid.current = null;
+  }, [tab, view]);
   const [log, setLog] = useState<LogTarget | null>(null);
   const [notes, setNotes] = useState(false);
   const [planDate, setPlanDate] = useState<string | undefined>();
@@ -146,8 +173,8 @@ function Main() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
-      <main className="safe-top flex-1 px-5 pb-28">
-        {tab === "today" && <Today onLog={setLog} wake={wake} onWoke={() => setWake(false)} />}
+      <main ref={main} className="safe-top flex-1 px-5 pb-28">
+        {tab === "today" && <Today onLog={setLog} view={view} onView={pickView} wake={wake} onWoke={() => setWake(false)} />}
         {tab === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
         {tab === "goals" && <Goals />}
         {tab === "review" && <Review />}
@@ -158,7 +185,7 @@ function Main() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => { if (t.id === "today" && tab !== "today") setView(savedView()); setTab(t.id); }}
               aria-current={tab === t.id ? "page" : undefined}
               className={`relative h-14 text-[13px] ${tab === t.id ? "font-bold text-accent" : "text-sub"}`}
             >

@@ -201,6 +201,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
   };
   const restore = async (f?: File) => {
     if (!f) return;
+    if (!confirm("지금 있는 기록이 모두 백업 파일 내용으로 바뀌어요. 불러올까요?")) return;
     setMsg(importJson(await f.text()) ? "불러왔어요" : "이 파일은 읽을 수 없어요");
   };
 
@@ -221,7 +222,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
           {picMenu && (
             <div className="absolute left-0 top-[62px] z-10 flex w-28 flex-col overflow-hidden rounded-xl bg-white text-[14px] shadow-lg">
               <button onClick={() => pic.current?.click()} className="min-h-11 border-b border-[#EFECE5] px-3 text-left">사진 바꾸기</button>
-              <button onClick={() => { update((d) => { const n = { ...d }; delete n.photo; return n; }); setPicMenu(false); }} className="min-h-11 px-3 text-left text-accent">사진 지우기</button>
+              <button onClick={() => { if (!confirm("프로필 사진을 지울까요?")) return; update((d) => { const n = { ...d }; delete n.photo; return n; }); setPicMenu(false); }} className="min-h-11 px-3 text-left text-accent">사진 지우기</button>
             </div>
           )}
           <input ref={pic} type="file" accept="image/*" className="hidden" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
@@ -262,7 +263,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업</div>
         <button onClick={backup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
         <button onClick={() => file.current?.click()} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>백업 파일 불러오기</span><span className="text-sub">{msg || "›"}</span></button>
-        <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => restore(e.target.files?.[0])} />
+        <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
       </Card>
 
       <Card className="overflow-hidden">

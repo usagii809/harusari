@@ -107,6 +107,9 @@ export const withSub = (b: Block, sub = ""): Block => {
   return sub ? { ...rest, sub } : rest;
 };
 
+/** 다른 분류로 바꾸면 앞 분류에 준 평가는 떼요 (진행 중에도 평가할 수 있어서, v0.12) */
+const unrated = ({ rating: _r, ...b }: Block): Block => b;
+
 /** "지금 하는 일"을 바꿔요: 진행 중인 칸을 지금(5분 반올림)에 끝내고 새로 시작 */
 export function switchTo(blocks: Block[], cat: string, now: number, memo = ""): Block[] {
   const cur = running(blocks);
@@ -114,7 +117,7 @@ export function switchTo(blocks: Block[], cat: string, now: number, memo = ""): 
   if (cur) {
     if (cur.cat === cat) return blocks;
     // 시작한 지 5분이 안 됐으면 그 칸의 분류만 바꿔요 (잘못 눌렀을 때). 세부는 분류에 딸려서 같이 지워요
-    if (t <= cur.start) return blocks.map((b) => (b.id === cur.id ? withSub({ ...b, cat, memo }) : b));
+    if (t <= cur.start) return blocks.map((b) => (b.id === cur.id ? withSub({ ...unrated(b), cat, memo }) : b));
   } else {
     t = floorStep(now);
   }
@@ -137,7 +140,7 @@ export function startAt(blocks: Block[], cat: string, t: number, now: number, su
     const same = cur.cat === cat && (cur.sub ?? "") === sub;
     if (same && t >= cur.start) return blocks;
     if (t <= cur.start) {
-      const nb = withSub({ ...cur, start: t, cat, memo: cur.cat === cat ? cur.memo : memo }, sub);
+      const nb = withSub({ ...(cur.cat === cat ? cur : unrated(cur)), start: t, cat, memo: cur.cat === cat ? cur.memo : memo }, sub);
       return place(blocks.filter((b) => b.id !== cur.id), [nb], now);
     }
   }
