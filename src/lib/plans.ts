@@ -142,6 +142,44 @@ export function hitsBlock(p: Plan, blocks: Block[], now: number): boolean {
   });
 }
 
+const MIN = 60_000;
+const SHORTEST = 10 * MIN; // 시간 일정은 10분부터 (occAt · 일정 창과 같게)
+
+/**
+ * 빠른 입력 타임라인에서 끌어 옮길 수 있는 회차인지 (v0.12.80).
+ * 반복 일정은 다른 날까지 바뀌고, 이미 시작했거나 자정을 넘기는 건 손잡이가 화면에 없어서 일정 창으로만 고쳐요
+ */
+export const canDrag = (o: Occ, from: number, dayEnd: number): boolean =>
+  !o.plan.allDay && o.plan.repeat === "none" && !o.plan.slot && o.start >= from && o.end <= dayEnd;
+
+/**
+ * 끌 수 있는 범위 [위, 아래]: 지금부터 그날 끝까지, 앞뒤에 이미 적은 기록은 못 넘어요 (일정 창에서 겹치면 저장을 막는 것과 같게).
+ * 처음부터 겹쳐 있던 기록은 안 봐요 (기록이 이겨서 그대로 둬도 돼요)
+ */
+export function dragRoom(o: Occ, blocks: Block[], from: number, dayEnd: number, now: number): [number, number] {
+  let lo = from;
+  let hi = dayEnd;
+  for (const b of blocks) {
+    const end = b.end ?? Math.max(now, b.until ?? 0);
+    if (end <= o.start) lo = Math.max(lo, end);
+    else if (b.start >= o.end) hi = Math.min(hi, b.start);
+  }
+  return [Math.min(lo, o.start), Math.max(hi, o.end)];
+}
+
+/** 손잡이 하나를 t로 옮긴 시작 · 끝 (반대쪽은 그대로, 10분보다 짧아지지 않게) */
+export function dragEdge(o: { start: number; end: number }, edge: "start" | "end", t: number, [lo, hi]: [number, number]): { start: number; end: number } {
+  return edge === "start"
+    ? { start: Math.max(lo, Math.min(t, o.end - SHORTEST)), end: o.end }
+    : { start: o.start, end: Math.min(hi, Math.max(t, o.start + SHORTEST)) };
+}
+
+/** 한 번짜리 시간 일정의 시각 · 길이만 바꾸기 */
+export function retime(p: Plan, start: number, end: number): Plan {
+  const d = new Date(start);
+  return { ...p, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, minutes: Math.round((end - start) / MIN) };
+}
+
 /** 달력에 찍을 표시: 그 달 각 날짜의 일정 (종일 · 시간 개수) */
 export function monthMarks(plans: Plan[], keys: string[]): Map<string, { allDay: Occ[]; timed: number }> {
   const m = new Map<string, { allDay: Occ[]; timed: number }>();

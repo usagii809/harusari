@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.80",
+    date: "12/24",
+    time: "08:56",
+    title: "일정도 끌어서 옮겨요",
+    items: [
+      { tag: "신규", text: "기록 추가에서 일정을 누르면 손잡이를 끌어 시간을 바꿀 수 있어요" },
+      { tag: "변경", text: "고른 일정을 한 번 더 누르면 일정 고치기가 열려요" },
+      { tag: "수정", text: "타임라인에서 잘려 보이는 일정에 끝나는 시각이 나와요" }
+    ]
+  },
+  {
     version: "v0.12.79",
     date: "12/24",
     time: "08:46",

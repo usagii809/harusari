@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block, Plan } from "./types";
-import { addKey, diffDays, hitsBlock, isKey, keyOf, monthGrid, occStartOn, parseKey, plansOn, spanDays, upcoming } from "./plans";
+import { addKey, canDrag, diffDays, dragEdge, dragRoom, hitsBlock, isKey, keyOf, monthGrid, occStartOn, parseKey, plansOn, retime, spanDays, upcoming } from "./plans";
 
 const P = (p: Partial<Plan> & { id: string; date: string }): Plan => ({ title: p.id, allDay: true, repeat: "none", memo: "", ...p });
 
@@ -114,5 +114,40 @@ describe("일정이 기록과 겹치는지 (v0.10.65)", () => {
     const weekly = { date: "2026-12-14", repeat: "weekly" as const };
     expect(hitsBlock(p("10:00", 60, weekly), [b(t(10, 0, 14), t(11, 0, 14))], now)).toBe(false);
     expect(hitsBlock(p("10:00", 60, weekly), [b(t(10), t(11))], now)).toBe(true);
+  });
+});
+
+describe("타임라인에서 일정 끌기 (v0.12.80)", () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 24, h, m).getTime();
+  const de = new Date(2026, 11, 25).getTime();
+  const plan = P({ id: "y", date: "2026-12-24", allDay: false, time: "12:00", minutes: 180, remind: true, cat: "etc" });
+  const occ = (p: Plan) => plansOn([p], "2026-12-24").timed[0];
+  const B = (start: number, end: number | null, more: Partial<Block> = {}): Block => ({ id: String(start), start, end, cat: "work", memo: "", ...more });
+
+  it("반복 · 이미 시작한 · 자정을 넘기는 일정은 못 끌어요", () => {
+    expect(canDrag(occ(plan), at(8, 55), de)).toBe(true);
+    expect(canDrag(occ({ ...plan, repeat: "weekly" }), at(8, 55), de)).toBe(false);
+    expect(canDrag(occ(plan), at(12, 5), de)).toBe(false);
+    expect(canDrag(occ({ ...plan, time: "23:00" }), at(8, 55), de)).toBe(false);
+    expect(canDrag(occ({ ...plan, time: "21:00" }), at(8, 55), de)).toBe(true); // 24:00에 딱 끝남
+  });
+  it("앞뒤 기록은 못 넘고, 처음부터 겹친 기록은 안 봐요", () => {
+    const now = at(8, 52);
+    expect(dragRoom(occ(plan), [], at(8, 55), de, now)).toEqual([at(8, 55), de]);
+    expect(dragRoom(occ(plan), [B(at(8), null, { until: at(10) }), B(at(16), at(17))], at(8, 55), de, now)).toEqual([at(10), at(16)]);
+    expect(dragRoom(occ(plan), [B(at(13), at(14))], at(8, 55), de, now)).toEqual([at(8, 55), de]);
+  });
+  it("한쪽만 움직이고 10분보다 짧아지지 않아요", () => {
+    const o = occ(plan);
+    const room: [number, number] = [at(10), at(16)];
+    expect(dragEdge(o, "start", at(11, 30), room)).toEqual({ start: at(11, 30), end: at(15) });
+    expect(dragEdge(o, "start", at(9), room).start).toBe(at(10));
+    expect(dragEdge(o, "start", at(15, 30), room).start).toBe(at(14, 50));
+    expect(dragEdge(o, "end", at(18), room).end).toBe(at(16));
+    expect(dragEdge(o, "end", at(11), room).end).toBe(at(12, 10));
+  });
+  it("시각 · 길이만 바뀌어요", () => {
+    expect(retime(plan, at(9, 5), at(14, 30))).toEqual({ ...plan, time: "09:05", minutes: 325 });
+    expect(retime(plan, at(21), de).minutes).toBe(180);
   });
 });
