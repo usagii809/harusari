@@ -178,6 +178,20 @@ export function roomAt(blocks: Block[], t: number, now: number): [number, number
   return [lo, hi];
 }
 
+/**
+ * 빠른 입력에서 지금 선 바로 아래(다음 5분 칸 + 10분까지)를 골랐으면 "지금부터"로 봐요 (v0.12.78, 12/23 탱이).
+ * 5분 한 줄이 6px라 손가락으로 지금 칸을 딱 집기 어려워서, 12:15에 새로 적으려 해도 12:20부터 잡혔어요.
+ * 지금부터 시작할 수 없으면 null: 끝 예정이 있거나 이번 칸에 막 시작한 지금 하는 일, 그 사이에 이미 적은 기록
+ */
+export function nearNow(blocks: Block[], t: number, now: number): number | null {
+  if (t < floorStep(now) || t >= ceilStep(now) + 2 * STEP) return null;
+  const s = startBase(blocks, now);
+  const blocked = blocks.some((b) =>
+    b.end === null ? (b.until ?? 0) > now || b.start >= s : b.end > s && b.start <= Math.max(s, t)
+  );
+  return blocked ? null : s;
+}
+
 /** from ~ to 사이 빈 칸들 (지금 이후는 빼요). 지금 하는 일은 지금까지 채운 걸로 봐요 */
 export function gapsIn(blocks: Block[], from: number, to: number, now: number): [number, number][] {
   const end = Math.min(to, Math.max(from, floorStep(now)));

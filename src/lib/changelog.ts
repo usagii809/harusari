@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.78",
+    date: "12/23",
+    time: "12:26",
+    title: "지금부터 바로 기록하기",
+    items: [{ tag: "수정", text: "기록 추가에서 지금 선 바로 아래를 누르거나 끌면 5분 뒤가 아니라 지금부터 잡혀요" }],
+  },
+  {
     version: "v0.12.77",
     date: "12/23",
     time: "10:00",

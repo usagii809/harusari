@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, roomAt, running, startAt, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, place, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { keyOf, plansOn } from "../lib/plans";
 import { setBlocks, useData, useNow } from "../lib/store";
@@ -20,6 +20,7 @@ import PlanSheet from "./PlanSheet";
 // - 저장하면 창이 닫히고 오늘 화면에서 "저장했어요" 알림이 떠요 (v0.10.58, 탱이 #19. 예전엔 창이 그대로라 몰아 쓰기 좋았지만 저장됐는지 헷갈렸어요)
 // - 끌어서 새 칸 고르기는 오른쪽 위 "추가"를 누른 뒤에만 (v0.8.34). 그 전엔 타임라인 안을 끌어도 화면이 스크롤돼요.
 //   한 번 누르기(빈 시간 · 기록 · 일정) · 손잡이 끌기는 언제나 돼요. 끌어서 고르면 추가 모드는 저절로 꺼져요
+// - 지금 선 바로 아래를 누르거나 거기서 끌면 지금부터 잡혀요 (v0.12.78, blocks.ts nearNow)
 // - 지금 뒤 시간도 고를 수 있고, 그것도 그냥 기록으로 저장돼요 (v0.10.65, 탱이. v0.8.34 ~ v0.10.64엔 예약이라는 일정이었어요).
 //   합계 · 목표 · 정각 알림은 지금까지만 세고, 시작 시각이 되면 지금 하는 일 + 끝 예정이 돼요 (blocks.ts startDue).
 //   타임라인에서는 분류 색을 연하게 해서 이어진 칸으로 그려요 (v0.10, 탱이 #6). 일정 탭에는 안 나와요
@@ -96,8 +97,10 @@ function initialWin(day: number, sel: Sel | null, now: number): [number, number]
 }
 
 export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: (msg?: string) => void }) {
-  const { blocks, plans, cats: catList0 } = useData();
+  const { blocks: stored, plans, cats: catList0 } = useData();
   const now = useNow(30_000);
+  // 끝 예정이 막 지난 일은 저절로 정리되기(20초마다) 전에도 끝난 걸로 봐요. 안 그러면 그 끝부터 새로 고를 수 없어요 (v0.12.78)
+  const blocks = useMemo(() => startDue(stored, now), [stored, now]);
   const [first] = useState(() => opening(target, blocks, Date.now()));
   const [day, setDay] = useState(first.day);
   const [sel, setSel] = useState<Sel | null>(first.sel);
@@ -275,9 +278,11 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     // 기록 위에서 시작한 끌기는 새 칸을 만들지 않아요 (그 기록을 고치려면 한 번 누르기)
     d.moved = true; // 끌었으면 손을 떼도 "한 번 누르기"로 치지 않아요
     if (!adding) return; // 추가 모드 밖에서는 스크롤이에요
-    const rm = room(tAt(d.anchor));
+    // 지금 선 바로 아래에서 아래로 끌면 지금부터 (v0.12.78)
+    const from = (isToday && rr > d.anchor ? nearNow(blocks, tAt(d.anchor), now) : null) ?? tAt(d.anchor);
+    const rm = room(from);
     if (!rm) return;
-    const s = Math.max(rm[0], tAt(Math.min(d.anchor, rr)));
+    const s = Math.max(rm[0], Math.min(from, tAt(rr)));
     const en = Math.min(rm[1], tAt(Math.max(d.anchor, rr) + 1));
     if (en > s) {
       setSel(forceCross({ start: s, end: en, ...d.keep }));
@@ -302,8 +307,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       setWheel(null);
       setAdding(false);
     };
+    const exact = tAt(d.r);
+    // 지금 선 바로 아래를 누르면 지금부터 한 시간 (v0.12.78). 일정이 있는 자리면 아래에서 일정을 열어요
+    const near = isToday && exact > now && !futurePlans.some((x) => x.start <= exact && exact < x.end) ? nearNow(blocks, exact, now) : null;
+    if (near !== null) {
+      const next = blocks.reduce((m, b) => (b.start > near && b.start < m ? b.start : m), de);
+      if (next > near) return pick(blank(near, Math.min(next, near + HOUR)));
+    }
     if (isToday && t >= planFrom) {
-      const exact = tAt(d.r);
       // 끝 예정까지 이어진 지금 하는 일의 뒷부분을 누르면 그 기록 고치기
       const run = running(blocks);
       if (run?.until && exact < run.until) return pickBlock(run.id);
@@ -491,7 +502,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             })}
             {/* 지금 뒤 (연한 보라 바탕) */}
             {isToday && planFrom < win[1] && planFrom < de && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#F9F7FD]" style={{ top: yOf(planFrom) }} />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#F9F7FD]" style={{ top: yOf(now) }} />
             )}
             {futurePlans.map((o) => {
               const top = yOf(Math.max(o.start, planFrom));
