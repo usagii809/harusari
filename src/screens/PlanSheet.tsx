@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { cat as catOf, visibleCats } from "../lib/categories";
+import { cat as catOf, subsOf, visibleCats } from "../lib/categories";
 import { frequentCats, newId } from "../lib/blocks";
 import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey } from "../lib/plans";
 import { setPlans, useData, useNow } from "../lib/store";
 import { dateShort } from "../lib/time";
 import type { Plan, Repeat } from "../lib/types";
 import { Card, Dot, Sheet, Switch } from "../ui/parts";
+import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
 
 export type PlanTarget = { kind: "new"; date: string } | { kind: "edit"; id: string };
@@ -70,6 +71,8 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   const [repeat, setRepeat] = useState<Repeat>(editing?.repeat ?? "none");
   const [remind, setRemind] = useState(editing ? !!editing.remind : true);
   const [cat, setCat] = useState(editing?.cat ?? "");
+  const [sub, setSub] = useState(editing?.sub ?? "");
+  const [allCats, setAllCats] = useState(false);
   const [memo, setMemo] = useState(editing?.memo ?? "");
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
 
@@ -83,11 +86,16 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
     else setTime(`${pad(Math.floor(v / 60))}:${pad(v % 60)}`);
   };
 
-  // 자주 쓰는 분류부터. 처음에 골라져 있던 분류는 맨 앞 (열자마자 보이게, 누를 때는 자리가 안 바뀌어요)
+  // 분류: 자주 쓰는 순서로 7개 + 더 보기 (빠른 입력과 같게). 숨긴 분류도 골라져 있으면 보여요
   const [catIds] = useState(() => {
     const ids = frequentCats(blocks, Date.now(), visibleCats().map((c) => c.id).filter((id) => id !== "sleep"));
-    return editing?.cat ? [editing.cat, ...ids.filter((id) => id !== editing.cat)] : ids;
+    return editing?.cat && !ids.includes(editing.cat) ? [...ids, editing.cat] : ids;
   });
+  const top = catIds.slice(0, 7);
+  if (cat && !top.includes(cat)) top[6] = cat;
+  const catList = allCats ? catIds : top;
+  const subs = cat ? subsOf(cat, sub) : [];
+  const pickCat = (id: string) => { setCat(cat === id ? "" : id); setSub(""); };
 
   const end = endDate && endDate > date ? endDate : date;
   const span = isKey(date) && isKey(end) ? diffDays(date, end) + 1 : 1;
@@ -124,7 +132,7 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
       memo: memo.trim(),
       ...(allDay
         ? span > 1 ? { endDate: end } : {}
-        : { time, minutes, ...(remind ? { remind: true } : {}), ...(cat ? { cat } : {}) })
+        : { time, minutes, ...(remind ? { remind: true } : {}), ...(cat ? { cat, ...(sub ? { sub } : {}) } : {}) })
     };
     setPlans((ps) => (editing ? ps.map((x) => (x.id === p.id ? p : x)) : [...ps, p]));
     onClose();
@@ -164,45 +172,7 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
           value={date}
           onChange={(v) => { setDate(v); if (!endDate || endDate < v) setEndDate(v); }}
         />
-        {allDay ? (
-          <DateRow label="끝 날짜" value={end} min={date} onChange={setEndDate} />
-        ) : (
-          <div>
-            <div className={row}>
-              <span>시간</span>
-              <span className="flex items-center gap-1.5">
-                {(["start", "end"] as const).map((k) => (
-                  <span key={k} className="flex items-center gap-1.5">
-                    {k === "end" && <span aria-hidden className="text-sub">–</span>}
-                    <button
-                      onClick={() => setWheel(wheel === k ? null : k)}
-                      aria-expanded={wheel === k}
-                      aria-label={`${k === "start" ? "시작" : "끝"} ${k === "start" ? time : `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`}`}
-                      className={`h-11 rounded-[10px] px-3 font-medium ${wheel === k ? "bg-lavStrong text-white" : "bg-lav text-ink"}`}
-                    >
-                      {k === "start" ? time : `${nextDay ? "다음 날 " : ""}${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`}
-                    </button>
-                  </span>
-                ))}
-              </span>
-            </div>
-            {wheel && (
-              <div className="flex flex-col gap-3 px-4 pb-3.5">
-                <div key={wheel} className="relative flex h-[132px] justify-center gap-2">
-                  <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
-                  <Wheel label={wheel === "end" ? "끝 시" : "시작 시"} items={HOURS} index={Math.floor(wheelMin / 60)} onChange={(h) => setWheelMin(h * 60 + (wheelMin % 60))} />
-                  <div className="relative flex items-center text-[22px] font-bold">:</div>
-                  <Wheel label={wheel === "end" ? "끝 분" : "시작 분"} items={MINS} index={wheelMin % 60} onChange={(m) => setWheelMin(wheelMin - (wheelMin % 60) + m)} />
-                </div>
-                <div className="chips flex justify-between gap-1 overflow-x-auto">
-                  {LENGTHS.map((m) => (
-                    <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] ${minutes === m ? "bg-lavStrong font-bold text-white" : "bg-lav text-lavInk"}`}>{lenKo(m)}</button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {allDay && <DateRow label="끝 날짜" value={end} min={date} onChange={setEndDate} />}
         <PickRow label="반복" value={REPEATS.find((r) => r.id === repeat)?.label ?? ""}>
           <select aria-label="반복" value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)} className={cover}>
             {REPEATS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
@@ -216,36 +186,78 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         )}
       </Card>
 
-      <Card className="divide-y divide-[#EFECE5] overflow-hidden">
+      {/* 빠른 입력(LogSheet) 아래 카드와 같은 모양 · 순서 (v0.12.76, 탱이) */}
+      <Card className="flex flex-col gap-2.5 p-3">
         {!allDay && (
-          <div className="flex flex-col gap-2.5 pb-3.5 pt-3.5">
-            <div className="px-4 text-[15px]">분류</div>
-            <div className="chips flex gap-1.5 overflow-x-auto px-4">
-              {catIds.map((id) => (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {(["start", "end"] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setWheel(wheel === k ? null : k)}
+                  aria-pressed={wheel === k}
+                  className={`flex h-14 flex-col items-start justify-center gap-px whitespace-nowrap rounded-xl px-3.5 ${wheel === k ? "border-2 border-lavStrong bg-[#F7F4FD]" : "border border-line bg-white"}`}
+                >
+                  <span className="text-xs text-sub">{k === "start" ? "시작" : `${nextDay ? "다음 날 " : ""}끝 · ${lenKo(minutes)}`}</span>
+                  <span className="text-[22px] font-bold leading-tight">{k === "start" ? time : `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`}</span>
+                </button>
+              ))}
+            </div>
+            {wheel && (
+              <>
+                <div key={wheel} className="relative flex h-[132px] justify-center gap-2">
+                  <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
+                  <Wheel label={wheel === "end" ? "끝 시" : "시작 시"} items={HOURS} index={Math.floor(wheelMin / 60)} onChange={(h) => setWheelMin(h * 60 + (wheelMin % 60))} />
+                  <div className="relative flex items-center text-[22px] font-bold">:</div>
+                  <Wheel label={wheel === "end" ? "끝 분" : "시작 분"} items={MINS} index={wheelMin % 60} onChange={(m) => setWheelMin(wheelMin - (wheelMin % 60) + m)} />
+                </div>
+                <div className="chips flex justify-between gap-1 overflow-x-auto">
+                  {LENGTHS.map((m) => (
+                    <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] text-lavInk ${minutes === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>{lenKo(m)}</button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="grid grid-cols-4 gap-1.5">
+              {catList.map((id) => (
                 <button
                   key={id}
-                  onClick={() => setCat(cat === id ? "" : id)}
+                  onClick={() => pickCat(id)}
                   aria-pressed={cat === id}
-                  className={`flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm ${cat === id ? "bg-lavStrong font-bold text-white" : "bg-lav text-ink"}`}
+                  className={`flex h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-white px-0.5 text-[13px] tracking-tight ${cat === id ? "border-2 border-lavStrong font-bold" : "border border-line"}`}
                 >
                   <Dot id={id} />{catOf(id).name}
                 </button>
               ))}
+              {catIds.length > 7 && (
+                <button onClick={() => setAllCats(!allCats)} className="h-[42px] rounded-[10px] border border-dashed border-line bg-white text-[13px] text-sub">
+                  {allCats ? "접기" : "더 보기"}
+                </button>
+              )}
             </div>
-          </div>
+            {subs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="w-[30px] text-[13px] text-sub">세부</span>
+                {subs.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => setSub(sub === s.id ? "" : s.id)}
+                    aria-pressed={sub === s.id}
+                    className={`min-h-8 rounded-full px-3 text-[13px] ${sub === s.id ? "border-2 border-lavStrong bg-lav" : "border border-line bg-white"}`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
-        <label className={`${row} gap-4`}>
-          <span className="shrink-0">메모</span>
-          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="장소 · 준비물" className="h-[52px] min-w-0 flex-1 bg-transparent text-right text-[15px] outline-none placeholder:text-[#B9B4A9]" />
-        </label>
-      </Card>
-
-      <div className="mt-auto flex flex-col gap-2 pt-2 pb-2">
-        <button onClick={save} disabled={!!problem} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-          {problem || "저장"}
+        <MemoBox label="메모" placeholder="메모" value={memo} onChange={setMemo} />
+        <button onClick={save} disabled={!!problem} className="h-[52px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
+          {problem || "저장하기"}
         </button>
         {editing && <button onClick={remove} className="min-h-11 text-sm text-sub">이 일정 지우기</button>}
-      </div>
+      </Card>
     </Sheet>
   );
 }

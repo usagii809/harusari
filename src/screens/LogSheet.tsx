@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { catMemos, clip, endOf, frequentCats, gapsIn, newId, place, roomAt, running, startAt, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
@@ -6,6 +6,7 @@ import { keyOf, plansOn } from "../lib/plans";
 import { setBlocks, useData, useNow } from "../lib/store";
 import type { Block, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
+import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
 import PlanSheet from "./PlanSheet";
 
@@ -664,7 +665,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                       key={m}
                       onClick={() => patch({ memo: sel.memo === m ? "" : m })}
                       aria-pressed={sel.memo === m}
-                      className={`min-h-8 max-w-full truncate rounded-full px-3 text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}
+                      className={`min-h-8 max-w-[160px] truncate rounded-full px-3 text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}
                     >
                       {m}
                     </button>
@@ -709,33 +710,5 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     </Sheet>
     {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </>
-  );
-}
-
-const MEMO_MIN = 76; // 두 줄쯤
-const MEMO_MAX = 172; // 여섯 줄쯤. 더 길면 칸 안에서 스크롤
-
-/** 비고 칸: 쓰는 만큼 아래로 늘어나요 (v0.12, 12/22 탱이) */
-function MemoBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const top = el.scrollTop;
-    el.style.height = `${MEMO_MIN}px`; // 줄어들 때도 맞게 다시 재요
-    const h = el.scrollHeight + 2; // 위아래 테두리
-    el.style.height = `${Math.max(MEMO_MIN, Math.min(MEMO_MAX, h))}px`;
-    el.style.overflowY = h > MEMO_MAX ? "auto" : "hidden";
-    el.scrollTop = top;
-  }, [value]);
-  return (
-    <textarea
-      ref={ref}
-      aria-label="비고"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder="설명을 입력하세요"
-      className="block w-full shrink-0 resize-none rounded-[10px] border border-[#D9D4C9] bg-white px-3 py-2.5 text-[15px] leading-6 outline-none focus:border-lavStrong"
-    />
   );
 }

@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.76",
+    date: "12/23",
+    time: "09:50",
+    title: "일정도 기록처럼 적어요",
+    items: [
+      { tag: "변경", text: "일정 추가 · 고치기의 시간 · 분류 · 메모가 기록 화면과 같은 모양이에요" },
+      { tag: "신규", text: "일정에서도 세부를 고를 수 있어요" },
+      { tag: "신규", text: "비고 · 메모를 x 버튼으로 한 번에 지울 수 있어요" },
+      { tag: "변경", text: "긴 비고 추천은 짧게 줄여서 보여요" }
+    ]
+  },
+  {
     version: "v0.12.75",
     date: "12/23",
     time: "09:44",
