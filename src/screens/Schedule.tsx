@@ -56,11 +56,11 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const marks = useMemo(() => monthMarks(plans, grid), [plans, grid]);
   const day = useMemo(() => plansOn(plans, sel), [plans, sel]);
-  // 다가오는 일정: 오늘부터 60일, 위에 보이는 날 일정은 빼고
-  const next = useMemo(() => {
-    const shown = new Set([...day.allDay, ...day.timed].map((o) => `${o.plan.id}@${o.startKey}`));
-    return upcoming(plans, today, now, 60, 30).filter((o) => !shown.has(`${o.plan.id}@${o.startKey}`)).slice(0, 6);
-  }, [plans, today, now, day]);
+  // 다가오는 일정: 고른 날과 상관없이 날짜순. 오늘을 볼 때만 위 목록과 겹치는 오늘 것을 빼고 내일부터
+  const next = useMemo(
+    () => upcoming(plans, sel === today ? addKey(today, 1) : today, now, 60, 6),
+    [plans, today, now, sel],
+  );
 
   const thisMonth = `${month.y}-${String(month.m + 1).padStart(2, "0")}`;
   const moveMonth = (d: number) => setMonth(({ y, m }) => { const t = new Date(y, m + d, 1); return { y: t.getFullYear(), m: t.getMonth() }; });

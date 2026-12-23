@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.77",
+    date: "12/23",
+    time: "10:00",
+    title: "다가오는 일정 순서 바로잡기",
+    items: [{ tag: "수정", text: "다른 날짜를 눌러도 다가오는 일정에서 그날 일정이 빠지지 않고 날짜순으로 보여요" }],
+  },
+  {
     version: "v0.12.76",
     date: "12/23",
     time: "09:50",
