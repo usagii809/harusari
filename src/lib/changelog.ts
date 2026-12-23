@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.79",
+    date: "12/24",
+    time: "08:46",
+    title: "일어났어요 바로잡기",
+    items: [
+      { tag: "수정", text: "한 번 일어난 뒤에는 일어났어요가 다시 나오지 않고, 저장된 기상 시간도 바뀌지 않아요" },
+      { tag: "신규", text: "일어났어요를 잘못 눌렀을 때 8초 동안 되돌릴 수 있어요" },
+      { tag: "수정", text: "잔 시간을 고를 때 아침에 적은 기록 뒤의 빈 시간은 수면으로 채우지 않아요" },
+      { tag: "수정", text: "자정을 넘긴 수면의 기상 시간을 앞당기면 그대로 바뀌어요" }
+    ]
+  },
+  {
     version: "v0.12.78",
     date: "12/23",
     time: "12:26",

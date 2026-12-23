@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { settle } from "./lib/auto";
 import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
-import { isKey } from "./lib/plans";
+import { isKey, keyOf } from "./lib/plans";
 import { keepPushAlive } from "./lib/push";
 import { update, useData } from "./lib/store";
 import { type Tab, type TodayView } from "./lib/swipe";
@@ -113,7 +113,7 @@ function Main() {
       if (q.has("care")) { setTab("me"); setLog(null); setCare(q.get("care") ?? ""); }
       else if (q.has("log")) setLog({ kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) });
       else if (isKey(plan)) { setPlanDate(plan); setTab("schedule"); }
-      else if (isKey(wakeKey)) { setTab("today"); setLog(null); setWake(true); }
+      else if (isKey(wakeKey)) { setTab("today"); setLog(null); setWake(wakeKey === keyOf(Date.now())); } // 지난 날 알림이면 오늘 화면만
     };
     if (location.search) {
       open(location.search);

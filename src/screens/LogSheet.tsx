@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, place, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { keyOf, plansOn } from "../lib/plans";
 import { setBlocks, useData, useNow } from "../lib/store";
@@ -49,7 +49,7 @@ const fromBlock = (b: Block, keepId: boolean): Sel => ({
   start: b.start, end: b.end === null && b.until ? b.until : b.end, cat: b.cat, sub: b.sub ?? "", memo: b.memo, rating: b.rating, ...(keepId ? { editId: b.id } : {})
 });
 
-/** 기록 하나를 그날 안에서 고를 때: 날을 넘는 칸(밤 수면)은 그날 부분만 새 칸으로 (저장하면 겹친 부분만 바뀌어요) */
+/** 기록 하나를 그날 안에서 고를 때: 날을 넘는 칸(밤 수면)은 그날 부분만 새 칸으로 (저장하면 그날 부분만 바뀌어요) */
 function selOf(b: Block, ds: number): Sel {
   const de = endOfDay(ds);
   if (b.end === null && b.until && b.until > de) b = { ...b, until: de };
@@ -403,7 +403,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       { id: sel.editId ?? newId(), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(rating ? { rating } : {}) },
       sel.sub
     );
-    setBlocks((bs) => place(bs, [b], Date.now()));
+    const over = sel.overId;
+    setBlocks((bs) => (over ? replaceDay(bs, over, ds, de, b, Date.now()) : place(bs, [b], Date.now())));
     finish(`${range} ${name} 저장했어요`);
   };
   const remove = () => {

@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, wakeUp } from "../lib/blocks";
-import { addDays, dateKo, durKo, endOfDay, floorStep, hm, startOfDay, STEP } from "../lib/time";
+import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, WAKE_TO, wakeUp, wokeAt } from "../lib/blocks";
+import { addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
 import { keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
@@ -11,6 +11,7 @@ import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
 import { Wheel } from "../ui/Wheel";
 import { type LogTarget } from "./LogSheet";
+import { useSync } from "../lib/syncState";
 import type { TodayView } from "../lib/swipe";
 import type { Block } from "../lib/types";
 
@@ -72,29 +73,39 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [showList, nowStart, past, day]);
   const sleepBtn = sleepButton(blocks, now);
-  // 잘 거예요를 잘못 눌렀을 때: 8초 동안 "되돌리기" (v0.10.63, 탱이 #1)
-  const [undo, setUndo] = useState<Block[] | null>(null);
+  // 잘못 눌렀을 때: 8초 동안 "되돌리기" (잘 거예요 v0.10.63 탱이 #1, 일어났어요 v0.12.79)
+  const [undo, setUndo] = useState<{ blocks: Block[]; text: string } | null>(null);
   const undoTimer = useRef(0);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
+  const change = useCallback((text: string, fn: (b: Block[]) => Block[]) => {
+    const before = getData().blocks;
+    setBlocks(fn);
+    if (getData().blocks === before) return;
+    setUndo({ blocks: before, text });
+    clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
+  }, []);
+  const wakeNow = useCallback(() => change("기상 되돌리기", (b) => wakeUp(b, Date.now())), [change]);
   const onSleep = () => {
-    if (sleepBtn === "sleep") {
-      setUndo(getData().blocks);
-      clearTimeout(undoTimer.current);
-      undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
-      setBlocks((b) => switchTo(b, SLEEP, Date.now()));
-    }
-    else if (sleepBtn === "wake" || sleepBtn === "extend") setBlocks((b) => wakeUp(b, Date.now()));
-    else if (sleepBtn === "pick") setPickSleep(true);
+    // 화면이 잠깐 옛 상태일 수 있어서 누른 순간 기준으로 다시 봐요 (밤새 켜둔 화면 · 두 번 누르기)
+    const b = sleepButton(getData().blocks, Date.now());
+    if (b === "wake" && sleepBtn !== "sleep") wakeNow();
+    else if (b === "pick") setPickSleep(true);
+    else if (b === "sleep" && sleepBtn === "sleep") change("수면 시작 되돌리기", (x) => switchTo(x, SLEEP, Date.now()));
   };
-  // 아침 8시 알림 "일어나셨어요?"를 누르면: 수면 중이면 끝내고, 아침에 끝난 수면은 지금까지 늘리고, 없으면 잔 시각 고르기
+  // 아침 8시 알림 "일어나셨어요?"를 누르면: 수면 중이면 끝내고, 수면 기록이 없으면 잔 시각 고르기. 이미 일어났으면 그대로
+  // 처음 맞추는 중엔 기다려요 (다른 기기에서 적은 수면을 모르고 또 적지 않게)
+  const sync = useSync();
+  const ready = sync.status !== "loading" && sync.status !== "linking";
   useEffect(() => {
-    if (!wake) return;
+    if (!wake || !ready) return;
     setViewDay(null);
     onWoke?.();
+    if (new Date().getHours() >= WAKE_TO) return; // 늦게 누른 아침 알림이 낮잠 · 밤잠을 끝내지 않게
     const b = sleepButton(getData().blocks, Date.now());
-    if (b === "wake" || b === "extend") setBlocks((x) => wakeUp(x, Date.now()));
+    if (b === "wake") wakeNow();
     else if (b === "pick") setPickSleep(true);
-  }, [wake, onWoke]);
+  }, [wake, ready, onWoke, wakeNow]);
 
   return (
     <div className={`flex flex-col gap-3.5 pt-6 ${view === "list" ? "fit-screen" : ""}`}>
@@ -129,10 +140,10 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         {!past && <Bar pct={passed} color="#F4B39A" />}
         {!past && undo && (
           <button
-            onClick={() => { const snap = undo; setUndo(null); clearTimeout(undoTimer.current); setBlocks(() => snap); }}
+            onClick={() => { const snap = undo; setUndo(null); clearTimeout(undoTimer.current); setBlocks(() => snap.blocks); }}
             className="min-h-9 self-start text-[13px] font-medium text-accent"
           >
-            수면 시작 되돌리기
+            {undo.text}
           </button>
         )}
         {todayPlans.allDay.length > 0 && (
@@ -255,14 +266,14 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
       </div>
       )}
       </div>
-      {pickSleep && <SleepPick onClose={() => setPickSleep(false)} />}
+      {pickSleep && <SleepPick onSave={(from) => change("수면 기록 되돌리기", (b) => sleptFrom(b, from, Date.now()))} onClose={() => setPickSleep(false)} />}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </div>
   );
 }
 
-/** 잘 거예요를 깜빡한 날 아침 "일어났어요": 몇 시에 잤는지 고르면 그때 ~ 지금을 수면으로 (v0.9.56) */
-function SleepPick({ onClose }: { onClose: () => void }) {
+/** 잘 거예요를 깜빡한 날 아침 "일어났어요": 몇 시에 잤는지 고르면 그때 ~ 일어난 시각을 수면으로 (v0.9.56) */
+function SleepPick({ onSave, onClose }: { onSave: (from: number) => void; onClose: () => void }) {
   const { blocks } = useData();
   const now = useNow();
   const [lo, hi] = sleepRange(now);
@@ -270,8 +281,9 @@ function SleepPick({ onClose }: { onClose: () => void }) {
   const [t, setT] = useState(() => sleepGuess(blocks, Date.now()));
   const idx = Math.max(0, Math.min(times.length - 1, times.indexOf(t) < 0 ? times.length - 1 : times.indexOf(t)));
   const from = times[idx];
+  const end = wokeAt(blocks, from, now);
   const save = () => {
-    setBlocks((b) => sleptFrom(b, from, Date.now()));
+    onSave(from);
     onClose();
   };
   return (
@@ -283,9 +295,9 @@ function SleepPick({ onClose }: { onClose: () => void }) {
           <Wheel label="잔 시각" items={times.map((x) => hm(x))} index={idx} onChange={(i) => setT(times[i])} />
         </div>
         <div className="text-center text-sm text-sub">
-          {hm(from)} ~ {hm(floorStep(now))} · {durKo(floorStep(now) - from)}
+          {hm(from)} ~ {hm(end)} · {durKo(end - from)}
         </div>
-        <button onClick={save} className="mb-3 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장</button>
+        <button onClick={save} disabled={end <= from} className="mb-3 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-40">저장</button>
       </div>
     </div>
   );

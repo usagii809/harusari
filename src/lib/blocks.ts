@@ -341,42 +341,28 @@ export const WAKE_FROM = 4;
 export const WAKE_TO = 12;
 export const SLEEP = "sleep";
 
-/**
- * 아침에 이어 붙일 수 있는 수면: 마지막 기록이 오늘 04시 뒤에 끝난 수면이고 그 뒤로 아무 기록도 없을 때 (v0.10, 탱이 #32)
- * 아침 8시 알림으로 08:00까지 채웠는데 실제로는 08:15에 일어났을 때, 누른 시각까지 늘리려고
- */
-export function sleepToExtend(blocks: Block[], now: number): Block | null {
-  if (running(blocks)) return null;
-  const from = startOfDay(now) + WAKE_FROM * 3_600_000;
-  let last: Block | null = null;
-  for (const b of blocks) if (b.end !== null && b.start < now && (!last || (b.end as number) > (last.end as number))) last = b;
-  if (!last || last.cat !== SLEEP || (last.end as number) <= from || (last.end as number) >= floorStep(now)) return null;
-  return last;
-}
+/** 오늘 새벽 04시 (밤 기록과 아침 기록을 나누는 시각) */
+const dawn = (now: number) => startOfDay(now) + WAKE_FROM * 3_600_000;
 
 /**
  * 오늘 화면 맨 위 버튼 하나
  * - "wake": 수면이 지금 하는 일 → 누르면 지금 끝내요
- * - "extend": 아침에 끝난 수면 뒤로 아무 기록이 없어요 → 누르면 그 수면을 지금까지 늘려요 (v0.10)
- * - "pick": 아침인데 수면 기록이 없어요 → 잔 시각을 골라 그때 ~ 지금을 수면으로
+ * - "pick": 아침인데 간밤 수면 기록이 없어요 → 잔 시각을 골라 수면으로
  * - "sleep": 그 밖 → 누르면 수면을 지금 하는 일로 시작
- * - null: 아침인데 이미 일어난 기록이 있어요 (아침에 "잘 거예요"는 안 보여요)
+ * - null: 아침인데 오늘 끝난 수면이 있어요 = 이미 일어났어요. 저장된 기상 시각은 버튼으로 다시 안 바뀌어요 (v0.12.79)
+ *   어제 저녁에 끝난 낮잠은 간밤 수면으로 안 쳐요 (0시 뒤에 끝난 것만)
  */
-export function sleepButton(blocks: Block[], now: number): "wake" | "extend" | "pick" | "sleep" | null {
+export function sleepButton(blocks: Block[], now: number): "wake" | "pick" | "sleep" | null {
   if (running(blocks)?.cat === SLEEP) return "wake";
   const h = new Date(now).getHours();
   if (h < WAKE_FROM || h >= WAKE_TO) return "sleep";
-  if (sleepToExtend(blocks, now)) return "extend";
-  const since = startOfDay(now) + WAKE_FROM * 3_600_000 - 12 * 3_600_000;
-  const slept = blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > since && b.start < now);
-  return slept ? null : "pick";
+  const today = startOfDay(now);
+  return blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > today && b.start < now) ? null : "pick";
 }
 
-/** 일어났어요: 수면이 켜져 있으면 지금(5분 반올림)에 끝내요. 아침에 끝난 수면 뒤가 비어 있으면 지금(5분 내림)까지 늘려요 */
+/** 일어났어요: 켜져 있는 수면을 지금(5분 반올림)에 끝내요. 이미 끝난 수면은 안 건드려요 */
 export function wakeUp(blocks: Block[], now: number): Block[] {
-  if (running(blocks)?.cat === SLEEP) return stopRunning(blocks, now);
-  const s = sleepToExtend(blocks, now);
-  return s ? place(blocks, [{ ...s, end: floorStep(now) }], now) : blocks;
+  return running(blocks)?.cat === SLEEP ? stopRunning(blocks, now) : blocks;
 }
 
 /** 잔 시각 고르기의 범위: 전날 18:00 ~ 지금 5분 전 */
@@ -384,22 +370,48 @@ export function sleepRange(now: number): [number, number] {
   return [startOfDay(now) - 6 * 3_600_000, Math.max(startOfDay(now) - 6 * 3_600_000, floorStep(now) - STEP)];
 }
 
-/** 잔 시각 기본값: 오늘 04시 전 마지막으로 끝난 기록 끝, 없으면 전날 23:30 */
+/** 잔 시각 기본값: 오늘 04시 전 마지막으로 끝난 기록 끝, 없으면 전날 23:30. 밤에 켜둔 일이 있으면 그 시작보다는 뒤로 */
 export function sleepGuess(blocks: Block[], now: number): number {
   const [lo, hi] = sleepRange(now);
-  const cut = startOfDay(now) + WAKE_FROM * 3_600_000;
+  const cut = dawn(now);
   let t = -Infinity;
   for (const b of blocks) if (b.end !== null && b.end <= cut && b.end > t) t = b.end;
   if (t < lo) t = startOfDay(now) - 30 * 60_000;
+  const cur = running(blocks);
+  if (cur && cur.start < cut) t = Math.max(t, cur.start + STEP);
   return Math.max(lo, Math.min(hi, floorStep(t)));
 }
 
+/** 깜빡하고 잔 날 일어난 시각: 잔 뒤 아침(04시~)에 처음 적은 기록의 시작, 없으면 지금(5분 내림) (v0.12.79) */
+export function wokeAt(blocks: Block[], from: number, now: number): number {
+  const lo = Math.max(from, dawn(now));
+  return blocks.reduce((m, b) => (b.start >= lo && b.start < m ? b.start : m), floorStep(now));
+}
+
 /**
- * 깜빡하고 잔 날 아침 "일어났어요": from(잔 시각) ~ 지금의 빈 칸을 수면으로 채워요.
- * 그 전에 켜둔 지금 하는 일(밤에 켜두고 잔 휴식 같은)은 from에 끝내요. 아침에 켠 일은 그대로
+ * 깜빡하고 잔 날 아침 "일어났어요": from(잔 시각) ~ 일어난 시각(wokeAt)의 빈 칸을 수면으로 채워요.
+ * 그 전에 켜둔 지금 하는 일(밤에 켜두고 잔 휴식 같은)은 from에 끝내요. 아침에 적은 기록과 그 뒤 빈 시간은 그대로
  */
 export function sleptFrom(blocks: Block[], from: number, now: number): Block[] {
   const cur = running(blocks);
-  const b = cur && cur.start < from ? blocks.map((x) => (x.id === cur.id ? close(x, from) : x)) : blocks;
-  return fillGaps(b, from, floorStep(now), SLEEP, now);
+  // 잔 시각을 켜둔 일의 시작보다 앞으로 골라도, 밤에 켜둔 일이 아침까지 이어지지 않게 첫 칸만 남겨요
+  const b = cur && (cur.start < from || cur.start < dawn(now))
+    ? blocks.map((x) => (x.id === cur.id ? close(x, Math.max(from, x.start + STEP)) : x))
+    : blocks;
+  return fillGaps(b, from, wokeAt(b, from, now), SLEEP, now);
+}
+
+/**
+ * 날을 넘는 기록(밤 수면)의 그날(ds ~ de) 부분을 nb로 바꿔요 (v0.12.79). 전날 · 다음 날 부분은 남아요.
+ * 줄인 자리에 원래 기록이 남지 않게 그날 부분을 먼저 비워요 (기상 시각을 앞당겨도 수면이 그대로 남던 문제)
+ */
+export function replaceDay(blocks: Block[], id: string, ds: number, de: number, nb: Block, now: number): Block[] {
+  const rest = blocks.flatMap((b) => {
+    if (b.id !== id) return [b];
+    const out: Block[] = [];
+    if (b.start < ds) out.push(close(b, ds));
+    if (b.end === null ? now >= de : b.end > de) out.push({ ...b, id: out.length ? newId() : b.id, start: de });
+    return out;
+  });
+  return place(rest, [nb], now);
 }
