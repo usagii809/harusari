@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.75",
+    date: "12/23",
+    time: "09:44",
+    title: "일정 화면이 깔끔해졌어요",
+    items: [
+      { tag: "변경", text: "일정 추가 · 고치기를 한 줄에 하나씩, 카드 두 개로 정리했어요" },
+      { tag: "변경", text: "시작 · 끝 시각을 눌러 휠로 바로 골라요" },
+      { tag: "변경", text: "분류는 자주 쓰는 순서로 한 줄에 모았어요. 옆으로 넘기면 더 있어요" },
+      { tag: "수정", text: "날짜가 영어로 나오고 글자가 위로 붙던 문제" }
+    ]
+  },
+  {
     version: "v0.12.74",
     date: "12/22",
     time: "21:02",

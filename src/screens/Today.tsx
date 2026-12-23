@@ -9,7 +9,8 @@ import DayRing from "./DayRing";
 import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
 import { goalTitle } from "./Goals";
-import { Wheel, type LogTarget } from "./LogSheet";
+import { Wheel } from "../ui/Wheel";
+import { type LogTarget } from "./LogSheet";
 import type { TodayView } from "../lib/swipe";
 import type { Block } from "../lib/types";
 

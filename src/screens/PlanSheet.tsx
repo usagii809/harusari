@@ -1,22 +1,59 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cat as catOf, visibleCats } from "../lib/categories";
-import { newId } from "../lib/blocks";
-import { REPEATS, diffDays, hitsBlock, isKey, isTime, keyKo } from "../lib/plans";
+import { frequentCats, newId } from "../lib/blocks";
+import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey } from "../lib/plans";
 import { setPlans, useData, useNow } from "../lib/store";
+import { dateShort } from "../lib/time";
 import type { Plan, Repeat } from "../lib/types";
-import { Card, Dot, Sheet, Seg } from "../ui/parts";
+import { Card, Dot, Sheet, Switch } from "../ui/parts";
+import { Wheel } from "../ui/Wheel";
 
 export type PlanTarget = { kind: "new"; date: string } | { kind: "edit"; id: string };
 
 const LENGTHS = [30, 60, 90, 120, 180];
 const lenKo = (m: number) => (m < 60 ? `${m}분` : m % 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m / 60}시간`);
 
-const field = "h-[46px] w-full rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong";
+const pad = (n: number) => String(n).padStart(2, "0");
+const HOURS = Array.from({ length: 24 }, (_, i) => pad(i));
+const MINS = Array.from({ length: 60 }, (_, i) => pad(i));
+const DAY_MIN = 24 * 60;
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const dateKo = (key: string) => (isKey(key) ? dateShort(parseKey(key)) : "고르기");
+
+const row = "relative flex min-h-[52px] items-center justify-between gap-3 px-4 text-[15px]";
 /**
- * 날짜 · 시각 칸: 아이폰 사파리는 date · time 칸이 자기 폭을 고집해서 두 칸짜리 줄에서 밖으로 삐져나와요 (탱이 #6).
- * min-w-0 + appearance-none으로 칸 폭에 맞추고, 글자는 왼쪽으로
+ * 줄 전체를 덮는 투명한 칸: 글자는 우리가 한국어로 쓰고, 누르면 아이폰 고르기 창이 떠요 (v0.12.75).
+ * 아이폰 date 칸은 기기 언어를 따라 "Dec 28, 2026"으로 나오고 글자가 위로 붙어서 직접 보여주지 않아요
  */
-const dtField = `${field} block min-w-0 appearance-none text-left [&::-webkit-date-and-time-value]:text-left`;
+const cover = "absolute inset-0 h-full w-full min-w-0 cursor-pointer appearance-none opacity-0";
+
+/** 이름 · 값 한 줄. children에 cover 칸을 넣으면 줄을 눌러 골라요 */
+function PickRow({ label, value, children }: { label: string; value: string; children: ReactNode }) {
+  return (
+    <label className={`${row} focus-within:bg-[#FAF8F4]`}>
+      <span>{label}</span>
+      <span className="flex items-center gap-1.5 text-sub">{value}<span aria-hidden className="text-lg leading-none text-[#B9B4A9]">›</span></span>
+      {children}
+    </label>
+  );
+}
+
+function DateRow({ label, value, min, onChange }: { label: string; value: string; min?: string; onChange: (v: string) => void }) {
+  return (
+    <PickRow label={label} value={dateKo(value)}>
+      <input
+        type="date"
+        aria-label={label}
+        value={value}
+        min={min}
+        onChange={(e) => onChange(e.target.value)}
+        // 노트북 브라우저는 달력 그림을 눌러야만 열려서 직접 열어요
+        onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* 아이폰은 저절로 열려요 */ } }}
+        className={cover}
+      />
+    </PickRow>
+  );
+}
 
 /** 일정 추가 · 고치기 */
 export default function PlanSheet({ target, onClose }: { target: PlanTarget; onClose: () => void }) {
@@ -34,6 +71,23 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   const [remind, setRemind] = useState(editing ? !!editing.remind : true);
   const [cat, setCat] = useState(editing?.cat ?? "");
   const [memo, setMemo] = useState(editing?.memo ?? "");
+  const [wheel, setWheel] = useState<"start" | "end" | null>(null);
+
+  const startMin = toMin(time);
+  const endMin = (startMin + minutes) % DAY_MIN;
+  const nextDay = startMin + minutes > DAY_MIN;
+  const wheelMin = wheel === "end" ? endMin : startMin;
+  /** 시작을 옮기면 길이는 그대로, 끝을 옮기면 길이가 바뀌어요 (끝이 시작보다 앞이면 다음 날) */
+  const setWheelMin = (v: number) => {
+    if (wheel === "end") setMinutes((v - startMin + DAY_MIN) % DAY_MIN || DAY_MIN);
+    else setTime(`${pad(Math.floor(v / 60))}:${pad(v % 60)}`);
+  };
+
+  // 자주 쓰는 분류부터. 처음에 골라져 있던 분류는 맨 앞 (열자마자 보이게, 누를 때는 자리가 안 바뀌어요)
+  const [catIds] = useState(() => {
+    const ids = frequentCats(blocks, Date.now(), visibleCats().map((c) => c.id).filter((id) => id !== "sleep"));
+    return editing?.cat ? [editing.cat, ...ids.filter((id) => id !== editing.cat)] : ids;
+  });
 
   const end = endDate && endDate > date ? endDate : date;
   const span = isKey(date) && isKey(end) ? diffDays(date, end) + 1 : 1;
@@ -51,6 +105,8 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         ? "시각을 골라주세요"
         : allDay && repeat === "weekly" && span > 7
           ? "매주 반복은 7일까지만 돼요"
+          : !allDay && minutes < 10
+            ? "10분보다 길게 골라주세요"
           : taken
             ? "이미 기록이 있는 시간이에요"
             : "";
@@ -83,101 +139,106 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   };
 
   return (
-    <Sheet title="일정" onClose={onClose} right={
-        editing ? (
-          <button onClick={save} disabled={!!problem} className="min-h-11 pl-4 text-[15px] font-bold text-accent disabled:opacity-40">저장</button>
-        ) : isKey(date) ? <span className="text-[15px] text-sub">{keyKo(date)}</span> : undefined
-      }>
-      <h1 className="text-[26px] font-bold tracking-tight">{editing ? "일정 고치기" : "일정 추가"}</h1>
-
-      <div className="flex flex-col gap-2">
-        <label htmlFor="plan-title" className="text-sm font-medium">제목</label>
-        <input id="plan-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예) 와이프 생일, 저녁 예약" className={field} />
-      </div>
-
-      <Seg
-        label="일정 종류"
-        value={allDay ? "allDay" : "timed"}
-        options={[{ id: "timed", label: "시간 일정" }, { id: "allDay", label: "종일" }]}
-        onChange={(v) => setAllDay(v === "allDay")}
+    <Sheet
+      title="일정"
+      heading={editing ? "일정 고치기" : "일정 추가"}
+      onClose={onClose}
+      right={<button onClick={save} disabled={!!problem} className="min-h-11 pl-4 text-[15px] font-bold text-accent disabled:opacity-40">저장</button>}
+    >
+      {/* 아이폰에서는 입력 칸이 16px로 고정돼서(index.css) 제목만 !로 키워요 */}
+      <input
+        aria-label="제목"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="제목"
+        className="mb-1 h-14 w-full rounded-none border-b border-line bg-transparent px-1 !text-[22px] font-bold outline-none placeholder:text-[#B9B4A9] focus:border-lavStrong"
       />
 
-      <Card className="flex flex-col gap-3 p-3.5">
+      <Card className="divide-y divide-[#EFECE5] overflow-hidden">
+        <div className={row}>
+          <span>종일</span>
+          <Switch on={allDay} onChange={() => setAllDay(!allDay)} label="종일" />
+        </div>
+        <DateRow
+          label={allDay ? "시작 날짜" : "날짜"}
+          value={date}
+          onChange={(v) => { setDate(v); if (!endDate || endDate < v) setEndDate(v); }}
+        />
         {allDay ? (
-          <>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <label htmlFor="plan-date" className="text-[13px] text-sub">시작 날짜</label>
-                <input id="plan-date" type="date" value={date} onChange={(e) => { setDate(e.target.value); if (!endDate || endDate < e.target.value) setEndDate(e.target.value); }} className={dtField} />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <label htmlFor="plan-end" className="text-[13px] text-sub">끝 날짜</label>
-                <input id="plan-end" type="date" min={date} value={end} onChange={(e) => setEndDate(e.target.value)} className={dtField} />
-              </div>
-            </div>
-          </>
+          <DateRow label="끝 날짜" value={end} min={date} onChange={setEndDate} />
         ) : (
-          <>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <label htmlFor="plan-date" className="text-[13px] text-sub">날짜</label>
-                <input id="plan-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={dtField} />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <label htmlFor="plan-time" className="text-[13px] text-sub">시작</label>
-                <input id="plan-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={dtField} />
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] text-sub">얼마나</span>
-                <span className="flex items-center gap-2">
-                  <button aria-label="10분 줄이기" disabled={minutes <= 10} onClick={() => setMinutes(minutes - 10)} className="h-9 w-9 rounded-lg border border-line disabled:opacity-30">−</button>
-                  <span className="w-[76px] text-center text-sm font-medium">{lenKo(minutes)}</span>
-                  <button aria-label="10분 늘리기" disabled={minutes >= 24 * 60} onClick={() => setMinutes(minutes + 10)} className="h-9 w-9 rounded-lg border border-line disabled:opacity-30">+</button>
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {LENGTHS.map((m) => (
-                  <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`min-h-8 rounded-full px-3 text-[13px] ${minutes === m ? "bg-lavStrong font-bold text-white" : "bg-lav text-lavInk"}`}>{lenKo(m)}</button>
+          <div>
+            <div className={row}>
+              <span>시간</span>
+              <span className="flex items-center gap-1.5">
+                {(["start", "end"] as const).map((k) => (
+                  <span key={k} className="flex items-center gap-1.5">
+                    {k === "end" && <span aria-hidden className="text-sub">–</span>}
+                    <button
+                      onClick={() => setWheel(wheel === k ? null : k)}
+                      aria-expanded={wheel === k}
+                      aria-label={`${k === "start" ? "시작" : "끝"} ${k === "start" ? time : `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`}`}
+                      className={`h-11 rounded-[10px] px-3 font-medium ${wheel === k ? "bg-lavStrong text-white" : "bg-lav text-ink"}`}
+                    >
+                      {k === "start" ? time : `${nextDay ? "다음 날 " : ""}${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`}
+                    </button>
+                  </span>
                 ))}
-              </div>
+              </span>
             </div>
-            <label className="flex min-h-11 items-center justify-between border-t border-[#EFECE5] pt-2 text-[15px]">
-              <span>10분 전 알림</span>
-              <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} className="h-5 w-5 accent-[#8E7CC3]" />
-            </label>
-          </>
+            {wheel && (
+              <div className="flex flex-col gap-3 px-4 pb-3.5">
+                <div key={wheel} className="relative flex h-[132px] justify-center gap-2">
+                  <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
+                  <Wheel label={wheel === "end" ? "끝 시" : "시작 시"} items={HOURS} index={Math.floor(wheelMin / 60)} onChange={(h) => setWheelMin(h * 60 + (wheelMin % 60))} />
+                  <div className="relative flex items-center text-[22px] font-bold">:</div>
+                  <Wheel label={wheel === "end" ? "끝 분" : "시작 분"} items={MINS} index={wheelMin % 60} onChange={(m) => setWheelMin(wheelMin - (wheelMin % 60) + m)} />
+                </div>
+                <div className="chips flex justify-between gap-1 overflow-x-auto">
+                  {LENGTHS.map((m) => (
+                    <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] ${minutes === m ? "bg-lavStrong font-bold text-white" : "bg-lav text-lavInk"}`}>{lenKo(m)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        <PickRow label="반복" value={REPEATS.find((r) => r.id === repeat)?.label ?? ""}>
+          <select aria-label="반복" value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)} className={cover}>
+            {REPEATS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </PickRow>
+        {!allDay && (
+          <div className={row}>
+            <span>10분 전 알림</span>
+            <Switch on={remind} onChange={() => setRemind(!remind)} label="10분 전 알림" />
+          </div>
         )}
       </Card>
 
-      <div className="flex flex-col gap-2">
-        <div className="text-sm font-medium">반복</div>
-        <Seg label="반복" value={repeat} options={REPEATS} onChange={setRepeat} />
-      </div>
-
-      {!allDay && (
-        <div className="flex flex-col gap-2">
-          <div className="text-sm font-medium">분류</div>
-          <div className="grid grid-cols-4 gap-2">
-            {[...visibleCats().filter((c) => c.id !== "sleep"), ...(cat && !visibleCats().some((c) => c.id === cat) ? [catOf(cat)] : [])].map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCat(cat === c.id ? "" : c.id)}
-                aria-pressed={cat === c.id}
-                className={`flex h-11 items-center justify-center gap-1.5 rounded-[10px] bg-white text-sm ${cat === c.id ? "border-2 border-lavStrong font-bold" : "border border-line"}`}
-              >
-                <Dot id={c.id} />{c.name}
-              </button>
-            ))}
+      <Card className="divide-y divide-[#EFECE5] overflow-hidden">
+        {!allDay && (
+          <div className="flex flex-col gap-2.5 pb-3.5 pt-3.5">
+            <div className="px-4 text-[15px]">분류</div>
+            <div className="chips flex gap-1.5 overflow-x-auto px-4">
+              {catIds.map((id) => (
+                <button
+                  key={id}
+                  onClick={() => setCat(cat === id ? "" : id)}
+                  aria-pressed={cat === id}
+                  className={`flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm ${cat === id ? "bg-lavStrong font-bold text-white" : "bg-lav text-ink"}`}
+                >
+                  <Dot id={id} />{catOf(id).name}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-2">
-        <label htmlFor="plan-memo" className="text-sm font-medium">메모</label>
-        <input id="plan-memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예) 장소 · 준비물" className={field} />
-      </div>
+        )}
+        <label className={`${row} gap-4`}>
+          <span className="shrink-0">메모</span>
+          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="장소 · 준비물" className="h-[52px] min-w-0 flex-1 bg-transparent text-right text-[15px] outline-none placeholder:text-[#B9B4A9]" />
+        </label>
+      </Card>
 
       <div className="mt-auto flex flex-col gap-2 pt-2 pb-2">
         <button onClick={save} disabled={!!problem} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">

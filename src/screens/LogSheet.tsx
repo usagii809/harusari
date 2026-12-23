@@ -6,6 +6,7 @@ import { keyOf, plansOn } from "../lib/plans";
 import { setBlocks, useData, useNow } from "../lib/store";
 import type { Block, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
+import { Wheel } from "../ui/Wheel";
 import PlanSheet from "./PlanSheet";
 
 // 빠른 입력 (v0.6.0, 시안 "A+B안")
@@ -38,7 +39,6 @@ interface Sel { start: number; end: number | null; cat: string; sub: string; mem
 const RH = 6; // 5분 한 줄 높이 (px). 10분에 12px로 예전과 같은 길이예요 (v0.10)
 const WIN = 4 * HOUR; // 처음 보여줄 길이
 const MORE = 3 * HOUR; // "더 보기" 한 번에 늘어나는 길이
-const IH = 44; // 휠 한 칸 높이
 const EDGE = 14; // 손잡이를 잡았다고 볼 거리 (px)
 
 const blank = (start: number, end: number | null): Sel => ({ start, end, cat: "", sub: "", memo: "" });
@@ -737,53 +737,5 @@ function MemoBox({ value, onChange }: { value: string; onChange: (v: string) => 
       placeholder="설명을 입력하세요"
       className="block w-full shrink-0 resize-none rounded-[10px] border border-[#D9D4C9] bg-white px-3 py-2.5 text-[15px] leading-6 outline-none focus:border-lavStrong"
     />
-  );
-}
-
-/** 시각 휠: 위아래로 굴려 고르기 (스크롤 스냅). 고를 수 없는 값이면 저절로 제자리로 돌아가요 */
-export function Wheel({ items, index, onChange, label }: { items: string[]; index: number; onChange: (i: number) => void; label: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const idx = useRef(index);
-  idx.current = index;
-  const cb = useRef(onChange);
-  cb.current = onChange;
-  const timer = useRef(0);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && Math.round(el.scrollTop / IH) !== index) el.scrollTop = index * IH;
-  }, [index]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const settle = () => {
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      const el = ref.current;
-      if (!el) return;
-      const i = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / IH)));
-      if (i !== idx.current) cb.current(i);
-      timer.current = window.setTimeout(() => {
-        const el2 = ref.current;
-        if (el2 && Math.round(el2.scrollTop / IH) !== idx.current) el2.scrollTo({ top: idx.current * IH, behavior: "smooth" });
-      }, 150);
-    }, 120);
-  };
-
-  return (
-    <div ref={ref} onScroll={settle} role="listbox" aria-label={label} className="wheel relative h-[132px] w-20 snap-y snap-mandatory overflow-y-scroll">
-      <div className="h-11" />
-      {items.map((t, i) => (
-        <button
-          key={t}
-          role="option"
-          aria-selected={i === index}
-          onClick={() => ref.current?.scrollTo({ top: i * IH, behavior: "smooth" })}
-          className={`flex h-11 w-full snap-center items-center justify-center ${i === index ? "text-2xl font-bold text-ink" : "text-lg font-medium text-[#77736B]"}`}
-        >
-          {t}
-        </button>
-      ))}
-      <div className="h-11" />
-    </div>
   );
 }

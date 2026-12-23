@@ -6,7 +6,7 @@ import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, 
 import { exportJson, importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import type { CareItem } from "../lib/types";
-import { Card } from "../ui/parts";
+import { Card, Switch } from "../ui/parts";
 import Categories from "./Categories";
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -124,16 +124,7 @@ function NotifyCard() {
       <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림</div>
       <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px] last:border-b-0">
         <span>이 기기에서 알림 받기</span>
-        <button
-          role="switch"
-          aria-checked={!!on}
-          aria-label="이 기기에서 알림 받기"
-          disabled={!canToggle || busy}
-          onClick={() => void toggle()}
-          className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-lavStrong" : "bg-line"}`}
-        >
-          <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[23px]" : "left-[3px]"}`} />
-        </button>
+        <Switch on={!!on} onChange={() => void toggle()} label="이 기기에서 알림 받기" disabled={!canToggle || busy} />
       </div>
       {(note || msg) && <p role="status" className="border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-sub last:border-b-0">{msg || note}</p>}
       {on && server && <p className={`border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal last:border-b-0 ${st?.error ? "text-accent" : "text-sub"}`}>{server}</p>}

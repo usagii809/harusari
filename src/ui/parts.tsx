@@ -36,15 +36,32 @@ export function Layer({ label, onBack, children }: { label: string; onBack: () =
 }
 
 /** 닫기 버튼이 있는 창 (빠른 입력 · 일정 · 목표 · 업데이트 내역) */
-export function Sheet({ title, onClose, children, right }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode }) {
+export function Sheet({ title, onClose, children, right, heading }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode; heading?: string }) {
   return (
     <Layer label={title} onBack={onClose}>
-      <div className="flex min-h-11 items-center justify-between">
+      <div className="relative flex min-h-11 items-center justify-between">
+        {heading && <h1 className="pointer-events-none absolute inset-x-16 text-center text-base font-bold">{heading}</h1>}
         <button onClick={onClose} className="min-h-11 pr-4 text-[15px] text-accent">닫기</button>
         {right}
       </div>
       {children}
     </Layer>
+  );
+}
+
+/** 켜고 끄기 */
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: () => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={`relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-lavStrong" : "bg-line"}`}
+    >
+      <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[23px]" : "left-[3px]"}`} />
+    </button>
   );
 }
 
