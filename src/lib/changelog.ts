@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.12.89",
+    date: "2026-12-24",
+    time: "11:51",
+    title: "일정을 지난 시각으로 당기기",
+    items: [
+      { tag: "수정", text: "타임라인에서 일정 시작을 지금보다 앞으로 끌 수 있어요" },
+      { tag: "수정", text: "앞 기록과 겹치면 앞 기록이 새 시작에서 끝나요" }
+    ]
+  },
+  {
     version: "v0.12.88",
     date: "12/24",
     time: "11:08",

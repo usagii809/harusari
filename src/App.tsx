@@ -65,6 +65,8 @@ function autoFrom(): number {
  * 처음 맞추는 중에는 기다려요 (다른 기기에서 지운 일정을 채우지 않게). 20초마다 · 다시 볼 때
  */
 function useAutoSettle() {
+  // 일정을 고치면 바로 (지난 시각으로 당긴 일정이 20초 동안 일정으로 남지 않게, v0.12.89)
+  const { plans } = useData();
   const sync = useSync();
   const ready = sync.status !== "loading" && sync.status !== "linking";
   useEffect(() => {
@@ -75,7 +77,7 @@ function useAutoSettle() {
     const id = setInterval(run, 20_000);
     document.addEventListener("visibilitychange", run);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", run); };
-  }, [ready]);
+  }, [ready, plans]);
 }
 
 function Main() {

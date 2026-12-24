@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block, Plan } from "./types";
-import { addKey, canDrag, diffDays, dragEdge, dragRoom, hitsBlock, isKey, keyOf, monthGrid, occStartOn, parseKey, plansOn, retime, spanDays, upcoming } from "./plans";
+import { addKey, canDrag, cutForPlan, diffDays, dragEdge, dragRoom, hitsBlock, isKey, keyOf, monthGrid, occStartOn, parseKey, plansOn, retime, spanDays, upcoming } from "./plans";
 
 const P = (p: Partial<Plan> & { id: string; date: string }): Plan => ({ title: p.id, allDay: true, repeat: "none", memo: "", ...p });
 
@@ -133,9 +133,21 @@ describe("타임라인에서 일정 끌기 (v0.12.80)", () => {
   });
   it("앞뒤 기록은 못 넘고, 처음부터 겹친 기록은 안 봐요", () => {
     const now = at(8, 52);
-    expect(dragRoom(occ(plan), [], at(8, 55), de, now)).toEqual([at(8, 55), de]);
-    expect(dragRoom(occ(plan), [B(at(8), null, { until: at(10) }), B(at(16), at(17))], at(8, 55), de, now)).toEqual([at(10), at(16)]);
-    expect(dragRoom(occ(plan), [B(at(13), at(14))], at(8, 55), de, now)).toEqual([at(8, 55), de]);
+    expect(dragRoom(occ(plan), [], at(8, 55), de, now)).toEqual([at(0), de]);
+    expect(dragRoom(occ({ ...plan, cat: undefined }), [], at(8, 55), de, now)).toEqual([at(8, 55), de]);
+    expect(dragRoom(occ(plan), [B(at(8), null, { until: at(10) }), B(at(16), at(17))], at(8, 55), de, now)).toEqual([at(8, 5), at(16)]);
+    const bare = occ({ ...plan, cat: undefined });
+    expect(dragRoom(bare, [B(at(8), null, { until: at(10) }), B(at(16), at(17))], at(8, 55), de, now)).toEqual([at(10), at(16)]);
+    expect(dragRoom(occ(plan), [B(at(13), at(14))], at(8, 55), de, now)).toEqual([at(0), de]);
+  });
+  it("앞으로 당기면 앞 기록을 새 시작에서 끝내요", () => {
+    const now = at(11, 46);
+    const done = B(at(11), at(11, 50));
+    expect(cutForPlan([done], at(11, 30), at(11, 50), now)).toEqual([{ ...done, end: at(11, 30) }]);
+    const run = B(at(11), null, { until: at(11, 50) });
+    expect(cutForPlan([run], at(11, 30), at(11, 50), now)[0]).toMatchObject({ end: at(11, 30) });
+    expect(cutForPlan([run], at(11, 48), at(11, 50), now)[0]).toMatchObject({ end: null, until: at(11, 48) });
+    expect(cutForPlan([done], at(12), at(11, 50), now)).toEqual([done]);
   });
   it("한쪽만 움직이고 10분보다 짧아지지 않아요", () => {
     const o = occ(plan);

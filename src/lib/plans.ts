@@ -1,5 +1,7 @@
 // 일정 계산: 날짜 문자열 · 반복 펼치기 · 그날 일정 · 다가오는 일정
 // 날짜는 "YYYY-MM-DD"(기기 현지 날짜), 시각은 "HH:MM"으로 저장해요. types.ts의 Plan 설명 참고.
+import { close } from "./blocks";
+import { startOfDay, STEP } from "./time";
 import type { Block, Plan, Repeat } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -153,18 +155,38 @@ export const canDrag = (o: Occ, from: number, dayEnd: number): boolean =>
   !o.plan.allDay && o.plan.repeat === "none" && !o.plan.slot && o.start >= from && o.end <= dayEnd;
 
 /**
- * 끌 수 있는 범위 [위, 아래]: 지금부터 그날 끝까지, 앞뒤에 이미 적은 기록은 못 넘어요 (일정 창에서 겹치면 저장을 막는 것과 같게).
+ * 끌 수 있는 범위 [위, 아래]. 앞뒤에 이미 적은 기록은 못 넘어요 (일정 창에서 겹치면 저장을 막는 것과 같게).
+ * 분류 있는 일정은 지금보다 앞으로도 당길 수 있고, 바로 앞 기록은 5분까지 줄여요 (v0.12.89, 저장할 때 cutForPlan).
+ * 분류 없는 일정은 기록이 안 되니까 지금(from)부터, 앞 기록은 안 건드려요.
  * 처음부터 겹쳐 있던 기록은 안 봐요 (기록이 이겨서 그대로 둬도 돼요)
  */
 export function dragRoom(o: Occ, blocks: Block[], from: number, dayEnd: number, now: number): [number, number] {
-  let lo = from;
+  const past = !!o.plan.cat;
+  let lo = past ? startOfDay(from) : from;
   let hi = dayEnd;
   for (const b of blocks) {
     const end = b.end ?? Math.max(now, b.until ?? 0);
-    if (end <= o.start) lo = Math.max(lo, end);
+    if (past && b.start < o.start && (b.end === null || end <= o.start)) lo = Math.max(lo, b.start + STEP);
+    else if (end <= o.start) lo = Math.max(lo, end);
     else if (b.start >= o.end) hi = Math.min(hi, b.start);
   }
   return [Math.min(lo, o.start), Math.max(hi, o.end)];
+}
+
+/**
+ * 분류 있는 일정의 시작을 앞으로 당겼을 때 걸리는 앞 기록을 그 시각에 끝내요 (v0.12.89, 12/24 탱이).
+ * was = 옮기기 전 시작. 지금 하는 일은 새 시작이 아직 안 왔으면 끝 예정만 당겨요
+ */
+export function cutForPlan(blocks: Block[], start: number, was: number, now: number): Block[] {
+  if (start >= was) return blocks;
+  return blocks.map((b) => {
+    if (b.start >= start) return b;
+    if (b.end === null) {
+      if (start <= now) return close(b, start);
+      return b.until !== undefined && b.until > start ? { ...b, until: start } : b;
+    }
+    return b.end > start && b.end <= was ? { ...b, end: start } : b;
+  });
 }
 
 /** 손잡이 하나를 t로 옮긴 시작 · 끝 (반대쪽은 그대로, 10분보다 짧아지지 않게) */

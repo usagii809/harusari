@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, nextHour, startBase, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
-import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
+import { canDrag, cutForPlan, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
 import type { Block, Plan, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
@@ -393,6 +393,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const savePlan = () => {
     if (!picked || !pv) return;
     const id = picked.plan.id;
+    // 앞으로 당겨서 앞 기록에 걸치면 그 기록을 먼저 줄여요. 시작이 지났으면 저절로 기록돼요 (App useAutoSettle)
+    if (picked.plan.cat) setBlocks((bs) => cutForPlan(bs, pv.start, picked.start, Date.now()));
     setPlans((ps) => ps.map((p) => (p.id === id ? retime(p, pv.start, pv.end) : p)));
     onClose(`${hm(pv.start)}–${hm(pv.end, ds)} ${picked.plan.title} 저장했어요`);
   };
