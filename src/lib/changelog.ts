@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.83",
+    date: "12/24",
+    time: "09:19",
+    title: "일정도 저장을 눌러야 저장돼요",
+    items: [{ tag: "변경", text: "일정을 끌어서 옮긴 시간은 저장을 눌러야 바뀌어요. 그냥 닫으면 원래 시간 그대로예요" }]
+  },
+  {
     version: "v0.12.82",
     date: "12/24",
     time: "09:12",

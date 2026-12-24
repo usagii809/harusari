@@ -9,7 +9,7 @@ import { Card, Dot, Sheet, Switch } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
 
-export type PlanTarget = { kind: "new"; date: string } | { kind: "edit"; id: string };
+export type PlanTarget = { kind: "new"; date: string } | { kind: "edit"; id: string; at?: Pick<Plan, "time" | "minutes"> }; // at: 빠른 입력에서 옮기던 시각 (아직 저장 안 됨)
 
 const LENGTHS = [30, 60, 90, 120, 180];
 const lenKo = (m: number) => (m < 60 ? `${m}분` : m % 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m / 60}시간`);
@@ -62,12 +62,13 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   const now = useNow(30_000);
   const [editing] = useState(() => (target.kind === "edit" ? plans.find((p) => p.id === target.id) : undefined));
   const startDate = target.kind === "new" ? target.date : editing?.date ?? "";
+  const at = target.kind === "edit" ? target.at : undefined;
   const [title, setTitle] = useState(editing?.title ?? "");
   const [allDay, setAllDay] = useState(editing?.allDay ?? false);
   const [date, setDate] = useState(startDate);
   const [endDate, setEndDate] = useState(editing?.endDate ?? startDate);
-  const [time, setTime] = useState(editing?.time ?? "19:00");
-  const [minutes, setMinutes] = useState(editing?.minutes ?? 60);
+  const [time, setTime] = useState(at?.time ?? editing?.time ?? "19:00");
+  const [minutes, setMinutes] = useState(at?.minutes ?? editing?.minutes ?? 60);
   const [repeat, setRepeat] = useState<Repeat>(editing?.repeat ?? "none");
   const [remind, setRemind] = useState(editing ? !!editing.remind : true);
   const [cat, setCat] = useState(editing?.cat ?? "");

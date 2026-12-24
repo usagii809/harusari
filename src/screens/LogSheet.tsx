@@ -3,12 +3,12 @@ import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime, type Occ } from "../lib/plans";
-import { getData, setBlocks, setPlans, useData, useNow } from "../lib/store";
-import type { Block, Plan, Rating } from "../lib/types";
+import { setBlocks, setPlans, useData, useNow } from "../lib/store";
+import type { Block, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
-import PlanSheet from "./PlanSheet";
+import PlanSheet, { type PlanTarget } from "./PlanSheet";
 
 // 빠른 입력 (v0.6.0, 시안 "A+B안")
 // - 위: 하루 세로 타임라인 (10분 눈금). 빈 곳을 끌어 고르기 · 빈 시간 한 번 누르면 통째로 · 고른 칸 위아래 손잡이로 늘이고 줄이기
@@ -21,9 +21,9 @@ import PlanSheet from "./PlanSheet";
 // - 끌어서 새 칸 고르기는 오른쪽 위 "추가"를 누른 뒤에만 (v0.8.34). 그 전엔 타임라인 안을 끌어도 화면이 스크롤돼요.
 //   한 번 누르기(빈 시간 · 기록 · 일정) · 손잡이 끌기는 언제나 돼요. 끌어서 고르면 추가 모드는 저절로 꺼져요
 // - 지금 선 바로 아래를 누르거나 거기서 끌면 지금부터 잡혀요 (v0.12.78, blocks.ts nearNow)
-// - 지금 뒤 일정을 한 번 누르면 그 자리에서 손잡이가 생겨요 (v0.12.80, 탱이). 끌고 손을 떼면 바로 저장 + 8초 되돌리기,
+// - 지금 뒤 일정을 한 번 누르면 그 자리에서 손잡이가 생겨요 (v0.12.80, 탱이). 끌어 옮긴 시각은 저장을 눌러야 저장돼요 (v0.12.83, 탱이),
 //   한 번 더 누르면 일정 고치기. 고르던 기록 칸은 풀려요 (둘 다 고른 것처럼 보이지 않게, v0.12.81).
-//   아래 카드는 저장하기(이미 저장돼 있어서 닫기만) · 이 일정 지우기 (v0.12.82). 오늘 화면에서 일정을 눌러도 이렇게 열려요
+//   아래 카드는 저장하기 · 이 일정 지우기 (v0.12.82). 오늘 화면에서 일정을 눌러도 이렇게 열려요
 //   반복 · 이미 시작한 · 자정을 넘기는 일정은 바로 일정 고치기 (plans.ts canDrag)
 // - 지금 뒤 시간도 고를 수 있고, 그것도 그냥 기록으로 저장돼요 (v0.10.65, 탱이. v0.8.34 ~ v0.10.64엔 예약이라는 일정이었어요).
 //   합계 · 목표 · 정각 알림은 지금까지만 세고, 시작 시각이 되면 지금 하는 일 + 끝 예정이 돼요 (blocks.ts startDue).
@@ -139,13 +139,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const [allCats, setAllCats] = useState(false);
   /** "추가"를 누른 뒤에만 타임라인을 끌어 새 칸을 골라요 (그 전엔 화면 스크롤) */
   const [adding, setAdding] = useState(false);
-  const [planId, setPlanId] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanTarget | null>(null);
   /** 타임라인에서 고른 일정 (손잡이로 시간을 옮겨요) · 끄는 동안의 시작 · 끝 */
   const [pickedId, setPickedId] = useState<string | null>(target.kind === "plan" ? target.id : null);
   const [preview, setPreview] = useState<{ start: number; end: number } | null>(null);
-  const [undo, setUndo] = useState<{ plan: Plan; text: string } | null>(null);
-  const undoTimer = useRef(0);
-  useEffect(() => () => clearTimeout(undoTimer.current), []);
+  const pickPlan = (id: string | null) => {
+    setPickedId(id);
+    setPreview(null);
+  };
 
   const ds = day;
   const de = endOfDay(day);
@@ -241,12 +242,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setWin(initialWin(d, null, Date.now()));
     setWheel(null);
     setAdding(false);
-    setPickedId(null);
+    pickPlan(null);
   };
 
   // ---- 타임라인 끌기 ----
   const track = useRef<HTMLDivElement>(null);
-  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; at: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; anchor: number; r: number; moved: boolean; keep: Omit<Sel, "start" | "end"> };
+  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; anchor: number; r: number; moved: boolean; keep: Omit<Sel, "start" | "end"> };
   const drag = useRef<Drag | null>(null);
   const rowAt = (clientY: number) => {
     const r = track.current!.getBoundingClientRect();
@@ -270,7 +271,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const h = (e.target as HTMLElement).closest<HTMLElement>("[data-h]")?.dataset.h;
     if (picked && (h === "plan-start" || h === "plan-end")) {
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { mode: "plan", edge: h === "plan-start" ? "start" : "end", id: picked.plan.id, at: null };
+      drag.current = { mode: "plan", edge: h === "plan-start" ? "start" : "end", id: picked.plan.id, before: preview };
       return;
     }
     if (sel && (h === "start" || h === "end")) {
@@ -303,9 +304,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     if (!d) return;
     const r = rowAt(e.clientY);
     if (d.mode === "plan") {
-      if (!picked || picked.plan.id !== d.id) return;
-      d.at = dragEdge(picked, d.edge, snap(r), dragRoom(picked, blocks, planFrom, de, now));
-      setPreview(d.at);
+      if (!picked || !pv || picked.plan.id !== d.id) return;
+      setPreview(dragEdge(pv, d.edge, snap(r), dragRoom(picked, blocks, planFrom, de, now)));
       return;
     }
     if (d.mode === "start") {
@@ -345,30 +345,24 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   /** 일정을 한 번 누르면 그 자리에서 고르고, 고른 걸 또 누르거나 끌 수 없는 일정이면 일정 고치기 */
   const tapPlan = (o: (typeof futurePlans)[number]) => {
     if (o.plan.id === picked?.plan.id || !canDrag(o, planFrom, de)) {
-      setPickedId(null);
-      setUndo(null);
-      return setPlanId(o.plan.id);
+      pickPlan(null);
+      // 옮기던 시각이 있으면 일정 고치기에도 그대로 (거기서 저장해야 저장돼요)
+      return setPlan({ kind: "edit", id: o.plan.id, ...(preview && o.plan.id === pickedId ? { at: retime(o.plan, preview.start, preview.end) } : {}) });
     }
-    setPickedId(o.plan.id);
+    pickPlan(o.plan.id);
     setSel(null);
     setWheel(null);
     setAdding(false);
     // 끝 손잡이까지 보이게 늘려요 (한 시간 더 여유 있게)
     setWin(([a, b]) => [a, Math.max(b, Math.min(de, ceilHour(o.end) + HOUR))]);
   };
-  /** 끌던 일정 저장. 그사이 지워졌거나 시작한 일정이면 그대로 둬요 */
-  const dropPlan = (id: string, at: { start: number; end: number }) => {
-    const before = getData().plans.find((p) => p.id === id);
-    if (!before || before.started?.length) return;
-    const next = retime(before, at.start, at.end);
-    if (next.time === before.time && next.minutes === before.minutes) return;
-    setPlans((ps) => ps.map((p) => (p.id === id ? next : p)));
-    setUndo({ plan: before, text: `${hm(at.start)}–${hm(at.end, ds)} 저장했어요` });
-    clearTimeout(undoTimer.current);
-    undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
+  /** 저장을 눌러야만 옮긴 시각이 저장돼요 (v0.12.83). 닫거나 다른 곳을 누르면 그대로 */
+  const savePlan = () => {
+    if (!picked || !pv) return;
+    const id = picked.plan.id;
+    setPlans((ps) => ps.map((p) => (p.id === id ? retime(p, pv.start, pv.end) : p)));
+    onClose(`${hm(pv.start)}–${hm(pv.end, ds)} ${picked.plan.title} 저장했어요`);
   };
-  /** 끌 때마다 이미 저장돼 있어서, 저장 버튼은 닫고 알려주기만 해요 */
-  const donePlan = () => picked && onClose(`${hm(picked.start)}–${hm(picked.end, ds)} ${picked.plan.title} 저장했어요`);
   const removePlan = () => {
     if (!picked) return;
     const { id, title } = picked.plan;
@@ -376,21 +370,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setPlans((ps) => ps.filter((p) => p.id !== id));
     onClose(`${title} 일정을 지웠어요`);
   };
-  const undoPlan = () => {
-    if (!undo) return;
-    const { id, time, minutes } = undo.plan;
-    setPlans((ps) => ps.map((p) => (p.id === id && !p.started?.length ? { ...p, time, minutes } : p)));
-    setUndo(null);
-  };
-
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (d?.mode === "plan") {
-      if (d.at) dropPlan(d.id, d.at);
-      setPreview(null);
-      return;
-    }
     if (!d || d.mode !== "new") return;
     if (d.moved) {
       // 끌어서 새 칸을 골랐으면 추가 모드를 꺼요 (다시 화면이 스크롤되게)
@@ -399,12 +381,13 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     }
     // 한 번 누르기: 칸이면 그 기록 고치기, 빈 시간이면 통째로 고르기, 지금 뒤면 그 기록 · 일정 보기, 비어 있으면 한 시간 고르기
     const t = tAt(Math.floor(d.r)) + 1;
-    if (picked) {
+    if (picked && pv) {
       const at = tAt(d.r);
-      if (picked.start <= at && at < picked.end) return tapPlan(picked);
+      if (pv.start <= at && at < pv.end) return tapPlan(picked);
+      if (picked.start <= at && at < picked.end) return; // 옮기기 전 자리
       const other = futurePlans.find((x) => Math.max(x.start, planFrom) <= at && at < x.end);
       if (other) return tapPlan(other);
-      setPickedId(null);
+      pickPlan(null);
     }
     if (sel && t >= sel.start && t < selEnd) return;
     const pick = (s: Sel) => {
@@ -549,7 +532,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           <button
             onClick={() => {
               setAdding(!adding);
-              setPickedId(null);
+              pickPlan(null);
               if (!adding) {
                 setSel(null);
                 setWheel(null);
@@ -561,7 +544,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             {adding ? "취소" : "+ 추가"}
           </button>
           <button
-            onClick={picked ? donePlan : save}
+            onClick={picked ? savePlan : save}
             disabled={!picked && !sel?.cat}
             className="ml-1 h-9 rounded-full bg-peach px-3.5 text-[14px] font-bold text-peachInk disabled:opacity-40"
           >
@@ -602,7 +585,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
-            onPointerCancel={() => { drag.current = null; setPreview(null); }}
+            onPointerCancel={() => { if (drag.current?.mode === "plan") setPreview(drag.current.before); drag.current = null; }}
             className={`relative flex-1 select-none ${adding ? "touch-none rounded-lg outline outline-2 outline-offset-2 outline-lavStrong/50" : "touch-pan-y"}`}
             style={{ height }}
             role="group"
@@ -717,7 +700,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
       {picked ? (
         <Card className="flex flex-col gap-1.5 p-3">
-          <button onClick={donePlan} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
+          <button onClick={savePlan} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
           <button onClick={removePlan} className="min-h-10 text-sm text-sub">이 일정 지우기</button>
         </Card>
       ) : sel ? (
@@ -848,15 +831,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
         </Card>
       )}
     </Sheet>
-    {undo && (
-      <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-5">
-        <div role="status" className="pointer-events-auto mb-3 flex items-center gap-1 rounded-full bg-ink pl-4 pr-1 text-[13px] text-white shadow">
-          {undo.text}
-          <button onClick={undoPlan} className="min-h-11 px-3 font-bold text-peach">되돌리기</button>
-        </div>
-      </div>
-    )}
-    {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
+    {plan && <PlanSheet target={plan} onClose={() => setPlan(null)} />}
     </>
   );
 }
