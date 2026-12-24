@@ -122,10 +122,9 @@ function NotifyCard() {
 
   return (
     <Card className="overflow-hidden">
-      <div className="px-4 pb-1 pt-3 text-[13px] text-sub">알림</div>
       <div className="flex min-h-12 items-center justify-between border-b border-[#EFECE5] px-4 text-[15px] last:border-b-0">
-        <span>이 기기에서 알림 받기</span>
-        <Switch on={!!on} onChange={() => void toggle()} label="이 기기에서 알림 받기" disabled={!canToggle || busy} />
+        <span>알림</span>
+        <Switch on={!!on} onChange={() => void toggle()} label="알림" disabled={!canToggle || busy} />
       </div>
       {(note || msg) && <p role="status" className="border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal text-sub last:border-b-0">{msg || note}</p>}
       {on && server && <p className={`border-b border-[#EFECE5] px-4 py-2.5 text-[13px] leading-normal last:border-b-0 ${st?.error ? "text-accent" : "text-sub"}`}>{server}</p>}

@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.14.97",
+    date: "12/25",
+    time: "00:36",
+    title: "알림 카드 정리",
+    items: [{ tag: "변경", text: "나의 알림 카드에서 작은 제목을 빼고 \"이 기기에서 알림 받기\"를 \"알림\"으로 줄였어요" }],
+  },
+  {
     version: "v0.14.96",
     date: "12/25",
     time: "00:30",
