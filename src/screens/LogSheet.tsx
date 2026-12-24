@@ -513,7 +513,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       <Card className="flex flex-col py-1.5 pl-1.5 pr-3">
         {win[0] > ds && (
           <button onClick={() => setWin(([a, b]) => [Math.max(ds, a - MORE), b])} className="ml-[56px] min-h-9 text-left text-[13px] text-sub">
-            ▲ 더 이른 시간 보기
+            ▲ 더보기
           </button>
         )}
         <div className="flex gap-1 py-2.5">
@@ -575,7 +575,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
         </div>
         {win[1] < winLimit && (
           <button onClick={() => setWin(([a, b]) => [a, Math.min(winLimit, b + MORE)])} className="ml-[56px] min-h-9 text-left text-[13px] text-sub">
-            ▼ 더 늦은 시간 보기
+            ▼ 더보기
           </button>
         )}
       </Card>

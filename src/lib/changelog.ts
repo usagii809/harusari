@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.14.96",
+    date: "12/25",
+    time: "00:30",
+    title: "타임라인 더보기",
+    items: [{ tag: "변경", text: "타임라인의 시간 넓히기 버튼을 ▲ 더보기 · ▼ 더보기로 줄였어요" }],
+  },
+  {
     version: "v0.14.95",
     date: "12/25",
     time: "00:27",
