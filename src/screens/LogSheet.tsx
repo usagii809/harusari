@@ -489,9 +489,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const subs = sel ? subsOf(sel.cat, sel.sub) : [];
   const memoChips = useMemo(() => (sel?.cat ? catMemos(blocks, sel.cat, now, hiddenMemos) : []), [blocks, sel?.cat, now, hiddenMemos]);
 
-  /** 알약의 x: 추천에서만 빼요. 적은 기록의 비고는 그대로 (v0.12.86, 12/24 탱이) */
+  /** 알약의 x: 추천에서만 빼요. 적은 기록의 비고는 그대로 (v0.12.86). 확인창 없이 바로 (v0.12.88, 12/24 탱이) */
   const hideMemo = (m: string) => {
-    if (!sel?.cat || !confirm(`‘${m}’ 추천을 지울까요?`)) return;
+    if (!sel?.cat) return;
     const key = memoKey(sel.cat, m);
     update((d) => ({ ...d, hiddenMemos: [...(d.hiddenMemos ?? []).filter((k) => k !== key), key].slice(-200) }));
   };
