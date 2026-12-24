@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.82",
+    date: "12/24",
+    time: "09:12",
+    title: "일정 바로 지우기",
+    items: [{ tag: "변경", text: "기록 추가 화면에서 일정을 누르면 바로 지울 수 있어요" }]
+  },
+  {
     version: "v0.12.81",
     date: "12/24",
     time: "09:08",

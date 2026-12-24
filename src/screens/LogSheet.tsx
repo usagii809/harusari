@@ -23,7 +23,7 @@ import PlanSheet from "./PlanSheet";
 // - 지금 선 바로 아래를 누르거나 거기서 끌면 지금부터 잡혀요 (v0.12.78, blocks.ts nearNow)
 // - 지금 뒤 일정을 한 번 누르면 그 자리에서 손잡이가 생겨요 (v0.12.80, 탱이). 끌고 손을 떼면 바로 저장 + 8초 되돌리기,
 //   한 번 더 누르면 일정 고치기. 고르던 기록 칸은 풀려요 (둘 다 고른 것처럼 보이지 않게, v0.12.81).
-//   아래 카드는 저장하기(이미 저장돼 있어서 닫기만) · 일정 고치기. 오늘 화면에서 일정을 눌러도 이렇게 열려요
+//   아래 카드는 저장하기(이미 저장돼 있어서 닫기만) · 이 일정 지우기 (v0.12.82). 오늘 화면에서 일정을 눌러도 이렇게 열려요
 //   반복 · 이미 시작한 · 자정을 넘기는 일정은 바로 일정 고치기 (plans.ts canDrag)
 // - 지금 뒤 시간도 고를 수 있고, 그것도 그냥 기록으로 저장돼요 (v0.10.65, 탱이. v0.8.34 ~ v0.10.64엔 예약이라는 일정이었어요).
 //   합계 · 목표 · 정각 알림은 지금까지만 세고, 시작 시각이 되면 지금 하는 일 + 끝 예정이 돼요 (blocks.ts startDue).
@@ -369,6 +369,13 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   };
   /** 끌 때마다 이미 저장돼 있어서, 저장 버튼은 닫고 알려주기만 해요 */
   const donePlan = () => picked && onClose(`${hm(picked.start)}–${hm(picked.end, ds)} ${picked.plan.title} 저장했어요`);
+  const removePlan = () => {
+    if (!picked) return;
+    const { id, title } = picked.plan;
+    if (!confirm(`${hm(picked.start)}–${hm(picked.end, ds)} ${title} 일정을 지울까요? 지우면 되돌릴 수 없어요`)) return;
+    setPlans((ps) => ps.filter((p) => p.id !== id));
+    onClose(`${title} 일정을 지웠어요`);
+  };
   const undoPlan = () => {
     if (!undo) return;
     const { id, time, minutes } = undo.plan;
@@ -711,7 +718,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       {picked ? (
         <Card className="flex flex-col gap-1.5 p-3">
           <button onClick={donePlan} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
-          <button onClick={() => tapPlan(picked)} className="min-h-10 text-sm text-sub">일정 고치기</button>
+          <button onClick={removePlan} className="min-h-10 text-sm text-sub">이 일정 지우기</button>
         </Card>
       ) : sel ? (
         <Card className="flex flex-col gap-2.5 p-3">
