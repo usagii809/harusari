@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, nextHour, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, nextHour, startBase, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, useData, useNow } from "../lib/store";
@@ -62,6 +62,31 @@ function selOf(b: Block, ds: number): Sel {
   return { ...fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end === null ? null : Math.min(b.end, de) }, false), overId: b.id };
 }
 
+/**
+ * "+ 기록 추가" · "+ 추가"를 누르면 골라둘 칸 (v0.12.84, 탱이 · 막 끝난 뒤에도 v0.12.85)
+ * - 지금 하는 일에 끝 예정이 있으면 그 뒤 한 시간
+ * - 없으면 지난 한두 시간의 빈 칸 (10분 이상). 빈 칸도 없으면 방금 끝난 시각 (지금)부터 한 시간
+ * 이미 적은 기록 · 아직 시작 안 한 일정은 피해요
+ */
+function nextSpan(blocks: Block[], plans: Plan[], now: number): [number, number] | null {
+  const today = startOfDay(now);
+  const until = running(blocks)?.until;
+  let from = until ?? startBase(blocks, now);
+  if (!until) {
+    const gaps = gapsIn(blocks, Math.max(today, lastHour(now)[0]), now, now);
+    const g = gaps.slice().sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+    if (g && g[1] - g[0] >= 2 * STEP) return g;
+    // 5분 전에 끝났으면 그 끝부터 (5분짜리 빈 칸이 남지 않게)
+    const last = gaps.at(-1);
+    if (last && last[1] === from) from = last[0];
+  }
+  const busy = [
+    ...blocks.flatMap((b) => (b.end === null ? [] : [{ start: b.start, end: b.end }])),
+    ...plansOn(plans, keyOf(today)).timed.filter((o) => o.start > now && !o.plan.slot && !o.plan.started?.includes(o.startKey))
+  ];
+  return nextHour(busy, from, endOfDay(today));
+}
+
 /** 처음 열 때: 어느 날 · 어느 칸을 고를지 */
 function opening(target: LogTarget, blocks: Block[], plans: Plan[], now: number): { day: number; sel: Sel | null } {
   const today = startOfDay(now);
@@ -80,15 +105,9 @@ function opening(target: LogTarget, blocks: Block[], plans: Plan[], now: number)
     const g = gapsIn(blocks, d, endOfDay(d), now).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
     return { day: d, sel: g ? blank(g[0], g[1]) : null };
   }
-  // 지금 하는 일에 끝 예정이 있으면 그 뒤 한 시간 (v0.12.84, 탱이). 이미 적은 기록 · 일정은 피해서
-  const until = running(blocks)?.until;
-  if (target.kind === "new" && target.next && until && until > now) {
-    const busy = [
-      ...blocks.flatMap((b) => (b.end === null ? [] : [{ start: b.start, end: b.end }])),
-      ...plansOn(plans, keyOf(today)).timed.filter((o) => !o.plan.slot && !o.plan.started?.includes(o.startKey))
-    ];
-    const r = nextHour(busy, until, endOfDay(today));
-    if (r) return { day: today, sel: blank(r[0], r[1]) };
+  if (target.kind === "new" && target.next) {
+    const r = nextSpan(blocks, plans, now);
+    return { day: today, sel: r ? blank(r[0], r[1]) : null };
   }
   // 지난 한 시간에서 가장 긴 빈 칸. 지금 하는 일이 그 시간을 채우고 있으면 그 앞까지만
   let [s, e] = lastHour(now);
@@ -260,7 +279,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // ---- 타임라인 끌기 ----
   const track = useRef<HTMLDivElement>(null);
-  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; anchor: number; r: number; moved: boolean; keep: Omit<Sel, "start" | "end"> };
+  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; anchor: number; r: number; moved: boolean; made?: boolean; keep: Omit<Sel, "start" | "end"> };
   const drag = useRef<Drag | null>(null);
   const rowAt = (clientY: number) => {
     const r = track.current!.getBoundingClientRect();
@@ -350,6 +369,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const s = Math.max(rm[0], Math.min(from, tAt(rr)));
     const en = Math.min(rm[1], tAt(Math.max(d.anchor, rr) + 1));
     if (en > s) {
+      d.made = true;
       setSel(forceCross({ start: s, end: en, ...d.keep }));
       setWheel(null);
     }
@@ -386,10 +406,11 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (!d || d.mode !== "new") return;
+    if (!d) return;
+    if (d.mode !== "new") return setAdding(false); // 골라둔 칸을 늘이고 줄였으면 다 고른 거예요
     if (d.moved) {
       // 끌어서 새 칸을 골랐으면 추가 모드를 꺼요 (다시 화면이 스크롤되게)
-      if (adding && sel) setAdding(false);
+      if (adding && d.made) setAdding(false);
       return;
     }
     // 한 번 누르기: 칸이면 그 기록 고치기, 빈 시간이면 통째로 고르기, 지금 뒤면 그 기록 · 일정 보기, 비어 있으면 한 시간 고르기
@@ -547,7 +568,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
               setAdding(!adding);
               pickPlan(null);
               if (!adding) {
-                setSel(null);
+                // 바로 적을 수 있게 하나 골라두고, 끌면 새로 골라요 (v0.12.85)
+                const r = isToday ? nextSpan(blocks, plans, Date.now()) : null;
+                setSel(r ? blank(r[0], r[1]) : null);
                 setWheel(null);
               }
             }}
