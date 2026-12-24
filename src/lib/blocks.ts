@@ -321,22 +321,6 @@ export function catMemos(blocks: Block[], catId: string, now: number, hidden: st
     .map(([m]) => m);
 }
 
-/** 같은 분류에서 최근에 쓴 비고 (자동완성) */
-export function recentMemos(blocks: Block[], text: string, limit = 4): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  const q = text.trim();
-  for (const b of blocks.slice().sort((a, b) => b.start - a.start)) {
-    const m = b.memo.trim();
-    if (!m || seen.has(m)) continue;
-    if (q && (!m.includes(q) || m === q)) continue;
-    seen.add(m);
-    out.push(m);
-    if (out.length >= limit) break;
-  }
-  return out;
-}
-
 // ── 잘 거예요 · 일어났어요 (v0.9.56, 12/20 탱이) ──
 
 /** 아침(04~12시)에는 수면이 안 켜져 있어도 "일어났어요" (잘 거예요를 깜빡했을 때) */

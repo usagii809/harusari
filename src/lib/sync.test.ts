@@ -1,0 +1,152 @@
+// 동기화(sync.ts) 테스트: Firebase를 흉내 내서 로그인 → 처음 맞추기 → 올리기 · 받기 → 로그아웃까지 돌려봐요 (v0.12.90)
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppData, Block } from "./types";
+
+type Data = Record<string, unknown>;
+type Snap = { docChanges: () => unknown[]; docs: unknown[]; metadata: { fromCache: boolean } };
+interface Listener { col: string; since: number; next: (s: Snap) => void; error: (e: unknown) => void; known: Map<string, number> }
+
+const fake = vi.hoisted(() => {
+  class Timestamp {
+    constructor(public ms: number) {}
+    static fromMillis = (ms: number) => new Timestamp(ms);
+    toMillis() { return this.ms; }
+  }
+  return {
+    Timestamp,
+    server: new Map<string, Record<string, unknown>>(), // "users/u/blocks/id" → 문서
+    listeners: new Set<unknown>(),
+    clock: 1000,
+    failWrites: false,
+    onAuth: (_: unknown) => { /* 준비 전 */ }
+  };
+});
+
+const colOf = (path: string) => path.split("/").slice(0, -1).join("/");
+const idOf = (path: string) => path.split("/").at(-1)!;
+const snapOf = (path: string) => {
+  const d = fake.server.get(path);
+  return { id: idOf(path), exists: () => !!d, data: () => d, get: (k: string) => d?.[k], metadata: { hasPendingWrites: false } };
+};
+const listeners = () => [...fake.listeners] as Listener[];
+
+function tell(l: Listener) {
+  if (l.col.endsWith("/profile")) { l.next(snapOf(l.col) as unknown as Snap); return; }
+  const docs = [...fake.server.keys()].filter((p) => colOf(p) === l.col && (fake.server.get(p)!.u as { ms: number }).ms > l.since);
+  const changed = docs.filter((p) => l.known.get(p) !== (fake.server.get(p)!.u as { ms: number }).ms);
+  for (const p of changed) l.known.set(p, (fake.server.get(p)!.u as { ms: number }).ms);
+  l.next({ docChanges: () => changed.map((p) => ({ type: "modified", doc: snapOf(p) })), docs: docs.map(snapOf), metadata: { fromCache: false } });
+}
+/** 서버에 쓰기 (다른 기기가 쓴 것처럼) */
+function put(path: string, data: Data) {
+  fake.server.set(path, { ...data, u: new fake.Timestamp(++fake.clock) });
+  for (const l of listeners()) if (l.col === colOf(path) || l.col === path) tell(l);
+}
+
+vi.mock("firebase/app", () => ({ initializeApp: () => ({}) }));
+vi.mock("firebase/auth", () => ({
+  browserLocalPersistence: {}, indexedDBLocalPersistence: {},
+  initializeAuth: () => ({ currentUser: null }),
+  onAuthStateChanged: (_: unknown, cb: (u: unknown) => void) => { fake.onAuth = cb; },
+  signOut: async () => fake.onAuth(null),
+  sendPasswordResetEmail: vi.fn(), signInWithEmailAndPassword: vi.fn()
+}));
+vi.mock("firebase/firestore", () => ({
+  Timestamp: fake.Timestamp,
+  initializeFirestore: () => ({}), persistentLocalCache: () => ({}), persistentMultipleTabManager: () => ({}),
+  collection: (_: unknown, ...p: string[]) => p.join("/"),
+  doc: (a: unknown, ...p: string[]) => (typeof a === "string" ? [a, ...p] : p).join("/"),
+  where: (_f: string, _o: string, v: { ms: number }) => v.ms,
+  query: (col: string, since: number) => ({ col, since }),
+  serverTimestamp: () => "now",
+  getDocsFromServer: async (col: string) => ({ docs: [...fake.server.keys()].filter((p) => colOf(p) === col).map(snapOf) }),
+  getDocFromServer: async (p: string) => snapOf(p),
+  setDoc: async (p: string, d: Data) => put(p, d),
+  writeBatch: () => {
+    const w: [string, Data][] = [];
+    return {
+      set: (p: string, d: Data) => w.push([p, d]),
+      commit: async () => {
+        if (fake.failWrites) throw { code: "resource-exhausted" };
+        for (const [p, d] of w) put(p, d);
+      }
+    };
+  },
+  onSnapshot: (q: string | { col: string; since: number }, a: unknown, b: unknown, c?: unknown) => {
+    const plain = typeof q === "string";
+    const l: Listener = { col: plain ? q : q.col, since: plain ? 0 : q.since, next: (plain ? a : b) as Listener["next"], error: (plain ? b : c) as Listener["error"], known: new Map() };
+    fake.listeners.add(l);
+    queueMicrotask(() => { if (fake.listeners.has(l)) tell(l); });
+    return () => fake.listeners.delete(l);
+  }
+}));
+vi.mock("./push", () => ({ disablePush: async () => { /* 알림 안 켬 */ } }));
+
+const U = "users/me";
+const USER = { uid: "me", email: "a@b.c" };
+const blk = (id: string, start: number, end: number | null, memo = ""): Block => ({ id, start, end, cat: "work", memo });
+const bdoc = (start: number, end: number | null, memo = "") => ({ start, end, until: null, cat: "work", sub: null, memo, rating: null, deleted: false });
+const settle = async () => { for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(500); };
+
+let store: typeof import("./store");
+let state: typeof import("./syncState");
+let disk: Map<string, string>;
+let win: EventTarget;
+
+/** 앱을 새로 여는 것처럼 (기기 저장소 disk는 그대로) */
+async function open(user: unknown = USER) {
+  vi.resetModules();
+  fake.listeners.clear();
+  store = await import("./store");
+  state = await import("./syncState");
+  (await import("./sync")).init();
+  fake.onAuth(user);
+  await settle();
+}
+const view = () => state.getMeta();
+const local = () => store.getData().blocks.map((b) => [b.id, b.memo]);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  fake.server.clear();
+  fake.clock = 1000;
+  fake.failWrites = false;
+  disk = new Map();
+  win = new EventTarget();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) });
+  vi.stubGlobal("window", win);
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+  vi.stubGlobal("navigator", { onLine: true });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const seed = (d: Partial<AppData>) => disk.set("harusari:v1", JSON.stringify({ v: 1, blocks: [], goals: [], plans: [], care: [], ...d }));
+
+describe("동기화", () => {
+  it("처음 맞추기: 서버 것과 이 기기 것을 합치고 이 기기 것을 올려요", async () => {
+    seed({ blocks: [blk("a", 1, 2, "폰")] });
+    put(`${U}/blocks/b`, bdoc(3, 4, "서버"));
+    await open();
+    expect(local()).toEqual([["a", "폰"], ["b", "서버"]]);
+    expect(fake.server.get(`${U}/blocks/a`)).toMatchObject({ memo: "폰", deleted: false });
+    expect(state.pendingOf(view())).toBe(0);
+  });
+
+  it("바꾼 것 · 지운 것만 올리고, 다른 기기가 바꾼 건 받아요 (기록 · 일정 · 챙기기)", async () => {
+    seed({ blocks: [blk("a", 1, 2), blk("b", 3, 4)] });
+    await open();
+    store.setBlocks((bs) => bs.filter((b) => b.id !== "a").map((b) => ({ ...b, memo: "고침" })));
+    store.setPlans(() => [{ id: "p", title: "회의", allDay: false, date: "2026-12-24", time: "15:00", minutes: 60, repeat: "none", memo: "" }]);
+    store.setCare(() => [{ id: "c", kind: "plant", name: "바질", time: "13:00", days: [0], done: [], order: 0 }]);
+    await settle();
+    expect(fake.server.get(`${U}/blocks/a`)).toMatchObject({ deleted: true });
+    expect(fake.server.get(`${U}/blocks/b`)).toMatchObject({ memo: "고침" });
+    expect(fake.server.get(`${U}/plans/p`)).toMatchObject({ title: "회의" });
+    expect(fake.server.get(`${U}/care/c`)).toMatchObject({ name: "바질" });
+    expect(state.pendingOf(view())).toBe(0);
+    put(`${U}/blocks/z`, bdoc(9, 10, "노트북"));
+    put(`${U}/plans/p`, { deleted: true });
+    expect(local()).toContainEqual(["z", "노트북"]);
+    expect(store.getData().plans).toEqual([]);
+  });
+});

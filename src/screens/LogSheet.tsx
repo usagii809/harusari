@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, nextHour, startBase, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
-import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
+import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, startOfDay } from "../lib/time";
+import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
 import { canDrag, cutForPlan, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
-import type { Block, Plan, Rating } from "../lib/types";
-import { Card, Dot, Sheet, tint } from "../ui/parts";
+import { CatGrid, Colon, SubChips, TimeButton, WheelBox } from "../ui/entry";
+import { Card, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
+import LogTimeline, { RH, yIn } from "./LogTimeline";
 import PlanSheet, { type PlanTarget } from "./PlanSheet";
 
 // 빠른 입력 (v0.6.0, 시안 "A+B안")
@@ -32,104 +34,8 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 //   끝 10분 전에 알려드리고, 그 시각이 되면 저절로 끝나요. 예전(v0.9.41)엔 "독서 끝" 일정을 따로 만들었어요.
 //   지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고, 그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 
-export type LogTarget =
-  | { kind: "new"; cat?: string; day?: number; next?: boolean } // next: "+ 기록 추가"를 누른 것 (지금 하는 일이 끝난 뒤를 골라둬요, 알림에서 온 건 지난 빈 칸) · day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
-  | { kind: "range"; start: number; end: number }
-  | { kind: "plan"; id: string } // 오늘 화면에서 지금 뒤 일정을 눌렀을 때 그 일정을 고른 채로 (v0.12.81, 끌 수 있는 것만)
-  | { kind: "edit"; id: string; day?: number }; // day: 지난 날 화면에서 눌렀으면 그날 부분으로 열어요
-
-/**
- * 고른 칸 (editId가 있으면 그 기록을 고치는 중, overId는 날을 넘는 기록의 그날 부분을 고칠 때 그 기록 id)
- */
-interface Sel { start: number; end: number | null; cat: string; sub: string; memo: string; rating?: Rating; editId?: string; overId?: string }
-
-const RH = 6; // 5분 한 줄 높이 (px). 10분에 12px로 예전과 같은 길이예요 (v0.10)
-const WIN = 4 * HOUR; // 처음 보여줄 길이
 const MORE = 3 * HOUR; // "더 보기" 한 번에 늘어나는 길이
 const EDGE = 14; // 손잡이를 잡았다고 볼 거리 (px)
-
-const blank = (start: number, end: number | null): Sel => ({ start, end, cat: "", sub: "", memo: "" });
-/** 끝 예정이 있는 지금 하는 일은 그 시각까지 고른 걸로 (v0.10) */
-const fromBlock = (b: Block, keepId: boolean): Sel => ({
-  start: b.start, end: b.end === null && b.until ? b.until : b.end, cat: b.cat, sub: b.sub ?? "", memo: b.memo, rating: b.rating, ...(keepId ? { editId: b.id } : {})
-});
-
-/** 기록 하나를 그날 안에서 고를 때: 날을 넘는 칸(밤 수면)은 그날 부분만 새 칸으로 (저장하면 그날 부분만 바뀌어요) */
-function selOf(b: Block, ds: number): Sel {
-  const de = endOfDay(ds);
-  if (b.end === null && b.until && b.until > de) b = { ...b, until: de };
-  if (b.start >= ds && (b.end === null || b.end <= de)) return fromBlock(b, true);
-  return { ...fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end === null ? null : Math.min(b.end, de) }, false), overId: b.id };
-}
-
-/**
- * "+ 기록 추가" · "+ 추가"를 누르면 골라둘 칸 (v0.12.84, 탱이 · 막 끝난 뒤에도 v0.12.85)
- * - 지금 하는 일에 끝 예정이 있으면 그 뒤 한 시간
- * - 없으면 지난 한두 시간의 빈 칸 (10분 이상). 빈 칸도 없으면 방금 끝난 시각 (지금)부터 한 시간
- * 이미 적은 기록 · 아직 시작 안 한 일정은 피해요
- */
-function nextSpan(blocks: Block[], plans: Plan[], now: number): [number, number] | null {
-  const today = startOfDay(now);
-  const until = running(blocks)?.until;
-  let from = until ?? startBase(blocks, now);
-  if (!until) {
-    const gaps = gapsIn(blocks, Math.max(today, lastHour(now)[0]), now, now);
-    const g = gaps.slice().sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-    if (g && g[1] - g[0] >= 2 * STEP) return g;
-    // 5분 전에 끝났으면 그 끝부터 (5분짜리 빈 칸이 남지 않게)
-    const last = gaps.at(-1);
-    if (last && last[1] === from) from = last[0];
-  }
-  const busy = [
-    ...blocks.flatMap((b) => (b.end === null ? [] : [{ start: b.start, end: b.end }])),
-    ...plansOn(plans, keyOf(today)).timed.filter((o) => o.start > now && !o.plan.slot && !o.plan.started?.includes(o.startKey))
-  ];
-  return nextHour(busy, from, endOfDay(today));
-}
-
-/** 처음 열 때: 어느 날 · 어느 칸을 고를지 */
-function opening(target: LogTarget, blocks: Block[], plans: Plan[], now: number): { day: number; sel: Sel | null } {
-  const today = startOfDay(now);
-  if (target.kind === "edit") {
-    const b = blocks.find((x) => x.id === target.id);
-    if (b) {
-      const day = target.day !== undefined ? startOfDay(target.day) : endOf(b, now) > today ? today : startOfDay(b.start);
-      return { day, sel: selOf(b, day) };
-    }
-  }
-  if (target.kind === "plan") return { day: today, sel: null };
-  if (target.kind === "range") return { day: startOfDay(target.start), sel: blank(target.start, target.end) };
-  // 지난 날 화면에서 열면 그날의 가장 긴 빈 칸을 골라둬요
-  if (target.kind === "new" && target.day !== undefined && startOfDay(target.day) < today) {
-    const d = startOfDay(target.day);
-    const g = gapsIn(blocks, d, endOfDay(d), now).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-    return { day: d, sel: g ? blank(g[0], g[1]) : null };
-  }
-  if (target.kind === "new" && target.next) {
-    const r = nextSpan(blocks, plans, now);
-    return { day: today, sel: r ? blank(r[0], r[1]) : null };
-  }
-  // 지난 한 시간에서 가장 긴 빈 칸. 지금 하는 일이 그 시간을 채우고 있으면 그 앞까지만
-  let [s, e] = lastHour(now);
-  const cur = running(blocks);
-  if (cur && cur.start < e && cur.start > s) e = cur.start;
-  const longest = (gs: [number, number][]) => gs.slice().sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-  const g = longest(gapsIn(blocks, s, e, now)) ?? gapsIn(blocks, today, now, now).at(-1);
-  // 알림에서 분류가 정해져 왔으면 (12시 점심 → 식사) 그 분류를 골라둬요. 숨긴 · 없는 분류면 안 골라요
-  const pre = target.kind === "new" && target.cat && visibleCats().some((c) => c.id === target.cat) ? target.cat : "";
-  return g ? { day: startOfDay(g[0]), sel: { ...blank(g[0], g[1]), cat: pre } } : { day: today, sel: null };
-}
-
-/** 처음 보여줄 타임라인 범위: 고른 칸을 넣고 4시간쯤 (오늘은 지금 뒤 두 시간까지, 일정도 바로 고를 수 있게) */
-function initialWin(day: number, sel: Sel | null, now: number): [number, number] {
-  const de = endOfDay(day);
-  const limit = now < de ? Math.min(de, floorHour(now) + 2 * HOUR) : de;
-  // 고른 칸이 지금에서 멀지 않으면 지금까지 보여줘요 (지금 하는 일 · 지금 선이 같이 보이게)
-  let end = sel && limit - floorHour(sel.start) > WIN + 2 * HOUR ? Math.min(limit, ceilHour(sel.end ?? now) + HOUR) : limit;
-  end = Math.min(limit, Math.max(end, day + WIN));
-  const start = Math.max(day, Math.min(end - WIN, sel ? floorHour(sel.start) : end));
-  return [start, Math.max(end, start + STEP)];
-}
 
 /** 칸 위아래 손잡이: 잡는 곳은 보이는 것보다 넓게 (위아래 8px · 좌우 10px), 여기만 touch-none */
 function Handles({ off, prefix = "" }: { off: number; prefix?: string }) {
@@ -142,13 +48,6 @@ function Handles({ off, prefix = "" }: { off: number; prefix?: string }) {
       ))}
     </>
   );
-}
-
-/** 일정을 고른 채로 열 때: 일정 앞뒤로 한 시간, 지금이 가까우면 지금부터 보여줘요 */
-function planWin(o: { start: number; end: number }, now: number): [number, number] {
-  const day = startOfDay(now);
-  const near = o.start - now <= 4 * HOUR;
-  return [Math.max(day, near ? floorHour(now) : floorHour(o.start) - HOUR), Math.min(endOfDay(day), ceilHour(o.end) + HOUR)];
 }
 
 export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: (msg?: string) => void }) {
@@ -266,7 +165,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   const rows = Math.round((win[1] - win[0]) / STEP);
   const height = rows * RH;
-  const yOf = (t: number) => ((Math.max(win[0], Math.min(win[1], t)) - win[0]) / STEP) * RH;
+  const yOf = (t: number) => yIn(win, t);
 
   const changeDay = (d: number) => {
     setDay(d);
@@ -485,9 +384,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // ---- 분류 · 세부 · 비고 ----
   const cats = useMemo(() => frequentCats(blocks, now, visibleCats().map((c) => c.id)), [blocks, now, catList0]);
-  const top = cats.slice(0, 7);
-  if (sel?.cat && !top.includes(sel.cat)) top[6] = sel.cat;
-  const catList = allCats ? cats : top;
   const subs = sel ? subsOf(sel.cat, sel.sub) : [];
   const memoChips = useMemo(() => (sel?.cat ? catMemos(blocks, sel.cat, now, hiddenMemos) : []), [blocks, sel?.cat, now, hiddenMemos]);
 
@@ -639,81 +535,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             role="group"
             aria-label={adding ? "타임라인. 끌어서 시간을 골라요" : "타임라인. 칸을 눌러 고르거나 고쳐요"}
           >
-            {Array.from({ length: rows + 1 }, (_, i) => {
-              const off = (win[0] + i * STEP - ds) % HOUR;
-              // 줄은 10분마다 (5분마다 그리면 너무 빽빽해요)
-              if (off % (2 * STEP) !== 0) return null;
-              return <div key={i} className={`absolute inset-x-0 border-t ${off === 0 ? "border-line" : "border-[#F3F0EA]"}`} style={{ top: i * RH }} />;
-            })}
-            {/* 지금 뒤 (연한 보라 바탕) */}
-            {isToday && planFrom < win[1] && planFrom < de && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#F9F7FD]" style={{ top: yOf(now) }} />
-            )}
-            {futurePlans.map((o) => {
-              const top = yOf(Math.max(o.start, planFrom));
-              const h = Math.max(6, yOf(o.end) - top - 2);
-              if (o.end <= win[0] || o.start >= win[1] || o === picked) return null;
-              const c = o.plan.cat;
-              // 분류가 있으면(자동 시작 일정) 기록처럼 연한 분류 색, 없으면 점선 (그냥 일정)
-              return (
-                <div
-                  key={o.plan.id + o.start}
-                  className={`pointer-events-none absolute inset-x-0 flex items-baseline gap-1.5 overflow-hidden rounded-lg px-2 text-[13px] ${c ? "" : "border-[1.5px] border-dashed border-lavStrong bg-white/80"}`}
-                  style={{ top: top + 1, height: h, paddingTop: h >= 20 ? 3 : 0, ...(c ? { background: tint(cat(c).color) } : {}) }}
-                >
-                  {h >= 14 && (
-                    <>
-                      <span className="min-w-0 truncate font-bold">{o.plan.title}</span>
-                      <span className="truncate text-xs text-[#4A4740]">{c ? cat(c).name : ""}</span>
-                      {/* 보이는 범위에서 잘리면 끝 시각을 적어요 (v0.12.80, 15시까지인데 13시에 끝나 보이던 것) */}
-                      {o.end > win[1] && <span className="ml-auto shrink-0 text-xs text-[#4A4740]">~{hm(o.end, ds)}</span>}
-                    </>
-                  )}
-                </div>
-              );
-            })}
-            {gaps.filter(([a, b]) => b > win[0] && a < win[1] && b - a >= 2 * STEP).map(([a, b]) => {
-              const h = yOf(b) - yOf(a) - 2;
-              return (
-                <div key={a} className="absolute inset-x-0 flex items-center justify-center rounded-lg border-[1.5px] border-dashed border-[#D9D4C9] text-xs text-sub" style={{ top: yOf(a) + 1, height: h }}>
-                  {h >= 18 ? `빈 시간 · ${durKo(b - a)}` : ""}
-                </div>
-              );
-            })}
-            {shown.filter((b) => Math.max(endOf(b, now), b.until ?? 0) > win[0] && b.start < win[1]).map((b) => {
-              // 끝 예정이 있는 지금 하는 일은 그 시각까지 한 칸으로: 지금까지는 진하게, 그 뒤는 연하게 (v0.10)
-              const until = b.end === null && b.until && isToday ? Math.min(de, b.until) : 0;
-              const end = Math.max(endOf(b, now), until);
-              const h = Math.max(4, yOf(end) - yOf(b.start) - 2);
-              const color = cat(b.cat).color;
-              // 지금 뒤에 미리 적은 기록은 통째로 연하게 (v0.10.65)
-              const cut = b.end !== null && b.start > now ? 0 : until > now ? Math.max(0, Math.min(100, ((yOf(now) - yOf(b.start) - 1) / h) * 100)) : 100;
-              return (
-                <div
-                  key={b.id + b.start}
-                  className="absolute inset-x-0 flex items-baseline gap-1.5 overflow-hidden rounded-lg px-2 text-[13px]"
-                  style={{
-                    top: yOf(b.start) + 1,
-                    height: h,
-                    background: cut < 100 ? `linear-gradient(to bottom, ${color} ${cut}%, ${tint(color)} ${cut}%)` : color,
-                    paddingTop: h >= 20 ? 3 : 0
-                  }}
-                >
-                  {h >= 14 && (
-                    <>
-                      <span className="shrink-0 font-bold">{label(b.cat, b.sub)}</span>
-                      <span className="truncate text-xs text-[#4A4740]">{b.end === null ? "지금 하는 일" : b.memo}</span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-            {isToday && now >= win[0] && now <= win[1] && (
-              <>
-                <div className="pointer-events-none absolute -left-1.5 right-0 border-t-2 border-accent" style={{ top: yOf(now) }} />
-                <div className="pointer-events-none absolute right-0 bg-white px-1 text-[11px] font-bold text-accent" style={{ top: yOf(now) - 15 }}>지금 {hm(now)}</div>
-              </>
-            )}
+            <LogTimeline win={win} ds={ds} de={de} now={now} isToday={isToday} planFrom={planFrom} plans={futurePlans.filter((o) => o !== picked)} gaps={gaps} blocks={shown} />
             {sel && (
               <div
                 className="pointer-events-none absolute -inset-x-0.5 rounded-[10px] border-[2.5px] border-lavStrong px-3 pt-0.5 text-[13px] font-bold"
@@ -754,77 +576,38 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       ) : sel ? (
         <Card className="flex flex-col gap-2.5 p-3">
           <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => setWheel(wheel === "start" ? null : "start")}
-              aria-pressed={wheel === "start"}
-              className={`flex h-14 flex-col items-start justify-center gap-px rounded-xl px-3.5 ${wheel === "start" ? "border-2 border-lavStrong bg-[#F7F4FD]" : "border border-line bg-white"}`}
-            >
-              <span className="text-xs text-sub">시작</span>
-              <span className="text-[22px] font-bold leading-tight">{hm(sel.start)}</span>
-            </button>
-            <button
+            <TimeButton label="시작" value={hm(sel.start)} on={wheel === "start"} onClick={() => setWheel(wheel === "start" ? null : "start")} />
+            <TimeButton
+              label={`끝 · ${durKo(selEnd - sel.start)}`}
+              value={sel.end === null ? "지금" : hm(sel.end, ds)}
+              on={wheel === "end"}
               onClick={() => {
                 if (sel.end === null) patch({ end: selEnd }); // 지금 하는 일도 끝을 정할 수 있어요 (v0.9.47)
                 setWheel(wheel === "end" ? null : "end");
               }}
-              aria-pressed={wheel === "end"}
-              className={`flex h-14 flex-col items-start justify-center gap-px rounded-xl px-3.5 ${wheel === "end" ? "border-2 border-lavStrong bg-[#F7F4FD]" : "border border-line bg-white"}`}
-            >
-              <span className="text-xs text-sub">끝 · {durKo(selEnd - sel.start)}</span>
-              <span className="text-[22px] font-bold leading-tight">{sel.end === null ? "지금" : hm(sel.end, ds)}</span>
-            </button>
+            />
           </div>
 
           {wheel && (
-            <div className="relative flex h-[132px] justify-center gap-2">
-              <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
+            <WheelBox>
               <Wheel
                 label={wheel === "end" ? "끝 시" : "시작 시"}
                 items={Array.from({ length: hourCount }, (_, h) => String(h).padStart(2, "0"))}
                 index={Math.min(H, hourCount - 1)}
                 onChange={(h) => setVal(toVal(h, h >= 24 ? 0 : M))}
               />
-              <div className="relative flex items-center text-[22px] font-bold">:</div>
+              <Colon />
               <Wheel
                 label={wheel === "end" ? "끝 분" : "시작 분"}
                 items={Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"))}
                 index={M}
                 onChange={(m) => setVal(toVal(H, m))}
               />
-            </div>
+            </WheelBox>
           )}
 
-          <div className="grid grid-cols-4 gap-1.5">
-            {catList.map((id) => (
-              <button
-                key={id}
-                onClick={() => pickCat(id)}
-                aria-pressed={sel.cat === id}
-                className={`flex h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-white px-0.5 text-[13px] tracking-tight ${sel.cat === id ? "border-2 border-lavStrong font-bold" : "border border-line"}`}
-              >
-                <Dot id={id} />{cat(id).name}
-              </button>
-            ))}
-            <button onClick={() => setAllCats(!allCats)} className="h-[42px] rounded-[10px] border border-dashed border-line bg-white text-[13px] text-sub">
-              {allCats ? "접기" : "더 보기"}
-            </button>
-          </div>
-
-          {subs.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="w-[30px] text-[13px] text-sub">세부</span>
-              {subs.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => patch({ sub: sel.sub === s.id ? "" : s.id })}
-                  aria-pressed={sel.sub === s.id}
-                  className={`min-h-8 rounded-full px-3 text-[13px] ${sel.sub === s.id ? "border-2 border-lavStrong bg-lav" : "border border-line bg-white"}`}
-                >
-                  {s.name}
-                </button>
-              ))}
-            </div>
-          )}
+          <CatGrid ids={cats} value={sel.cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
+          <SubChips subs={subs} value={sel.sub} onPick={(sub) => patch({ sub })} />
 
           {sel.cat && (
             <div className="flex flex-col gap-2.5">

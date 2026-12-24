@@ -32,19 +32,55 @@ export interface RemoteDoc { id: string; data: Record<string, unknown> }
 export const sameBlock = (a: Block, b: Block) =>
   a === b || (a.start === b.start && a.end === b.end && (a.until ?? null) === (b.until ?? null) && a.cat === b.cat && (a.sub ?? null) === (b.sub ?? null) && a.memo === b.memo && (a.rating ?? null) === (b.rating ?? null));
 
-/** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 기록 id */
-export function changedIds(prev: Block[], next: Block[]): string[] {
+// ---- 기록 · 일정 · 챙기기가 같이 쓰는 계산 (v0.12.90에 하나로 모았어요) ----
+
+/** 두 목록 사이에 생기거나 · 바뀌거나 · 없어진 것의 id */
+function diffIds<T extends { id: string }>(prev: T[], next: T[], same: (a: T, b: T) => boolean): string[] {
   if (prev === next) return [];
-  const before = new Map(prev.map((b) => [b.id, b]));
+  const before = new Map(prev.map((x) => [x.id, x]));
   const out: string[] = [];
-  for (const b of next) {
-    const p = before.get(b.id);
-    if (!p || !sameBlock(p, b)) out.push(b.id);
-    before.delete(b.id);
+  for (const x of next) {
+    const p = before.get(x.id);
+    if (!p || !same(p, x)) out.push(x.id);
+    before.delete(x.id);
   }
   for (const id of before.keys()) out.push(id);
   return out;
 }
+
+/**
+ * 서버에서 온 문서들을 이 기기 목록에 반영해요.
+ * dirty(아직 못 올린 것)에 있는 id는 건드리지 않아요. 바뀐 게 없으면 같은 배열을 그대로 돌려줘요.
+ */
+function mergeDocs<T extends { id: string }>(
+  list: T[],
+  docs: RemoteDoc[],
+  dirty: ReadonlySet<string>,
+  fromDoc: (id: string, d: Record<string, unknown>) => T | null,
+  same: (a: T, b: T) => boolean,
+  order?: (a: T, b: T) => number
+): T[] {
+  if (!docs.length) return list;
+  const map = new Map(list.map((x) => [x.id, x]));
+  let changed = false;
+  for (const { id, data } of docs) {
+    if (dirty.has(id)) continue;
+    const next = fromDoc(id, data);
+    const cur = map.get(id);
+    if (!next) {
+      if (cur) { map.delete(id); changed = true; }
+    } else if (!cur || !same(cur, next)) {
+      map.set(id, next);
+      changed = true;
+    }
+  }
+  if (!changed) return list;
+  const out = [...map.values()];
+  return order ? out.sort(order) : out;
+}
+
+/** 바뀐 기록 id */
+export const changedIds = (prev: Block[], next: Block[]) => diffIds(prev, next, sameBlock);
 
 export const blockToDoc = (b: Block): BlockDoc => ({
   start: b.start,
@@ -69,27 +105,9 @@ export function docToBlock(id: string, d: Record<string, unknown>): Block | null
   return b;
 }
 
-/**
- * 서버에서 온 문서들을 이 기기 기록에 반영해요.
- * dirty(아직 못 올린 것)에 있는 id는 건드리지 않아요. 바뀐 게 없으면 같은 배열을 그대로 돌려줘요.
- */
-export function applyRemoteDocs(blocks: Block[], docs: RemoteDoc[], dirty: ReadonlySet<string>): Block[] {
-  if (!docs.length) return blocks;
-  const map = new Map(blocks.map((b) => [b.id, b]));
-  let changed = false;
-  for (const { id, data } of docs) {
-    if (dirty.has(id)) continue;
-    const nb = docToBlock(id, data);
-    const cur = map.get(id);
-    if (!nb) {
-      if (cur) { map.delete(id); changed = true; }
-    } else if (!cur || !sameBlock(cur, nb)) {
-      map.set(id, nb);
-      changed = true;
-    }
-  }
-  return changed ? [...map.values()].sort((a, b) => a.start - b.start) : blocks;
-}
+/** 서버에서 온 기록 문서들 반영 */
+export const applyRemoteDocs = (blocks: Block[], docs: RemoteDoc[], dirty: ReadonlySet<string>) =>
+  mergeDocs(blocks, docs, dirty, docToBlock, sameBlock, (a, b) => a.start - b.start);
 
 /**
  * "지금 하는 일"이 둘 이상이면 (폰과 노트북에서 따로 시작했을 때)
@@ -226,38 +244,12 @@ export function docToPlan(id: string, d: Record<string, unknown>): Plan | null {
   return p;
 }
 
-/** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 일정 id */
-export function changedPlanIds(prev: Plan[], next: Plan[]): string[] {
-  if (prev === next) return [];
-  const before = new Map(prev.map((p) => [p.id, p]));
-  const out: string[] = [];
-  for (const p of next) {
-    const q = before.get(p.id);
-    if (!q || !samePlan(q, p)) out.push(p.id);
-    before.delete(p.id);
-  }
-  for (const id of before.keys()) out.push(id);
-  return out;
-}
+/** 바뀐 일정 id */
+export const changedPlanIds = (prev: Plan[], next: Plan[]) => diffIds(prev, next, samePlan);
 
-/** 서버에서 온 일정 문서들 반영 (dirty는 건드리지 않아요). 바뀐 게 없으면 같은 배열 */
-export function applyRemotePlans(plans: Plan[], docs: RemoteDoc[], dirty: ReadonlySet<string>): Plan[] {
-  if (!docs.length) return plans;
-  const map = new Map(plans.map((p) => [p.id, p]));
-  let changed = false;
-  for (const { id, data } of docs) {
-    if (dirty.has(id)) continue;
-    const np = docToPlan(id, data);
-    const cur = map.get(id);
-    if (!np) {
-      if (cur) { map.delete(id); changed = true; }
-    } else if (!cur || !samePlan(cur, np)) {
-      map.set(id, np);
-      changed = true;
-    }
-  }
-  return changed ? [...map.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) : plans;
-}
+/** 서버에서 온 일정 문서들 반영 */
+export const applyRemotePlans = (plans: Plan[], docs: RemoteDoc[], dirty: ReadonlySet<string>) =>
+  mergeDocs(plans, docs, dirty, docToPlan, samePlan, (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
 // ---- 챙기기 (care, v0.9.0) ----
 // 일정과 같은 방식: 아직 못 올린 항목은 이 기기 것이 이겨요 (done 목록째로).
@@ -337,35 +329,49 @@ export function docToCare(id: string, d: Record<string, unknown>): CareItem | nu
   return c;
 }
 
-/** 두 상태 사이에 생기거나 · 바뀌거나 · 없어진 챙기기 id */
-export function changedCareIds(prev: CareItem[], next: CareItem[]): string[] {
-  if (prev === next) return [];
-  const before = new Map(prev.map((c) => [c.id, c]));
-  const out: string[] = [];
-  for (const c of next) {
-    const q = before.get(c.id);
-    if (!q || !sameCare(q, c)) out.push(c.id);
-    before.delete(c.id);
-  }
-  for (const id of before.keys()) out.push(id);
-  return out;
+/** 바뀐 챙기기 id */
+export const changedCareIds = (prev: CareItem[], next: CareItem[]) => diffIds(prev, next, sameCare);
+
+/** 서버에서 온 챙기기 문서들 반영 */
+export const applyRemoteCare = (list: CareItem[], docs: RemoteDoc[], dirty: ReadonlySet<string>) =>
+  mergeDocs(list, docs, dirty, docToCare, sameCare);
+
+// ---- 통로 (channel): 문서 하나 = 항목 하나로 맞추는 모음들. 모음을 더할 땐 여기에 한 줄 ----
+
+export interface Channel {
+  /** Firestore 모음 이름 (users/{uid}/…) */
+  name: "blocks" | "plans" | "care";
+  /** SyncMeta에서 "아직 못 올린 것" · "마지막으로 받은 시각"을 두는 칸 */
+  dirty: "dirty" | "planDirty" | "careDirty";
+  cursor: "cursor" | "planCursor" | "careCursor";
+  ids: (d: AppData) => string[];
+  changed: (prev: AppData, next: AppData) => string[];
+  /** 서버 문서 반영. 바뀐 게 없으면 같은 객체 */
+  merge: (d: AppData, docs: RemoteDoc[], dirty: ReadonlySet<string>) => AppData;
+  /** 지금 이 기기에 있는 것 id → 올릴 문서 (없는 id는 지운 것) */
+  docs: (d: AppData) => Map<string, object>;
 }
 
-/** 서버에서 온 챙기기 문서들 반영 (dirty는 건드리지 않아요). 바뀐 게 없으면 같은 배열 */
-export function applyRemoteCare(list: CareItem[], docs: RemoteDoc[], dirty: ReadonlySet<string>): CareItem[] {
-  if (!docs.length) return list;
-  const map = new Map(list.map((c) => [c.id, c]));
-  let changed = false;
-  for (const { id, data } of docs) {
-    if (dirty.has(id)) continue;
-    const nc = docToCare(id, data);
-    const cur = map.get(id);
-    if (!nc) {
-      if (cur) { map.delete(id); changed = true; }
-    } else if (!cur || !sameCare(cur, nc)) {
-      map.set(id, nc);
-      changed = true;
-    }
+export const CHANNELS: Channel[] = [
+  {
+    name: "blocks", dirty: "dirty", cursor: "cursor",
+    ids: (d) => d.blocks.map((b) => b.id),
+    changed: (a, b) => changedIds(a.blocks, b.blocks),
+    merge: (d, docs, dirty) => { const blocks = applyRemoteDocs(d.blocks, docs, dirty); return blocks === d.blocks ? d : { ...d, blocks }; },
+    docs: (d) => new Map(d.blocks.map((b) => [b.id, blockToDoc(b)]))
+  },
+  {
+    name: "plans", dirty: "planDirty", cursor: "planCursor",
+    ids: (d) => d.plans.map((p) => p.id),
+    changed: (a, b) => changedPlanIds(a.plans, b.plans),
+    merge: (d, docs, dirty) => { const plans = applyRemotePlans(d.plans, docs, dirty); return plans === d.plans ? d : { ...d, plans }; },
+    docs: (d) => new Map(d.plans.map((p) => [p.id, planToDoc(p)]))
+  },
+  {
+    name: "care", dirty: "careDirty", cursor: "careCursor",
+    ids: (d) => d.care.map((c) => c.id),
+    changed: (a, b) => changedCareIds(a.care, b.care),
+    merge: (d, docs, dirty) => { const care = applyRemoteCare(d.care, docs, dirty); return care === d.care ? d : { ...d, care }; },
+    docs: (d) => new Map(d.care.map((c) => [c.id, careToDoc(c)]))
   }
-  return changed ? [...map.values()] : list;
-}
+];

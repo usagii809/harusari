@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { firebaseConfig } from "./firebaseConfig";
 import { onLocalChange } from "./store";
-import { changedCareIds, changedIds, changedPlanIds, sameProfile } from "./syncCore";
+import { CHANNELS, sameProfile } from "./syncCore";
 
 const META_KEY = "harusari:sync";
 
@@ -30,7 +30,7 @@ export interface SyncMeta {
 export const EMPTY_META: SyncMeta = { dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0 };
 /** 아직 못 올린 개수 (기록 + 일정 + 챙기기 + 목표) */
 export const pendingOf = (m: SyncMeta) =>
-  Object.keys(m.dirty).length + Object.keys(m.planDirty).length + Object.keys(m.careDirty).length + (m.profileDirty ? 1 : 0);
+  CHANNELS.reduce((n, c) => n + Object.keys(m[c.dirty]).length, m.profileDirty ? 1 : 0);
 
 function loadMeta(): SyncMeta {
   try {
@@ -70,20 +70,16 @@ export const onDirty = (h: (() => void) | null) => { flushHook = h; };
 // 이 기기에서 바꿀 때마다: 계정이 연결돼 있으면 "올릴 것"에 적어둬요 (sync.ts를 아직 못 불러왔어도)
 onLocalChange((prev, next) => {
   if (!meta.uid) return;
-  const ids = changedIds(prev.blocks, next.blocks);
-  const pids = changedPlanIds(prev.plans, next.plans);
-  const cids = changedCareIds(prev.care, next.care);
+  const changed = CHANNELS.map((c) => c.changed(prev, next));
   const profile = !sameProfile(prev, next);
-  if (!ids.length && !pids.length && !cids.length && !profile) return;
+  if (!profile && changed.every((ids) => !ids.length)) return;
   const s = nextSeq();
   setMeta((m) => {
-    const dirty = { ...m.dirty };
-    for (const id of ids) dirty[id] = s;
-    const planDirty = { ...m.planDirty };
-    for (const id of pids) planDirty[id] = s;
-    const careDirty = { ...m.careDirty };
-    for (const id of cids) careDirty[id] = s;
-    return { ...m, dirty, planDirty, careDirty, profileDirty: profile ? s : m.profileDirty };
+    const out: SyncMeta = { ...m, profileDirty: profile ? s : m.profileDirty };
+    CHANNELS.forEach((c, i) => {
+      if (changed[i].length) out[c.dirty] = { ...m[c.dirty], ...Object.fromEntries(changed[i].map((id) => [id, s])) };
+    });
+    return out;
   });
   flushHook?.();
 });

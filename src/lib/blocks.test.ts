@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, recentMemos, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
+import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -117,11 +117,6 @@ describe("타임라인 · 합계 · 목표", () => {
     const ex = [blk("a", at(7, 0, 16), at(8, 0, 16), "exercise"), blk("b", at(7, 0, 16), at(7, 30, 16), "exercise"), blk("c", at(19, 0, 18), at(20, 0, 18), "exercise")];
     const p = goalProgress({ id: "g", cat: "exercise", kind: "weekCount", count: 3 }, place([], ex, at(11)), at(11));
     expect(p.done).toBe(2);
-  });
-  it("비고 자동완성", () => {
-    const b = [blk("1", at(9), at(10), "study", "유튜브 지식인사이드"), blk("2", at(10), at(11), "rest", "유튜브")];
-    expect(recentMemos(b, "지식")).toEqual(["유튜브 지식인사이드"]);
-    expect(recentMemos(b, "")).toEqual(["유튜브", "유튜브 지식인사이드"]);
   });
 });
 

@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { cat as catOf, subsOf, visibleCats } from "../lib/categories";
+import { subsOf, visibleCats } from "../lib/categories";
 import { frequentCats, newId } from "../lib/blocks";
 import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey } from "../lib/plans";
 import { setPlans, useData, useNow } from "../lib/store";
 import { dateShort } from "../lib/time";
 import type { Plan, Repeat } from "../lib/types";
-import { Card, Dot, Sheet, Switch } from "../ui/parts";
+import { CatGrid, Colon, SubChips, TimeButton, WheelBox } from "../ui/entry";
+import { Card, Sheet, Switch } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
 
@@ -92,9 +93,6 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
     const ids = frequentCats(blocks, Date.now(), visibleCats().map((c) => c.id).filter((id) => id !== "sleep"));
     return editing?.cat && !ids.includes(editing.cat) ? [...ids, editing.cat] : ids;
   });
-  const top = catIds.slice(0, 7);
-  if (cat && !top.includes(cat)) top[6] = cat;
-  const catList = allCats ? catIds : top;
   const subs = cat ? subsOf(cat, sub) : [];
   const pickCat = (id: string) => { setCat(cat === id ? "" : id); setSub(""); };
 
@@ -192,26 +190,16 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         {!allDay && (
           <>
             <div className="grid grid-cols-2 gap-2">
-              {(["start", "end"] as const).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setWheel(wheel === k ? null : k)}
-                  aria-pressed={wheel === k}
-                  className={`flex h-14 flex-col items-start justify-center gap-px whitespace-nowrap rounded-xl px-3.5 ${wheel === k ? "border-2 border-lavStrong bg-[#F7F4FD]" : "border border-line bg-white"}`}
-                >
-                  <span className="text-xs text-sub">{k === "start" ? "시작" : `${nextDay ? "다음 날 " : ""}끝 · ${lenKo(minutes)}`}</span>
-                  <span className="text-[22px] font-bold leading-tight">{k === "start" ? time : `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`}</span>
-                </button>
-              ))}
+              <TimeButton label="시작" value={time} on={wheel === "start"} onClick={() => setWheel(wheel === "start" ? null : "start")} />
+              <TimeButton label={`${nextDay ? "다음 날 " : ""}끝 · ${lenKo(minutes)}`} value={`${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`} on={wheel === "end"} onClick={() => setWheel(wheel === "end" ? null : "end")} />
             </div>
             {wheel && (
               <>
-                <div key={wheel} className="relative flex h-[132px] justify-center gap-2">
-                  <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
+                <WheelBox key={wheel}>
                   <Wheel label={wheel === "end" ? "끝 시" : "시작 시"} items={HOURS} index={Math.floor(wheelMin / 60)} onChange={(h) => setWheelMin(h * 60 + (wheelMin % 60))} />
-                  <div className="relative flex items-center text-[22px] font-bold">:</div>
+                  <Colon />
                   <Wheel label={wheel === "end" ? "끝 분" : "시작 분"} items={MINS} index={wheelMin % 60} onChange={(m) => setWheelMin(wheelMin - (wheelMin % 60) + m)} />
-                </div>
+                </WheelBox>
                 <div className="chips flex justify-between gap-1 overflow-x-auto">
                   {LENGTHS.map((m) => (
                     <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] text-lavInk ${minutes === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>{lenKo(m)}</button>
@@ -219,38 +207,8 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
                 </div>
               </>
             )}
-            <div className="grid grid-cols-4 gap-1.5">
-              {catList.map((id) => (
-                <button
-                  key={id}
-                  onClick={() => pickCat(id)}
-                  aria-pressed={cat === id}
-                  className={`flex h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-white px-0.5 text-[13px] tracking-tight ${cat === id ? "border-2 border-lavStrong font-bold" : "border border-line"}`}
-                >
-                  <Dot id={id} />{catOf(id).name}
-                </button>
-              ))}
-              {catIds.length > 7 && (
-                <button onClick={() => setAllCats(!allCats)} className="h-[42px] rounded-[10px] border border-dashed border-line bg-white text-[13px] text-sub">
-                  {allCats ? "접기" : "더 보기"}
-                </button>
-              )}
-            </div>
-            {subs.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="w-[30px] text-[13px] text-sub">세부</span>
-                {subs.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => setSub(sub === s.id ? "" : s.id)}
-                    aria-pressed={sub === s.id}
-                    className={`min-h-8 rounded-full px-3 text-[13px] ${sub === s.id ? "border-2 border-lavStrong bg-lav" : "border border-line bg-white"}`}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            )}
+            <CatGrid ids={catIds} value={cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
+            <SubChips subs={subs} value={sub} onPick={setSub} />
           </>
         )}
         <MemoBox label="메모" placeholder="메모" value={memo} onChange={setMemo} />
