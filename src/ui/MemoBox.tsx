@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 const MEMO_MIN = 76; // 두 줄쯤
 const MEMO_MAX = 172; // 여섯 줄쯤. 더 길면 칸 안에서 스크롤
 
-/** 비고 칸: 쓰는 만큼 아래로 늘어나요 (v0.12, 12/22 탱이). x는 적은 글만 비워요, 비고 추천은 그대로 (v0.12.76, 12/23 탱이) */
+/** 비고 칸: 쓰는 만큼 아래로 늘어나요 (v0.12, 12/22 탱이). x는 적은 글만 비워요 (v0.12.76). 추천 알약의 x는 LogSheet (v0.12.86) */
 export function MemoBox({ value, onChange, label = "비고", placeholder = "설명을 입력하세요" }: { value: string; onChange: (v: string) => void; label?: string; placeholder?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {

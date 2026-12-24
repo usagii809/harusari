@@ -302,13 +302,16 @@ export function subTotals(blocks: Block[], from: number, to: number, now: number
  * 그 분류에서 자주 · 최근 쓴 비고 칩 (빠른 입력, v0.6.0)
  * 지난 30일 동안 쓴 횟수가 많은 순, 같으면 최근 순. 회사처럼 비고를 하나하나 적는 분류에서 다시 고르기 쉽게
  */
-export function catMemos(blocks: Block[], catId: string, now: number, limit = 5): string[] {
+export const memoKey = (catId: string, memo: string) => `${catId}\n${memo.trim()}`;
+
+export function catMemos(blocks: Block[], catId: string, now: number, hidden: string[] = [], limit = 5): string[] {
+  const off = new Set(hidden);
   const since = now - 30 * 86_400_000;
   const stat = new Map<string, { n: number; last: number }>();
   for (const b of blocks) {
     if (b.cat !== catId || b.start < since) continue;
     const m = b.memo.trim();
-    if (!m) continue;
+    if (!m || off.has(memoKey(catId, m))) continue;
     const s = stat.get(m) ?? { n: 0, last: 0 };
     stat.set(m, { n: s.n + 1, last: Math.max(s.last, b.start) });
   }

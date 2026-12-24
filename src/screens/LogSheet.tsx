@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, nextHour, startBase, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, nextHour, startBase, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
 import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
-import { setBlocks, setPlans, useData, useNow } from "../lib/store";
+import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
 import type { Block, Plan, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
@@ -152,7 +152,7 @@ function planWin(o: { start: number; end: number }, now: number): [number, numbe
 }
 
 export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: (msg?: string) => void }) {
-  const { blocks: stored, plans, cats: catList0 } = useData();
+  const { blocks: stored, plans, cats: catList0, hiddenMemos } = useData();
   const now = useNow(30_000);
   // 끝 예정이 막 지난 일은 저절로 정리되기(20초마다) 전에도 끝난 걸로 봐요. 안 그러면 그 끝부터 새로 고를 수 없어요 (v0.12.78)
   const blocks = useMemo(() => startDue(stored, now), [stored, now]);
@@ -487,7 +487,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   if (sel?.cat && !top.includes(sel.cat)) top[6] = sel.cat;
   const catList = allCats ? cats : top;
   const subs = sel ? subsOf(sel.cat, sel.sub) : [];
-  const memoChips = useMemo(() => (sel?.cat ? catMemos(blocks, sel.cat, now) : []), [blocks, sel?.cat, now]);
+  const memoChips = useMemo(() => (sel?.cat ? catMemos(blocks, sel.cat, now, hiddenMemos) : []), [blocks, sel?.cat, now, hiddenMemos]);
+
+  /** 알약의 x: 추천에서만 빼요. 적은 기록의 비고는 그대로 (v0.12.86, 12/24 탱이) */
+  const hideMemo = (m: string) => {
+    if (!sel?.cat || !confirm(`‘${m}’ 추천을 지울까요?`)) return;
+    const key = memoKey(sel.cat, m);
+    update((d) => ({ ...d, hiddenMemos: [...(d.hiddenMemos ?? []).filter((k) => k !== key), key].slice(-200) }));
+  };
 
   const patch = (p: Partial<Sel>) => setSel((s) => (s ? { ...s, ...p } : s));
   const pickCat = (id: string) =>
@@ -505,6 +512,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const name = label(sel.cat, sel.sub);
     const memo = sel.memo.trim();
     const rating = showRating ? sel.rating : undefined;
+    // 지웠던 추천도 다시 적어 저장하면 되살아나요
+    const key = memoKey(sel.cat, memo);
+    update((d) => (d.hiddenMemos?.includes(key) ? { ...d, hiddenMemos: d.hiddenMemos.filter((k) => k !== key) } : d));
     if (isCross && sel.end !== null) {
       const until = sel.end;
       if (sel.editId) {
@@ -820,14 +830,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="w-[30px] text-[13px] text-sub">비고</span>
                   {memoChips.map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => patch({ memo: sel.memo === m ? "" : m })}
-                      aria-pressed={sel.memo === m}
-                      className={`min-h-8 max-w-[160px] truncate rounded-full px-3 text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}
-                    >
-                      {m}
-                    </button>
+                    <span key={m} className={`flex min-h-8 items-stretch rounded-full text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>
+                      <button onClick={() => patch({ memo: sel.memo === m ? "" : m })} aria-pressed={sel.memo === m} className="max-w-[148px] truncate pl-3 pr-1">
+                        {m}
+                      </button>
+                      <button type="button" aria-label={`${m} 추천 지우기`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
+                        <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="opacity-60"><path d="M1 1l6 6M7 1L1 7" /></svg>
+                      </button>
+                    </span>
                   ))}
                 </div>
               )}

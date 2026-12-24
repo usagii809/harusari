@@ -108,12 +108,12 @@ export function fixRunning(blocks: Block[]): Block[] {
     .filter((b) => b.end === null || b.end > b.start);
 }
 
-export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null; photo: string | null }
+export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null; photo: string | null; hiddenMemos: string[] }
 
-export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null, photo: d.photo ?? null });
+export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null, photo: d.photo ?? null, hiddenMemos: d.hiddenMemos ?? [] });
 
 export const sameProfile = (a: AppData, b: AppData) =>
-  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats && (a.photo ?? null) === (b.photo ?? null)) ||
+  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats && a.hiddenMemos === b.hiddenMemos && (a.photo ?? null) === (b.photo ?? null)) ||
   JSON.stringify(profileOf(a)) === JSON.stringify(profileOf(b));
 
 /**
@@ -126,7 +126,11 @@ export function applyRemoteProfile(d: AppData, p: Record<string, unknown>): AppD
   const cats = cleanCats(p.cats) ?? d.cats;
   // 사진은 data:image/ 로 시작하는 것만 받아요 (v0.9.46)
   const photo = typeof p.photo === "string" && p.photo.startsWith("data:image/") ? p.photo : undefined;
+  // 칸이 없으면(옛 앱이 썼을 때) 이 기기 것을 그대로
+  const hiddenMemos = Array.isArray(p.hiddenMemos) ? p.hiddenMemos.filter((x): x is string => typeof x === "string") : d.hiddenMemos;
   const next: AppData = { ...d, goals, name, photo };
+  if (hiddenMemos?.length) next.hiddenMemos = hiddenMemos;
+  else delete next.hiddenMemos;
   if (!photo) delete next.photo;
   if (cats) next.cats = cats;
   else delete next.cats;
@@ -134,7 +138,8 @@ export function applyRemoteProfile(d: AppData, p: Record<string, unknown>): AppD
 }
 
 /** 서버 문서에 분류 목록이 없는데 이 기기엔 고친 목록이 있으면 true (다시 올려야 해요) */
-export const needsCatsUpload = (d: AppData, p: Record<string, unknown>) => !!d.cats && !cleanCats(p.cats);
+export const needsCatsUpload = (d: AppData, p: Record<string, unknown>) =>
+  (!!d.cats && !cleanCats(p.cats)) || (!!d.hiddenMemos?.length && !Array.isArray(p.hiddenMemos));
 
 /** 서버 수정 시각(u) 중 가장 늦은 것 (ms) */
 export function maxStamp(cur: number, stamps: (number | null | undefined)[]): number {

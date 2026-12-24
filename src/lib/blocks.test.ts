@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, recentMemos, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
+import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, recentMemos, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -204,6 +204,7 @@ describe("세부 · 비고 칩", () => {
       blk("e", at(13, 0, 19), at(14, 0, 19), "read", "독서 메모")
     ];
     expect(catMemos(bs, "work", at(15))).toEqual(["리콘 주간 점검", "회의", "메일 작성"]);
+    expect(catMemos(bs, "work", at(15), [memoKey("work", "회의")])).toEqual(["리콘 주간 점검", "메일 작성"]);
   });
 });
 

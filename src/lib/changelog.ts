@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.86",
+    date: "12/24",
+    time: "10:56",
+    title: "비고 추천 지우기",
+    items: [{ tag: "신규", text: "비고 추천 알약의 x를 누르면 추천에서 빠져요. 적어둔 기록은 그대로예요" }]
+  },
+  {
     version: "v0.12.85",
     date: "12/24",
     time: "10:44",

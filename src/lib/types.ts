@@ -138,6 +138,8 @@ export interface AppData {
   photo?: string;
   /** 분류 · 세부 목록 (순서 = 보이는 순서). 없으면 기본 13개 (v0.7.0, 계정 meta/profile에 같이 저장) */
   cats?: Category[];
+  /** 빠른 입력 비고 알약에서 뺀 것 (`memoKey`, v0.12.86, 계정 meta/profile에 같이 저장). 같은 비고를 다시 저장하면 빠져요 */
+  hiddenMemos?: string[];
   /** 챙기기: 영양제 · 식물 (v0.9.0. 옛 데이터에는 없어서 불러올 때 []로 채워요) */
   care: CareItem[];
 }
