@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.14.95",
+    date: "12/25",
+    time: "00:27",
+    title: "비고 · 평가 먼저 보기",
+    items: [{ tag: "변경", text: "분류를 고르기 전에도 비고와 평가 칸이 보여요" }],
+  },
+  {
     version: "v0.14.94",
     date: "12/25",
     time: "00:14",

@@ -16,7 +16,7 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 // - 위: 하루 세로 타임라인 (10분 눈금). 빈 곳을 끌어 고르기 · 빈 시간 한 번 누르면 통째로 · 고른 칸 위아래 손잡이로 늘이고 줄이기
 //   끄는 동안 왼쪽에 시작 · 끝 시각표가 같이 움직여요
 // - 아래: 시작 · 끝 버튼 → 휠로 정확히 (타임라인과 같이 바뀌어요) → 분류 → 세부 → 비고 칩 → 저장
-// - 비고 칸 · 평가는 늘 보여요 (v0.9.49 · v0.9.50, 탱이)
+// - 비고 칸 · 평가는 분류를 고르기 전에도 늘 보여요 (v0.9.49 · v0.9.50 · v0.14.95, 탱이)
 // - 이미 적은 기록 위로는 끌 수 없어요 (v0.7.30). 고칠 땐 그 기록을 눌러서. 예전엔 새 칸이 이겨서 겹친 기록이 잘려 나갔어요
 // - 오른쪽 위에도 "저장" 버튼 (v0.10.70, 탱이: 다른 앱처럼 오른쪽 위를 습관적으로 눌러서). 분류를 고르기 전엔 흐리게
 // - 저장하면 창이 닫히고 오늘 화면에서 "저장했어요" 알림이 떠요 (v0.10.58, 탱이 #19. 예전엔 창이 그대로라 몰아 쓰기 좋았지만 저장됐는지 헷갈렸어요)
@@ -402,7 +402,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   const patch = (p: Partial<Sel>) => setSel((s) => (s ? { ...s, ...p } : s));
   const pickCat = (id: string) =>
-    setSel((s) => (s ? { ...s, cat: id, sub: s.cat === id ? s.sub : "", memo: s.cat === id || s.editId ? s.memo : "" } : s));
+    setSel((s) => (s ? { ...s, cat: id, sub: s.cat === id ? s.sub : "", memo: !s.cat || s.cat === id || s.editId ? s.memo : "" } : s));
 
   /** 저장 · 지우기가 끝나면 창을 닫고 오늘 화면에서 한마디 알려줘요 (v0.10.58, 탱이 #19) */
   const finish = (msg: string) => onClose(msg);
@@ -621,39 +621,37 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           <CatGrid ids={cats} value={sel.cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
           {sel.cat && <SubChips catId={sel.cat} subs={subs} value={sel.sub} onPick={(sub) => patch({ sub })} />}
 
-          {sel.cat && (
-            <div className="flex flex-col gap-2.5">
-              {memoChips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="w-[30px] text-[13px] text-sub">비고</span>
-                  {memoChips.map((m) => (
-                    <span key={m} className={`flex min-h-8 items-stretch rounded-full text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>
-                      <button onClick={() => patch({ memo: sel.memo === m ? "" : m })} aria-pressed={sel.memo === m} className="max-w-[148px] truncate pl-3 pr-1">
-                        {m}
-                      </button>
-                      <button type="button" aria-label={`${m} 추천 지우기`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
-                        <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="opacity-60"><path d="M1 1l6 6M7 1L1 7" /></svg>
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <MemoBox value={sel.memo} onChange={(memo) => patch({ memo })} />
-              {showRating && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}
-              {showRating && <div className="grid grid-cols-4 gap-1.5">
-                {RATINGS.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => patch({ rating: sel.rating === r.id ? undefined : r.id })}
-                    aria-pressed={sel.rating === r.id}
-                    className={`h-11 rounded-[10px] text-[13px] font-medium ${sel.rating === r.id ? "border-2 border-lavStrong bg-lav" : "border border-line bg-white"}`}
-                  >
-                    {r.label}
-                  </button>
+          <div className="flex flex-col gap-2.5">
+            {memoChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="w-[30px] text-[13px] text-sub">비고</span>
+                {memoChips.map((m) => (
+                  <span key={m} className={`flex min-h-8 items-stretch rounded-full text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>
+                    <button onClick={() => patch({ memo: sel.memo === m ? "" : m })} aria-pressed={sel.memo === m} className="max-w-[148px] truncate pl-3 pr-1">
+                      {m}
+                    </button>
+                    <button type="button" aria-label={`${m} 추천 지우기`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
+                      <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="opacity-60"><path d="M1 1l6 6M7 1L1 7" /></svg>
+                    </button>
+                  </span>
                 ))}
-              </div>}
-            </div>
-          )}
+              </div>
+            )}
+            <MemoBox value={sel.memo} onChange={(memo) => patch({ memo })} />
+            {showRating && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}
+            {showRating && <div className="grid grid-cols-4 gap-1.5">
+              {RATINGS.map((r) => (
+                <button
+                  key={r.id}
+                  onClick={() => patch({ rating: sel.rating === r.id ? undefined : r.id })}
+                  aria-pressed={sel.rating === r.id}
+                  className={`h-11 rounded-[10px] text-[13px] font-medium ${sel.rating === r.id ? "border-2 border-lavStrong bg-lav" : "border border-line bg-white"}`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>}
+          </div>
 
           <button onClick={save} disabled={!sel.cat} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
             {!sel.cat ? "분류를 골라주세요" : "저장하기"}
