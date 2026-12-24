@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.15.98",
+    date: "12/25",
+    time: "00:45",
+    title: "기록 찾기 필터",
+    items: [
+      { tag: "변경", text: "기록 찾기를 열면 전체 기록이 바로 보여요" },
+      { tag: "신규", text: "기간 · 분류 · 세부 · 평가 · 비고로 골라볼 수 있어요. 비고는 적었던 목록에서 골라요" }
+    ]
+  },
+  {
     version: "v0.14.97",
     date: "12/25",
     time: "00:36",
