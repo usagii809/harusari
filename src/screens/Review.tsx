@@ -1,36 +1,49 @@
 import { useState } from "react";
 import { RATINGS, cat, subName } from "../lib/categories";
 import { ratingTotals, subTotals, totals } from "../lib/blocks";
-import { addDays, durKo, endOfDay, startOfDay, startOfWeek } from "../lib/time";
+import { addDays, dateShort, durKo, endOfDay, startOfDay, startOfWeek } from "../lib/time";
 import { useData, useNow } from "../lib/store";
 import { Card, Dot } from "../ui/parts";
 
 const DAYS = ["월", "화", "수", "목", "금", "토", "일"];
 type Range = "day" | "week" | "month";
 const RANGES: { id: Range; label: string }[] = [
-  { id: "day", label: "오늘" },
-  { id: "week", label: "이번 주" },
+  { id: "day", label: "일별" },
+  { id: "week", label: "주별" },
   { id: "month", label: "월별" }
 ];
-const MONTHS_BACK = 24;
-/** 고른 기간의 [시작, 끝) (월은 1일 0시부터 다음 달 1일 0시 전까지, back = 몇 달 전) */
+/** 고른 기간의 [시작, 끝). back = 며칠 · 몇 주 · 몇 달 전 (0 = 오늘 · 이번 주 · 이번 달) */
 function rangeOf(r: Range, now: number, back: number): [number, number] {
-  if (r === "day") return [startOfDay(now), endOfDay(now)];
-  if (r === "week") { const s = startOfWeek(now); return [s, addDays(s, 7)]; }
+  if (r === "day") { const s = addDays(startOfDay(now), -back); return [s, endOfDay(s)]; }
+  if (r === "week") { const s = addDays(startOfWeek(now), -7 * back); return [s, addDays(s, 7)]; }
   const d = new Date(now);
   return [new Date(d.getFullYear(), d.getMonth() - back, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - back + 1, 1).getTime()];
 }
+/** 기간 이름: 오늘 · 어제 · 12월 22일 (화) / 이번 주 · 지난주 · 12/7 – 12/13 / 12월 (지난해면 연도도) */
+function nameOf(r: Range, from: number, to: number, back: number, now: number): string {
+  const d = new Date(from);
+  const year = d.getFullYear() !== new Date(now).getFullYear() ? `${d.getFullYear()}년 ` : "";
+  if (r === "day") return back === 0 ? "오늘" : back === 1 ? "어제" : `${year}${dateShort(from)}`;
+  if (r === "week") {
+    const e = new Date(addDays(to, -1));
+    return back === 0 ? "이번 주" : back === 1 ? "지난주" : `${year}${d.getMonth() + 1}/${d.getDate()} – ${e.getMonth() + 1}/${e.getDate()}`;
+  }
+  return `${year}${d.getMonth() + 1}월`;
+}
+const UNIT: Record<Range, string> = { day: "날", week: "주", month: "달" };
 const hours = (ms: number) => `${Math.round((ms / 3_600_000) * 10) / 10}h`;
 
 export default function Review() {
   const { blocks } = useData();
   const now = useNow(60_000);
   const [range, setRange] = useState<Range>("day");
-  /** 월별: 0 = 이번 달, 1 = 지난 달 … */
+  /** 0 = 오늘 · 이번 주 · 이번 달, 1 = 그 앞 … (일별 · 주별도 v0.13.92) */
   const [back, setBack] = useState(0);
   const [from, to] = rangeOf(range, now, back);
-  const monthName = `${new Date(from).getMonth() + 1}월`;
-  const asked = range === "day" ? "오늘은" : range === "week" ? "이번 주는" : back === 0 ? "이번 달은" : `${monthName}은`;
+  const name = nameOf(range, from, to, back, now);
+  const asked = range === "day" ? ["오늘은", "어제는"][back] ?? "이날은" : range === "week" ? ["이번 주는", "지난주는"][back] ?? "이 주는" : back === 0 ? "이번 달은" : `${new Date(from).getMonth() + 1}월은`;
+  // 첫 기록보다 앞으로는 안 가요
+  const first = blocks.reduce((m, b) => Math.min(m, b.start), now);
   const t = [...totals(blocks, from, to, now).entries()].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...t.map(([, v]) => v));
   const r = ratingTotals(blocks, from, to, now);
@@ -48,13 +61,11 @@ export default function Review() {
         ))}
       </div>
 
-      {range === "month" && (
-        <div className="flex items-center justify-center gap-3">
-          <button aria-label="이전 달" disabled={back >= MONTHS_BACK} onClick={() => setBack(back + 1)} className="h-11 w-11 text-xl text-sub disabled:opacity-30">‹</button>
-          <span className="min-w-24 text-center text-[17px] font-bold">{new Date(from).getFullYear() !== new Date(now).getFullYear() ? `${new Date(from).getFullYear()}년 ` : ""}{monthName}</span>
-          <button aria-label="다음 달" disabled={back <= 0} onClick={() => setBack(back - 1)} className="h-11 w-11 text-xl text-sub disabled:opacity-30">›</button>
-        </div>
-      )}
+      <div className="flex items-center justify-center gap-3">
+        <button aria-label={`이전 ${UNIT[range]}`} disabled={from <= first} onClick={() => setBack(back + 1)} className="h-11 w-11 text-xl text-sub disabled:opacity-30">‹</button>
+        <span className="min-w-28 text-center text-[17px] font-bold">{name}</span>
+        <button aria-label={`다음 ${UNIT[range]}`} disabled={back <= 0} onClick={() => setBack(back - 1)} className="h-11 w-11 text-xl text-sub disabled:opacity-30">›</button>
+      </div>
 
       {range === "week" && (
         <Card className="flex flex-col gap-2 p-4">

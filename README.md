@@ -46,9 +46,10 @@
 | `src/lib/catsCore.ts` | 서버 · 백업에서 온 분류 목록 다듬기 (`cleanCats`). 테스트 있음 |
 | `src/lib/logOpen.ts` | 빠른 입력을 열 때 고를 날 · 칸 · 보여줄 범위 계산 |
 | `src/ui/entry.tsx` | 빠른 입력 · 일정 고치기가 같이 쓰는 칸 (시작 · 끝, 휠, 분류 4칸, 세부). 여기만 고치면 두 화면이 같이 바뀌어요 |
+| `src/lib/find.ts` | 기록 찾기 (비고 · 분류 · 세부 이름). 테스트 있음 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
 | `docs/icon.svg` · `scripts/make-icons.sh` | 앱 아이콘 원본 (하루살이) · PNG 만들기 (`public/` 아이콘들) |
-| `src/screens/` | 오늘 · 빠른 입력(LogSheet, 타임라인 그림은 LogTimeline) · 일정 · 일정 추가/고치기(PlanSheet) · 목표(+ 추가/고치기) · 돌아보기 · 나 · 분류 · 세부 관리(Categories) · 챙기기(Care) · 로그인 · 업데이트 내역 |
+| `src/screens/` | 오늘 · 빠른 입력(LogSheet, 타임라인 그림은 LogTimeline) · 일정 · 일정 추가/고치기(PlanSheet) · 목표(+ 추가/고치기) · 돌아보기 · 나 · 분류 · 세부 관리(Categories) · 챙기기(Care) · 기록 찾기(Find) · 로그인 · 업데이트 내역 |
 
 ## 버전
 

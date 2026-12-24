@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.13.92",
+    date: "12/24",
+    time: "12:09",
+    title: "지난 기록 찾기 · 지난주 돌아보기",
+    items: [
+      { tag: "신규", text: "나 → 기록 찾기에서 비고나 분류로 지난 기록을 찾아요. 몇 번, 몇 시간인지도 나와요" },
+      { tag: "신규", text: "돌아보기에서 어제, 지난주처럼 지난 날과 지난 주도 볼 수 있어요" }
+    ]
+  },
+  {
     version: "v0.12.91",
     date: "12/24",
     time: "12:07",

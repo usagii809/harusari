@@ -163,7 +163,7 @@ function careSummary(care: CareItem[]): string {
   return `${parts.join(" · ")} ›`;
 }
 
-export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
+export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpdate }: { onFind: () => void; onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
   const { name, care, photo } = useData();
   const pic = useRef<HTMLInputElement>(null);
   const [picMenu, setPicMenu] = useState(false);
@@ -238,6 +238,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
 
       <Card className="overflow-hidden">
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">기록</div>
+        <button onClick={onFind} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>기록 찾기</span><span className="text-sub">›</span></button>
         <button onClick={() => setCatsOpen(true)} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
           <span>분류 · 세부 관리</span><span className="text-sub">{visibleCats().length}개 ›</span>
         </button>

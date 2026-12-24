@@ -16,6 +16,7 @@ import Goals from "./screens/Goals";
 import Review from "./screens/Review";
 import Me from "./screens/Me";
 import LogSheet from "./screens/LogSheet";
+import Find from "./screens/Find";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
 import { usePager } from "./ui/usePager";
@@ -100,6 +101,7 @@ function Main() {
   });
   const [log, setLog] = useState<LogTarget | null>(null);
   const [notes, setNotes] = useState(false);
+  const [find, setFind] = useState(false);
   const [planDate, setPlanDate] = useState<string | undefined>();
   /** 챙기기 창: null = 닫힘, "" = 그냥 열기, 항목 id · "plant" = 알림에서 와서 그 칸으로 */
   const [care, setCare] = useState<string | null>(null);
@@ -114,7 +116,7 @@ function Main() {
       const plan = q.get("plan");
       const wakeKey = q.get("wake") ?? q.get("sleep");
       // 열려 있던 창이 새 화면을 가리지 않게 먼저 닫아요 (v0.12.91. 챙기기를 열어둔 채 정각 알림을 누르면 빠른 입력이 뒤에 숨었어요)
-      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { setNotes(false); setCare(null); }
+      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { setNotes(false); setFind(false); setCare(null); }
       if (q.has("care")) { setTab("me"); setLog(null); setCare(q.get("care") ?? ""); }
       else if (q.has("log")) setLog((l) => l ?? { kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) }); // 적던 게 있으면 그대로
       else if (isKey(plan)) { setLog(null); setPlanDate(plan); setTab("schedule"); }
@@ -137,7 +139,7 @@ function Main() {
   const hasNew = data.seenVersion !== LATEST;
 
   // 새 버전: 열 때 · 다시 볼 때 바로 바꿔요. 창이 열려 있거나 글자를 쓰는 중이면 나 탭에 점만 (나 → 새 버전 받기)
-  const busy = !!log || notes || care !== null;
+  const busy = !!log || notes || find || care !== null;
   const newVersion = useUpdateAvailable(() => {
     const el = document.activeElement;
     return !busy && !document.querySelector('[role="dialog"]') && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
@@ -166,7 +168,7 @@ function Main() {
   const closeLog = (msg?: string) => {
     setLog(null);
     if (msg) {
-      setTab("today");
+      if (!find) setTab("today"); // 기록 찾기에서 고쳤으면 찾던 목록으로 돌아가요
       flash(msg);
     }
   };
@@ -193,7 +195,7 @@ function Main() {
                 {t === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
                 {t === "goals" && <Goals />}
                 {t === "review" && <Review />}
-                {t === "me" && <Me onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined)} />}
+                {t === "me" && <Me onFind={() => setFind(true)} onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined)} />}
               </div>
             </div>
           );
@@ -219,6 +221,7 @@ function Main() {
           {toast}
         </div>
       )}
+      {find && <Find onOpen={setLog} onClose={() => setFind(false)} />}
       {log && <LogSheet target={log} onClose={closeLog} />}
       {notes && <Notes onClose={() => setNotes(false)} />}
       {care !== null && <Care key={care} focus={care || undefined} onClose={() => setCare(null)} />}
