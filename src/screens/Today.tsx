@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
 import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, WAKE_TO, wakeUp, wokeAt } from "../lib/blocks";
-import { addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
+import { ceilStep, addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
-import { keyOf, planInfo, plansOn } from "../lib/plans";
+import { canDrag, keyOf, planInfo, plansOn } from "../lib/plans";
 import PlanSheet from "./PlanSheet";
 import DayRing from "./DayRing";
 import { AllDayBand } from "./Schedule";
@@ -209,7 +209,8 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
               <button
                 data-now={i === nowRow || undefined}
                 key={`p${o.plan.id}`}
-                onClick={() => setPlanId(o.plan.id)}
+                // 끌 수 있는 일정은 타임라인에서 고른 채로, 반복 · 이미 시작한 건 일정 고치기로 (v0.12.81)
+                onClick={() => (canDrag(o, ceilStep(Date.now()), endOfDay(ds)) ? onLog({ kind: "plan", id: o.plan.id }) : setPlanId(o.plan.id))}
                 className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
               >
                 <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>

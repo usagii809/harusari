@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.81",
+    date: "12/24",
+    time: "09:08",
+    title: "오늘 화면에서 일정 옮기기",
+    items: [
+      { tag: "신규", text: "오늘 화면에서 일정을 누르면 바로 끌어서 시간을 바꿀 수 있어요" },
+      { tag: "수정", text: "빈 시간을 고른 뒤 일정을 누르면 빈 시간 선택이 풀려요" }
+    ]
+  },
+  {
     version: "v0.12.80",
     date: "12/24",
     time: "08:56",

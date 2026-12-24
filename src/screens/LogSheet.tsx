@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
-import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
+import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime, type Occ } from "../lib/plans";
 import { getData, setBlocks, setPlans, useData, useNow } from "../lib/store";
 import type { Block, Plan, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
@@ -22,7 +22,8 @@ import PlanSheet from "./PlanSheet";
 //   한 번 누르기(빈 시간 · 기록 · 일정) · 손잡이 끌기는 언제나 돼요. 끌어서 고르면 추가 모드는 저절로 꺼져요
 // - 지금 선 바로 아래를 누르거나 거기서 끌면 지금부터 잡혀요 (v0.12.78, blocks.ts nearNow)
 // - 지금 뒤 일정을 한 번 누르면 그 자리에서 손잡이가 생겨요 (v0.12.80, 탱이). 끌고 손을 떼면 바로 저장 + 8초 되돌리기,
-//   한 번 더 누르면 일정 고치기. 고르던 기록 칸은 흐리게 남아 있고, 다른 곳을 누르면 돌아와요.
+//   한 번 더 누르면 일정 고치기. 고르던 기록 칸은 풀려요 (둘 다 고른 것처럼 보이지 않게, v0.12.81).
+//   아래 카드는 저장하기(이미 저장돼 있어서 닫기만) · 일정 고치기. 오늘 화면에서 일정을 눌러도 이렇게 열려요
 //   반복 · 이미 시작한 · 자정을 넘기는 일정은 바로 일정 고치기 (plans.ts canDrag)
 // - 지금 뒤 시간도 고를 수 있고, 그것도 그냥 기록으로 저장돼요 (v0.10.65, 탱이. v0.8.34 ~ v0.10.64엔 예약이라는 일정이었어요).
 //   합계 · 목표 · 정각 알림은 지금까지만 세고, 시작 시각이 되면 지금 하는 일 + 끝 예정이 돼요 (blocks.ts startDue).
@@ -34,6 +35,7 @@ import PlanSheet from "./PlanSheet";
 export type LogTarget =
   | { kind: "new"; cat?: string; day?: number } // day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
   | { kind: "range"; start: number; end: number }
+  | { kind: "plan"; id: string } // 오늘 화면에서 지금 뒤 일정을 눌렀을 때 그 일정을 고른 채로 (v0.12.81, 끌 수 있는 것만)
   | { kind: "edit"; id: string; day?: number }; // day: 지난 날 화면에서 눌렀으면 그날 부분으로 열어요
 
 /**
@@ -70,6 +72,7 @@ function opening(target: LogTarget, blocks: Block[], now: number): { day: number
       return { day, sel: selOf(b, day) };
     }
   }
+  if (target.kind === "plan") return { day: today, sel: null };
   if (target.kind === "range") return { day: startOfDay(target.start), sel: blank(target.start, target.end) };
   // 지난 날 화면에서 열면 그날의 가장 긴 빈 칸을 골라둬요
   if (target.kind === "new" && target.day !== undefined && startOfDay(target.day) < today) {
@@ -112,6 +115,13 @@ function Handles({ off, prefix = "" }: { off: number; prefix?: string }) {
   );
 }
 
+/** 일정을 고른 채로 열 때: 일정 앞뒤로 한 시간, 지금이 가까우면 지금부터 보여줘요 */
+function planWin(o: Occ, now: number): [number, number] {
+  const day = startOfDay(now);
+  const near = o.start - now <= 4 * HOUR;
+  return [Math.max(day, near ? floorHour(now) : floorHour(o.start) - HOUR), Math.min(endOfDay(day), ceilHour(o.end) + HOUR)];
+}
+
 export default function LogSheet({ target, onClose }: { target: LogTarget; onClose: (msg?: string) => void }) {
   const { blocks: stored, plans, cats: catList0 } = useData();
   const now = useNow(30_000);
@@ -120,14 +130,18 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const [first] = useState(() => opening(target, blocks, Date.now()));
   const [day, setDay] = useState(first.day);
   const [sel, setSel] = useState<Sel | null>(first.sel);
-  const [win, setWin] = useState<[number, number]>(() => initialWin(first.day, first.sel, Date.now()));
+  const [win, setWin] = useState<[number, number]>(() => {
+    const t = Date.now();
+    const o = target.kind === "plan" ? plansOn(plans, keyOf(t)).timed.find((x) => x.plan.id === target.id) : undefined;
+    return o ? planWin(o, t) : initialWin(first.day, first.sel, t);
+  });
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
   const [allCats, setAllCats] = useState(false);
   /** "추가"를 누른 뒤에만 타임라인을 끌어 새 칸을 골라요 (그 전엔 화면 스크롤) */
   const [adding, setAdding] = useState(false);
   const [planId, setPlanId] = useState<string | null>(null);
   /** 타임라인에서 고른 일정 (손잡이로 시간을 옮겨요) · 끄는 동안의 시작 · 끝 */
-  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(target.kind === "plan" ? target.id : null);
   const [preview, setPreview] = useState<{ start: number; end: number } | null>(null);
   const [undo, setUndo] = useState<{ plan: Plan; text: string } | null>(null);
   const undoTimer = useRef(0);
@@ -336,6 +350,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       return setPlanId(o.plan.id);
     }
     setPickedId(o.plan.id);
+    setSel(null);
     setWheel(null);
     setAdding(false);
     // 끝 손잡이까지 보이게 늘려요 (한 시간 더 여유 있게)
@@ -352,6 +367,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
   };
+  /** 끌 때마다 이미 저장돼 있어서, 저장 버튼은 닫고 알려주기만 해요 */
+  const donePlan = () => picked && onClose(`${hm(picked.start)}–${hm(picked.end, ds)} ${picked.plan.title} 저장했어요`);
   const undoPlan = () => {
     if (!undo) return;
     const { id, time, minutes } = undo.plan;
@@ -380,9 +397,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       if (picked.start <= at && at < picked.end) return tapPlan(picked);
       const other = futurePlans.find((x) => Math.max(x.start, planFrom) <= at && at < x.end);
       if (other) return tapPlan(other);
-      // 고르던 기록 칸이 있으면 그 칸으로 돌아가기만 해요 (맞추던 시간이 바뀌지 않게)
       setPickedId(null);
-      if (sel) return;
     }
     if (sel && t >= sel.start && t < selEnd) return;
     const pick = (s: Sel) => {
@@ -500,7 +515,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // 제목: 새로 적을 땐 "기록 추가", 이미 적은 기록을 누르면 "기록 수정", 진행 중인 칸을 누르면 "지금 하는 일 수정" (v0.10.58, 탱이 #17 · #18)
   const editing = sel?.editId ? blocks.find((b) => b.id === sel.editId) : undefined;
-  const title = editing ? (editing.end === null ? "지금 하는 일 수정" : "기록 수정") : "기록 추가";
+  const title = picked ? "일정 수정" : editing ? (editing.end === null ? "지금 하는 일 수정" : "기록 수정") : "기록 추가";
 
   // 짧은 칸(10 · 20분)이면 시각표 · 손잡이가 겹치지 않게 위아래로 벌려요
   const selH = sel ? yOf(selEnd) - yOf(sel.start) : 0;
@@ -539,8 +554,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             {adding ? "취소" : "+ 추가"}
           </button>
           <button
-            onClick={save}
-            disabled={!sel?.cat}
+            onClick={picked ? donePlan : save}
+            disabled={!picked && !sel?.cat}
             className="ml-1 h-9 rounded-full bg-peach px-3.5 text-[14px] font-bold text-peachInk disabled:opacity-40"
           >
             저장
@@ -564,7 +579,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             {pv && [pv.start, pv.end].map((t, i) => (
               <div key={i} className="absolute right-0.5 -mt-2.5 flex h-5 items-center rounded-md bg-lavStrong px-1.5 text-xs font-bold text-white" style={{ top: yOf(t) + (i ? planSpread : -planSpread) }}>{hm(t, ds)}</div>
             ))}
-            {sel && !pv && (
+            {sel && (
               <>
                 <div className="absolute right-0.5 -mt-2.5 flex h-5 items-center rounded-md bg-lavStrong px-1.5 text-xs font-bold text-white" style={{ top: yOf(sel.start) - spread }}>{hm(sel.start)}</div>
                 <div className="absolute right-0.5 -mt-2.5 flex h-5 items-center rounded-md bg-lavStrong px-1.5 text-xs font-bold text-white" style={{ top: yOf(selEnd) + spread }}>
@@ -663,11 +678,11 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             )}
             {sel && (
               <div
-                className={`pointer-events-none absolute -inset-x-0.5 rounded-[10px] border-[2.5px] border-lavStrong px-3 pt-0.5 text-[13px] font-bold ${pv ? "opacity-50" : ""}`}
+                className="pointer-events-none absolute -inset-x-0.5 rounded-[10px] border-[2.5px] border-lavStrong px-3 pt-0.5 text-[13px] font-bold"
                 style={{ top: yOf(sel.start), height: Math.max(RH, yOf(selEnd) - yOf(sel.start)), background: sel.cat ? tint(cat(sel.cat).color) : "#F3F0FA" }}
               >
                 {yOf(selEnd) - yOf(sel.start) >= 20 && (sel.cat ? label(sel.cat, sel.sub) : "")}
-                {!pv && <Handles off={handleOff} />}
+                <Handles off={handleOff} />
               </div>
             )}
             {picked && pv && (
@@ -693,7 +708,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
         )}
       </Card>
 
-      {sel ? (
+      {picked ? (
+        <Card className="flex flex-col gap-1.5 p-3">
+          <button onClick={donePlan} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
+          <button onClick={() => tapPlan(picked)} className="min-h-10 text-sm text-sub">일정 고치기</button>
+        </Card>
+      ) : sel ? (
         <Card className="flex flex-col gap-2.5 p-3">
           <div className="grid grid-cols-2 gap-2">
             <button
