@@ -209,7 +209,7 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
               </>
             )}
             <CatGrid ids={catIds} value={cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
-            <SubChips subs={subs} value={sub} onPick={setSub} />
+            {cat && <SubChips catId={cat} subs={subs} value={sub} onPick={setSub} />}
           </>
         )}
         <MemoBox label="메모" placeholder="메모" value={memo} onChange={setMemo} />

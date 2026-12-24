@@ -619,7 +619,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           )}
 
           <CatGrid ids={cats} value={sel.cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
-          <SubChips subs={subs} value={sel.sub} onPick={(sub) => patch({ sub })} />
+          {sel.cat && <SubChips catId={sel.cat} subs={subs} value={sel.sub} onPick={(sub) => patch({ sub })} />}
 
           {sel.cat && (
             <div className="flex flex-col gap-2.5">

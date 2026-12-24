@@ -78,6 +78,20 @@ export function newCatId(taken: Iterable<string>, prefix = "c"): string {
   }
 }
 
+/** 이름으로 세부 더하기. 같은 이름이 있으면 그걸 쓰고(지운 거면 되살려요), 세부 id를 돌려줘요. 빈 이름이면 "" */
+export function addSubByName(catId: string, raw: string): string {
+  const name = raw.trim().slice(0, 12);
+  const c = find(catId);
+  if (!name || !c) return "";
+  const same = c.subs.find((s) => s.name === name);
+  if (same && !same.hidden) return same.id;
+  const id = same?.id ?? newCatId(c.subs.map((s) => s.id), "s");
+  const rest = c.subs.filter((s) => s.id !== id);
+  const subs = [...rest.filter((s) => !s.hidden), { id, name }, ...rest.filter((s) => s.hidden)];
+  setCats((cs) => cs.map((x) => (x.id === catId ? { ...x, subs } : x)));
+  return id;
+}
+
 /** 받침이 있으면 "은", 없으면 "는" (회사는 · 운동은) */
 export function eunNeun(word: string): string {
   const c = word.charCodeAt(word.length - 1);

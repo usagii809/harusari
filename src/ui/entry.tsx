@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cat } from "../lib/categories";
+import { addSubByName, cat } from "../lib/categories";
 import type { Sub } from "../lib/types";
 import { Dot } from "./parts";
 
@@ -61,9 +61,12 @@ export function CatGrid({ ids, value, onPick, open, onToggle }: { ids: string[];
   );
 }
 
-/** 세부 알약 (고른 걸 또 누르면 풀려요) */
-export function SubChips({ subs, value, onPick }: { subs: Sub[]; value: string; onPick: (id: string) => void }) {
-  if (!subs.length) return null;
+/** 세부 알약 (고른 걸 또 누르면 풀려요). 끝의 "+ 추가"는 새 세부를 만들고 바로 골라요 */
+export function SubChips({ catId, subs, value, onPick }: { catId: string; subs: Sub[]; value: string; onPick: (id: string) => void }) {
+  const add = () => {
+    const id = addSubByName(catId, prompt("새 세부 이름") ?? "");
+    if (id) onPick(id);
+  };
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="w-[30px] text-[13px] text-sub">세부</span>
@@ -77,6 +80,7 @@ export function SubChips({ subs, value, onPick }: { subs: Sub[]; value: string; 
           {s.name}
         </button>
       ))}
+      <button onClick={add} className="min-h-8 rounded-full border border-dashed border-lavLine bg-white px-3 text-[13px] font-bold text-lavInk">+ 추가</button>
     </div>
   );
 }

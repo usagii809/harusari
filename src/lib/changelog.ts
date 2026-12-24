@@ -14,6 +14,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.14.94",
+    date: "12/25",
+    time: "00:14",
+    title: "세부 바로 추가",
+    items: [
+      { tag: "신규", text: "세부 줄 끝의 + 추가로 새 세부를 바로 만들 수 있어요" }
+    ]
+  },
+  {
     version: "v0.14.93",
     date: "12/24",
     time: "21:43",
