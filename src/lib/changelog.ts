@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.12.87",
+    date: "12/24",
+    time: "11:08",
+    title: "로딩 화면에 버전 표시",
+    items: [{ tag: "신규", text: "처음 로딩 화면 맨 아래에 버전이 작게 보여요" }]
+  },
+  {
     version: "v0.12.86",
     date: "12/24",
     time: "10:56",

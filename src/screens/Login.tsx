@@ -1,3 +1,4 @@
+import { APP_VERSION } from "../lib/version";
 import { useEffect, useState } from "react";
 import { resetPassword, signIn, useSync } from "../lib/syncState";
 
@@ -80,6 +81,7 @@ export function Splash({ done = false }: { done?: boolean }) {
       <div className="splash-title">하루살이</div>
       <div className="splash-sub">오늘 하루가 마지막인 것처럼, 모든 순간을 알차게</div>
       <div className="splash-dots" aria-hidden="true"><i /><i /><i /></div>
+      <div className="splash-ver">{APP_VERSION}</div>
     </div>
   );
 }

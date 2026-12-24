@@ -22,6 +22,7 @@
       .splash-icon { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 10px 30px rgba(142, 124, 195, 0.28); animation: splash-fly 1.8s ease-in-out infinite; }
       .splash-title { margin-top: 6px; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
       .splash-sub { margin-top: -8px; font-size: 13px; color: #6B675F; }
+      .splash-ver { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); text-align: center; font-size: 11px; color: #9A958C; }
       .splash-dots { display: flex; gap: 6px; margin-top: 6px; }
       .splash-dots i { width: 7px; height: 7px; border-radius: 50%; background: #8E7CC3; animation: splash-dot 1s ease-in-out infinite; }
       .splash-dots i:nth-child(2) { animation-delay: 0.15s; }
@@ -38,6 +39,7 @@
         <div class="splash-title">하루살이</div>
         <div class="splash-sub">오늘 하루가 마지막인 것처럼, 모든 순간을 알차게</div>
         <div class="splash-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="splash-ver">%APP_VERSION%</div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

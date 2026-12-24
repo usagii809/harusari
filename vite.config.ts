@@ -39,6 +39,8 @@ export default defineConfig({
   plugins: [
     react(),
     versionFile(),
+    // 첫 로딩 화면(index.html)은 React 밖이라 버전을 여기서 끼워 넣어요
+    { name: "splash-version", transformIndexHtml: (html: string) => html.replace("%APP_VERSION%", version) },
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // main.tsx에서 직접 등록해요 (새 버전이면 바로 새로고침)
