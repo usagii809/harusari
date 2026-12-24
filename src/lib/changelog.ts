@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.14.93",
+    date: "12/24",
+    time: "21:43",
+    title: "잘 시각 정하기",
+    items: [
+      { tag: "변경", text: "잘 거예요를 누르면 언제 잘지 물어보고, 그 시각부터 타임라인에서 끌어 정해요" },
+      { tag: "변경", text: "끝을 줄이지 않은 잠은 일어났어요를 누를 때까지 이어져요" }
+    ]
+  },
+  {
     version: "v0.13.92",
     date: "12/24",
     time: "12:09",

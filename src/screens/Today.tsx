@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, undoChange, WAKE_TO, wakeUp, wokeAt } from "../lib/blocks";
-import { ceilStep, addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
+import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, startDue, bedAt, dropBed, undoChange, WAKE_TO, wakeUp, wokeAt, isBed, WAKE_FROM } from "../lib/blocks";
+import { ceilStep, floorStep, addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
 import type { LogTarget } from "../lib/logOpen";
 import { canDrag, keyOf, planInfo, plansOn } from "../lib/plans";
@@ -28,6 +28,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
   const [pickSleep, setPickSleep] = useState(false);
+  const [pickBed, setPickBed] = useState(false);
   const now = useNow();
   const today = startOfDay(now);
   // 보고 있는 날: null = 오늘 (자정이 지나면 새 오늘로 넘어가요). ‹ › 로 지난 날 기록을 볼 수 있어요 (v0.11)
@@ -85,13 +86,13 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
     clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
   }, []);
-  const wakeNow = useCallback(() => change("기상 되돌리기", (b) => wakeUp(b, Date.now())), [change]);
+  const wakeNow = useCallback(() => change("기상 되돌리기", (b) => wakeUp(startDue(b, Date.now()), Date.now())), [change]);
   const onSleep = () => {
     // 화면이 잠깐 옛 상태일 수 있어서 누른 순간 기준으로 다시 봐요 (밤새 켜둔 화면 · 두 번 누르기)
-    const b = sleepButton(getData().blocks, Date.now());
+    const b = sleepButton(startDue(getData().blocks, Date.now()), Date.now());
     if (b === "wake" && sleepBtn !== "sleep") wakeNow();
     else if (b === "pick") setPickSleep(true);
-    else if (b === "sleep" && sleepBtn === "sleep") change("수면 시작 되돌리기", (x) => switchTo(x, SLEEP, Date.now()));
+    else if (b === "sleep" && sleepBtn === "sleep") setPickBed(true);
   };
   // 아침 8시 알림 "일어나셨어요?"를 누르면: 수면 중이면 끝내고, 수면 기록이 없으면 잔 시각 고르기. 이미 일어났으면 그대로
   // 처음 맞추는 중엔 기다려요 (다른 기기에서 적은 수면을 모르고 또 적지 않게)
@@ -102,7 +103,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
     setViewDay(null);
     onWoke?.();
     if (new Date().getHours() >= WAKE_TO) return; // 늦게 누른 아침 알림이 낮잠 · 밤잠을 끝내지 않게
-    const b = sleepButton(getData().blocks, Date.now());
+    const b = sleepButton(startDue(getData().blocks, Date.now()), Date.now());
     if (b === "wake") wakeNow();
     else if (b === "pick") setPickSleep(true);
   }, [wake, ready, onWoke, wakeNow]);
@@ -268,6 +269,18 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
       )}
       </div>
       {pickSleep && <SleepPick onSave={(from) => change("수면 기록 되돌리기", (b) => sleptFrom(b, from, Date.now()))} onClose={() => setPickSleep(false)} />}
+      {pickBed && (
+        <BedPick
+          onPick={(t) => {
+            // 지금이면 바로 수면, 오늘 안이면 타임라인에서 마저 정하기, 자정 뒤면 바로 적어두기
+            const n = Date.now();
+            if (t <= n) change("수면 시작 되돌리기", (x) => switchTo(dropBed(x, n), SLEEP, n));
+            else if (t < endOfDay(n)) onLog({ kind: "sleep", start: t });
+            else change("수면 기록 되돌리기", (x) => bedAt(x, t, n));
+          }}
+          onClose={() => setPickBed(false)}
+        />
+      )}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
     </div>
   );
@@ -299,6 +312,34 @@ function SleepPick({ onSave, onClose }: { onSave: (from: number) => void; onClos
           {hm(from)} ~ {hm(end)} · {durKo(end - from)}
         </div>
         <button onClick={save} disabled={end <= from} className="mb-3 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-40">저장</button>
+      </div>
+    </div>
+  );
+}
+
+/** 잘 거예요: 몇 시에 잘지 골라요 (지금 ~ 새벽 4시 전, v0.14) */
+function BedPick({ onPick, onClose }: { onPick: (t: number) => void; onClose: () => void }) {
+  const { blocks } = useData();
+  const now = useNow();
+  const lo = floorStep(now);
+  const today = startOfDay(now);
+  const hi = (new Date(now).getHours() < WAKE_FROM ? today : addDays(today, 1)) + WAKE_FROM * 3_600_000 - STEP;
+  const times = useMemo(() => Array.from({ length: (hi - lo) / STEP + 1 }, (_, i) => lo + i * STEP), [lo, hi]);
+  // 먼저 정해둔 시각이 있으면 그것, 없으면 23:30
+  const [t, setT] = useState(() => blocks.find((b) => isBed(b) && b.start > Date.now())?.start ?? today + 23.5 * 3_600_000);
+  const idx = Math.max(0, times.indexOf(t));
+  const at = times[idx];
+  return (
+    <div className="fixed inset-0 z-40 flex items-end bg-black/30" onClick={onClose} role="dialog" aria-modal="true" aria-label="언제 주무실 거예요?">
+      <div className="safe-bottom mx-auto flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-ground px-5 pt-5" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-[17px] font-bold">언제 주무실 거예요?</h2>
+        <div className="relative flex h-[132px] justify-center">
+          <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-[10px] bg-lav" />
+          <Wheel label="잘 시각" items={times.map((x, i) => (i === 0 ? "지금" : hm(x)))} index={idx} onChange={(i) => setT(times[i])} />
+        </div>
+        <button onClick={() => { onPick(idx === 0 ? Date.now() : at); onClose(); }} className="mb-3 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">
+          {idx > 0 && at < endOfDay(now) ? "다음" : "저장"}
+        </button>
       </div>
     </div>
   );

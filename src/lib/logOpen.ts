@@ -10,6 +10,7 @@ const WIN = 4 * HOUR; // 처음 보여줄 길이
 export type LogTarget =
   | { kind: "new"; cat?: string; day?: number; next?: boolean } // next: "+ 기록 추가"를 누른 것 (지금 하는 일이 끝난 뒤를 골라둬요, 알림에서 온 건 지난 빈 칸) · day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
   | { kind: "range"; start: number; end: number }
+  | { kind: "sleep"; start: number } // 잘 거예요에서 잘 시각을 고른 뒤: 그때부터 24:00까지 수면을 골라둬요 (v0.14)
   | { kind: "plan"; id: string } // 오늘 화면에서 지금 뒤 일정을 눌렀을 때 그 일정을 고른 채로 (v0.12.81, 끌 수 있는 것만)
   | { kind: "edit"; id: string; day?: number }; // day: 지난 날 화면에서 눌렀으면 그날 부분으로 열어요
 
@@ -67,6 +68,7 @@ export function opening(target: LogTarget, blocks: Block[], plans: Plan[], now: 
       return { day, sel: selOf(b, day) };
     }
   }
+  if (target.kind === "sleep") return { day: today, sel: { ...blank(target.start, endOfDay(today)), cat: "sleep" } };
   if (target.kind === "plan") return { day: today, sel: null };
   if (target.kind === "range") return { day: startOfDay(target.start), sel: blank(target.start, target.end) };
   // 지난 날 화면에서 열면 그날의 가장 긴 빈 칸을 골라둬요

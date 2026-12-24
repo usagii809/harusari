@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp } from "./blocks";
+import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -408,5 +408,22 @@ describe("되돌리기 (undoChange, v0.12.91)", () => {
     const now = after.map((b) => (b.end === null ? { ...b, memo: "고침" } : b));
     const out = undoChange(now, before, after);
     expect(out.filter((b) => b.end === null).map((b) => b.memo)).toEqual(["고침"]);
+  });
+});
+
+describe("잘 시각 정하기", () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  const bed = () => bedAt([], at(24, 23, 30), at(24, 21));
+  it("시각이 되면 끝 예정 없이 수면 중, 아침에 열어도 이어져요", () => {
+    for (const now of [at(24, 23, 40), at(24, 23, 58), at(25, 8)]) {
+      const [b] = startDue(bed(), now);
+      expect(b.end).toBeNull();
+      expect(b.until).toBeUndefined();
+    }
+  });
+  it("다시 정하면 앞서 정한 건 없어지고, 끝을 줄인 잠은 그 시각까지", () => {
+    expect(bedAt(bed(), at(24, 23), at(24, 21))).toHaveLength(1);
+    const [b] = startDue([{ ...bed()[0], end: at(24, 23, 50) }], at(24, 23, 40));
+    expect(b.until).toBe(at(24, 23, 50));
   });
 });

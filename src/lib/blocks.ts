@@ -68,6 +68,7 @@ export function startDue(blocks: Block[], now: number): Block[] {
     for (const b of bs) if (b.end !== null && b.start > cur.start && b.start <= now && b.start < t) t = b.start;
     if (t !== Infinity) bs = bs.map((b) => (b === cur ? close(b, Math.max(b.start + STEP, t)) : b));
   }
+  if (!running(bs)) bs = startBed(bs, now);
   if (!running(bs)) {
     let on: Block | null = null;
     for (const b of bs) if (b.start <= now && (b.end as number) > ceilStep(now) && (!on || b.start > on.start)) on = b;
@@ -83,6 +84,40 @@ export function startDue(blocks: Block[], now: number): Block[] {
       .filter((b) => b.end === null || b.end > b.start);
   }
   return bs;
+}
+
+/**
+ * 잘 거예요에서 고른 잠 (id가 bed-, 끝이 그날 24:00)은 그 시각이 되면 끝 예정 없이 수면 중이 돼요 (v0.14, 12/24 탱이).
+ * 자정에 끊기지 않고 일어났어요까지 이어져요. 그 뒤에 적은 기록이 있으면 거기까지. 14시간이 지나면 건드리지 않아요
+ * 끝을 끌어 줄인 잠은 여느 기록처럼 그 시각에 끝나요
+ */
+function startBed(blocks: Block[], now: number): Block[] {
+  const bed = blocks.find((b) => isBed(b) && b.end === endOfDay(b.start) && b.start <= now && now - b.start < 14 * HOUR);
+  if (!bed) return blocks;
+  const next = blocks.reduce((m, b) => (b !== bed && b.start >= (bed.end as number) && b.start <= now && b.start < m ? b.start : m), Infinity);
+  if (next === bed.end) return blocks;
+  return blocks.map((b) => (b === bed ? { ...b, end: next === Infinity ? null : next } : b));
+}
+
+export const BED = "bed-";
+export const isBed = (b: Block) => b.cat === SLEEP && b.id.startsWith(BED);
+
+/** 미리 정해둔 잘 시각을 빼요 (다시 정할 때). 그 시각에 맞춰 둔 지금 하는 일의 끝 예정도 같이 */
+export function dropBed(blocks: Block[], now: number): Block[] {
+  const old = blocks.filter((b) => isBed(b) && b.start > now);
+  if (!old.length) return blocks;
+  return blocks
+    .filter((b) => !old.includes(b))
+    .map((b) => {
+      if (b.end !== null || !old.some((o) => o.start === b.until)) return b;
+      const { until: _u, ...rest } = b;
+      return rest;
+    });
+}
+
+/** from부터 잘 거예요: 그날 24:00까지 적어두고, 시작하면 startBed가 수면 중으로 바꿔요 */
+export function bedAt(blocks: Block[], from: number, now: number): Block[] {
+  return place(dropBed(blocks, now), [{ id: BED + newId(), start: from, end: endOfDay(from), cat: SLEEP, memo: "" }], now);
 }
 
 /** from ~ to에서 아무 기록도 없는 곳 (지금 뒤도, v0.10.65). 지금 하는 일은 끝 예정까지 채운 걸로 */

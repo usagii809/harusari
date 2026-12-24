@@ -16,7 +16,7 @@ const FAVORITES = [];
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-24a";
+const WIDGET_VERSION = "2026-12-24b";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -91,6 +91,8 @@ const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toStrin
 /** 진행 중인 칸의 끝: 끝 예정(until)이 지났으면 그때, 아니면 지금 (앱 v0.10) */
 const liveEnd = (b, now) => (b.end !== null ? b.end : b.until && b.until <= now ? b.until : now);
 
+const endOfDay = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
+
 /**
  * 지금에 맞춰 정리 (앱 v0.10.65 blocks.ts startDue와 같은 규칙). 앱에서 지금 뒤 시간도 미리 적을 수 있어서,
  * 앱을 안 연 사이 그 시각이 되면 위젯도 그걸 지금 하는 일로 보여줘요
@@ -104,6 +106,14 @@ function startDue(blocks, now) {
     let t = cur.until && cur.until <= now ? cur.until : Infinity;
     for (const b of bs) if (b.end !== null && b.start > cur.start && b.start <= now && b.start < t) t = b.start;
     if (t !== Infinity) bs = bs.map((b) => (b === cur ? { ...b, end: Math.max(b.start + STEP, t), until: null } : b));
+  }
+  // 잘 거예요에서 고른 잠은 끝 예정 없이 수면 중으로 (앱 startBed와 같게)
+  if (!bs.some((b) => b.end === null)) {
+    const bed = bs.find((b) => b.cat === "sleep" && b.id.startsWith("bed-") && b.end === endOfDay(b.start) && b.start <= now && now - b.start < 14 * 3600000);
+    if (bed) {
+      const next = bs.reduce((m, b) => (b !== bed && b.start >= bed.end && b.start <= now && b.start < m ? b.start : m), Infinity);
+      if (next !== bed.end) bs = bs.map((b) => (b === bed ? { ...b, end: next === Infinity ? null : next, until: null } : b));
+    }
   }
   if (!bs.some((b) => b.end === null)) {
     let on = null;
