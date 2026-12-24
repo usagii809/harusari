@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { downloadBackup } from "../lib/backup";
 import { pillCount, plantWaitingOn } from "../lib/care";
 import { visibleCats } from "../lib/categories";
 import { keyOf } from "../lib/plans";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
-import { exportJson, importJson, update, useData } from "../lib/store";
+import { importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import type { CareItem } from "../lib/types";
 import { Card, Switch } from "../ui/parts";
@@ -182,14 +183,6 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
   const [msg, setMsg] = useState("");
   const shown = name || "나";
 
-  const backup = () => {
-    const blob = new Blob([exportJson()], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `harusari-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
   const restore = async (f?: File) => {
     if (!f) return;
     if (!confirm("지금 있는 기록이 모두 백업 파일 내용으로 바뀌어요. 불러올까요?")) return;
@@ -252,7 +245,7 @@ export default function Me({ onNotes, onCare, hasNew, newVersion, onUpdate }: { 
 
       <Card className="overflow-hidden">
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업</div>
-        <button onClick={backup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
+        <button onClick={downloadBackup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
         <button onClick={() => file.current?.click()} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>백업 파일 불러오기</span><span className="text-sub">{msg || "›"}</span></button>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
       </Card>

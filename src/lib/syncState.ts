@@ -2,7 +2,7 @@
 // Firebase 코드(sync.ts)는 무거워서 나중에 불러와요. 이 파일은 가벼워서 앱 시작부터 바로 돌아요.
 import { useSyncExternalStore } from "react";
 import { firebaseConfig } from "./firebaseConfig";
-import { onLocalChange } from "./store";
+import { hadSaved, onLocalChange } from "./store";
 import { CHANNELS, sameProfile } from "./syncCore";
 
 const META_KEY = "harusari:sync";
@@ -33,6 +33,9 @@ export const pendingOf = (m: SyncMeta) =>
   CHANNELS.reduce((n, c) => n + Object.keys(m[c.dirty]).length, m.profileDirty ? 1 : 0);
 
 function loadMeta(): SyncMeta {
+  // 이 기기 기록을 못 읽었으면 처음부터 다시 맞춰요. 안 그러면 "받은 시각" 뒤 것만 받아서 옛 기록이 비어 보이고,
+  // 못 올린 것 표시가 "지웠다"로 올라가요 (v0.12.91)
+  if (!hadSaved) return { ...EMPTY_META };
   try {
     const raw = localStorage.getItem(META_KEY);
     if (raw) {

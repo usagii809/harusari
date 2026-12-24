@@ -24,7 +24,7 @@ self.addEventListener("notificationclick", (event) => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const win = wins.find((w) => w.url.startsWith(self.registration.scope));
     if (win) {
-      await win.focus();
+      await win.focus().catch(() => { /* 앞으로 못 가져와도 화면은 바꿔둬요 */ });
       win.postMessage({ type: "harusari-open", url: target });
       return;
     }

@@ -36,7 +36,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-21a";
+const VERSION = "2026-12-24a";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -297,12 +297,25 @@ function briefLines(plans, key) {
   return lines;
 }
 
+/**
+ * 잠깐 끊긴 거면 다시 해봐요 (연결 오류 · 429 · 5xx, 두 번 더). 1분에 한 번뿐이라 한 번 놓치면 그 알림은 다시 안 와요
+ */
+const WAITS = [400, 1500];
+async function fetchRetry(url, init) {
+  for (let i = 0; ; i++) {
+    let res;
+    try { res = await fetch(url, init); } catch (err) { if (i >= WAITS.length) throw err; }
+    if (res && (i >= WAITS.length || (res.status !== 429 && res.status < 500))) return res;
+    await new Promise((r) => setTimeout(r, WAITS[i]));
+  }
+}
+
 // ── Firebase ──
 
 /** 갱신 토큰 → 로그인 토큰 (uid 확인용) */
 async function exchange(refreshToken, now = Date.now()) {
   if (!refreshToken) return { ok: false, error: "login required" };
-  const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
+  const res = await fetchRetry(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(refreshToken)}`
@@ -323,7 +336,7 @@ async function idToken(env, auth, cached, now) {
 }
 
 async function runQuery(token, collectionId, where) {
-  const res = await fetch(`${BASE}/users/${OWNER_UID}:runQuery`, {
+  const res = await fetchRetry(`${BASE}/users/${OWNER_UID}:runQuery`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ structuredQuery: { from: [{ collectionId }], ...(where ? { where } : {}) } })
@@ -650,7 +663,7 @@ async function sendPush(sub, payload, vapid, ttl) {
   const body = concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
 
   const jwt = await vapidJwt(new URL(sub.endpoint).origin, vapid);
-  return fetch(sub.endpoint, {
+  return fetchRetry(sub.endpoint, {
     method: "POST",
     headers: {
       Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,

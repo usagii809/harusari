@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, wakeUp } from "./blocks";
+import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp } from "./blocks";
 import { lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -379,5 +379,34 @@ describe("진행 중 평가 (v0.12)", () => {
   });
   it("끝나도 평가는 남아요", () => {
     expect(stopRunning([cur], now + 3_600_000)[0].rating).toBe("good");
+  });
+});
+
+describe("같은 분류로 비고만 다르게 (v0.12.91)", () => {
+  const cur = blk("w", at(9), null, "work", "메일");
+  it("새 비고를 적으면 그 시각에서 나눠요", () => {
+    const out = startAt([cur], "work", at(10, 30), at(11), "", "회의");
+    expect(out.map((b) => [b.memo, b.start, b.end])).toEqual([["메일", at(9), at(10, 30)], ["회의", at(10, 30), null]]);
+  });
+  it("비고를 비웠거나 같으면 하던 일 그대로", () => {
+    expect(startAt([cur], "work", at(10, 30), at(11), "", "")[0]).toBe(cur);
+    expect(startAt([cur], "work", at(10, 30), at(11), "", "메일")[0]).toBe(cur);
+  });
+  it("시작 시각부터 고르면 새 비고로 바뀌어요", () => {
+    expect(startAt([cur], "work", at(9), at(11), "", "회의").map((b) => [b.id, b.memo])).toEqual([["w", "회의"]]);
+  });
+});
+
+describe("되돌리기 (undoChange, v0.12.91)", () => {
+  const before = [blk("w", at(9), null)];
+  const after = switchTo(before, "sleep", at(11));
+  it("바꾼 것만 돌아가고, 그 사이 다른 기기에서 온 기록은 남아요", () => {
+    const now = [blk("phone", at(7), at(8), "meal"), ...after];
+    expect(undoChange(now, before, after)).toEqual([now[0], before[0]]);
+  });
+  it("그새 또 바뀐 칸은 안 건드리고, 지금 하는 일은 하나만 남아요", () => {
+    const now = after.map((b) => (b.end === null ? { ...b, memo: "고침" } : b));
+    const out = undoChange(now, before, after);
+    expect(out.filter((b) => b.end === null).map((b) => b.memo)).toEqual(["고침"]);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { settle, isLegacyEnd } from "./auto";
+import { startedAfterEdit } from "./plans";
 import type { AppData, Block, Plan } from "./types";
 
 const at = (h: number, m = 0, d = 21) => new Date(2026, 11, d, h, m).getTime();
@@ -136,5 +137,23 @@ describe("예전 \"○○ 끝\" 일정 정리", () => {
     const d2 = settle(data([blk("p", at(20, 30), null, "project")], [end("23:00")]), at(22), opts);
     expect(d2.plans).toEqual([]);
     expect(d2.blocks[0].until).toBe(at(23));
+  });
+});
+
+describe("이미 시작한 일정을 같은 날 뒤로 미루면 (v0.12.91)", () => {
+  it("새 시각에 다시 저절로 시작하고, 앞서 한 기록은 남아요", () => {
+    const d1 = settle(data([], [plan("p", "14:00", 60)]), at(14, 2), opts);
+    const moved = { ...d1.plans[0], time: "17:00" };
+    const started = startedAfterEdit(moved, d1.plans[0].started, at(15, 30));
+    expect(started).toBeUndefined();
+    const { started: _s, ...p } = moved;
+    const d2 = settle({ ...d1, plans: [p] }, at(17, 1), opts);
+    expect(rows(d2)).toEqual([["work", at(14), at(15), null], ["work", at(17), null, at(18)]]);
+    expect(new Set(d2.blocks.map((b) => b.id)).size).toBe(2);
+  });
+  it("제목만 고치거나 지난 시각으로 옮기거나 반복 일정이면 다시 시작하지 않아요", () => {
+    const k = ["2026-12-21"];
+    expect(startedAfterEdit(plan("p", "14:00", 60), k, at(15))).toEqual(k);
+    expect(startedAfterEdit(plan("p", "17:00", 60, { repeat: "weekly" }), k, at(15))).toEqual(k);
   });
 });

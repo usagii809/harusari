@@ -53,18 +53,25 @@ export function dueOccs(plans: Plan[], now: number, autoFrom: number): Due[] {
 }
 
 /** 회차에서 기록을 만들 재료: 5분에 맞춘 시작 · 끝, 분류 · 비고 · 세부, 기록 id */
-function parts(p: Plan, o: { key: string; start: number; end: number }, catName: (id: string) => string) {
+function parts(p: Plan, o: { key: string; start: number; end: number }, catName: (id: string) => string, blocks: Block[]) {
   const s = floorStep(o.start);
   const e = Math.max(s + STEP, ceilStep(o.end));
   const memo = p.slot ? p.memo : p.title === catName(p.cat as string) ? "" : p.title;
+  // 같은 날 미룬 일정이면 앞서 만든 기록이 남아 있어서 그다음 번호부터 (덮어쓰지 않게, v0.12.91)
+  const used = new Set(blocks.map((b) => b.id));
+  let n = 0;
+  const nextId = () => {
+    while (used.has(`a${p.id}-${o.key}-${n}`)) n++;
+    return `a${p.id}-${o.key}-${n++}`;
+  };
   const make = (spans: [number, number][]): Block[] =>
-    spans.map(([start, end], i) => ({ id: `a${p.id}-${o.key}-${i}`, start, end, cat: p.cat as string, memo, ...(p.sub ? { sub: p.sub } : {}) }));
+    spans.map(([start, end]) => ({ id: nextId(), start, end, cat: p.cat as string, memo, ...(p.sub ? { sub: p.sub } : {}) }));
   return { s, e, make };
 }
 
 /** 시작한 회차 하나를 기록으로: 하던 일은 시작에 끝내고, 빈 칸만 채워요. 지금 걸친 칸은 startDue가 지금 하는 일로 바꿔요 */
 export function applyOcc(blocks: Block[], o: Due, now: number, catName: (id: string) => string): Block[] {
-  const { s, e, make } = parts(o.plan, o, catName);
+  const { s, e, make } = parts(o.plan, o, catName, blocks);
   // 일정 시작 전에 켜둔 일은 일정이 끊어요
   const cur = running(blocks);
   const bs = cur && cur.start < s ? blocks.map((b) => (b.id === cur.id ? close(b, s) : b)) : blocks;
@@ -76,7 +83,7 @@ export function applyOcc(blocks: Block[], o: Due, now: number, catName: (id: str
 /** 아직 시작 안 한 예전 예약을 지금 뒤 기록으로 (v0.10.65). 이미 적은 기록이 있으면 빈 곳만 */
 function moveSlot(blocks: Block[], p: Plan, now: number, catName: (id: string) => string): Block[] {
   const [start, end] = occTimes(p, p.date);
-  const { s, e, make } = parts(p, { key: p.date, start, end }, catName);
+  const { s, e, make } = parts(p, { key: p.date, start, end }, catName, blocks);
   const add = make(freeIn(blocks, s, e, now));
   return add.length ? place(blocks, add, now) : blocks;
 }

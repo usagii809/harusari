@@ -202,6 +202,17 @@ export function retime(p: Plan, start: number, end: number): Plan {
   return { ...p, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, minutes: Math.round((end - start) / MIN) };
 }
 
+/**
+ * 일정을 고친 뒤 남길 started (자동 시작한 회차, v0.12.91).
+ * 한 번짜리 일정이 이미 시작했는데 지금 뒤로 미뤘으면 그 표시를 지워서, 새 시각에 다시 저절로 시작하게 해요
+ * (전엔 표시가 남아서 미룬 일정이 시작도 안 하고 오늘 화면에서도 사라졌어요). 반복 일정은 그대로: 오늘 회차가 두 번 기록되지 않게
+ */
+export function startedAfterEdit(p: Plan, started: string[] | undefined, now: number): string[] | undefined {
+  if (!started || p.allDay || p.repeat !== "none") return started;
+  const left = started.filter((k) => k !== p.date || occAt(p, k).start <= now);
+  return left.length ? left : undefined;
+}
+
 /** 달력에 찍을 표시: 그 달 각 날짜의 일정 (종일 · 시간 개수) */
 export function monthMarks(plans: Plan[], keys: string[]): Map<string, { allDay: Occ[]; timed: number }> {
   const m = new Map<string, { allDay: Occ[]; timed: number }>();

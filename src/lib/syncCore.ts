@@ -109,23 +109,6 @@ export function docToBlock(id: string, d: Record<string, unknown>): Block | null
 export const applyRemoteDocs = (blocks: Block[], docs: RemoteDoc[], dirty: ReadonlySet<string>) =>
   mergeDocs(blocks, docs, dirty, docToBlock, sameBlock, (a, b) => a.start - b.start);
 
-/**
- * "지금 하는 일"이 둘 이상이면 (폰과 노트북에서 따로 시작했을 때)
- * 가장 늦게 시작한 것만 남기고 나머지는 그 시각에 끝내요. 고칠 게 없으면 같은 배열.
- */
-export function fixRunning(blocks: Block[]): Block[] {
-  const runs = blocks.filter((b) => b.end === null);
-  if (runs.length < 2) return blocks;
-  const keep = runs.reduce((a, b) => (b.start > a.start ? b : a));
-  return blocks
-    .map((b) => {
-      if (b.end !== null || b === keep) return b;
-      const { until: _u, ...rest } = b;
-      return { ...rest, end: Math.max(b.start, keep.start) };
-    })
-    .filter((b) => b.end === null || b.end > b.start);
-}
-
 export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null; photo: string | null; hiddenMemos: string[] }
 
 export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null, photo: d.photo ?? null, hiddenMemos: d.hiddenMemos ?? [] });

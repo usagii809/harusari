@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { subsOf, visibleCats } from "../lib/categories";
 import { frequentCats, newId } from "../lib/blocks";
-import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey } from "../lib/plans";
+import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey, startedAfterEdit } from "../lib/plans";
 import { setPlans, useData, useNow } from "../lib/store";
 import { dateShort } from "../lib/time";
 import type { Plan, Repeat } from "../lib/types";
@@ -120,10 +120,8 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
 
   const save = () => {
     if (problem) return;
-    const p: Plan = {
+    const base: Plan = {
       id: editing?.id ?? newId(),
-      // 자동 시작한 회차는 그대로 (고쳐도 다시 채워지지 않게)
-      ...(editing?.started ? { started: editing.started } : {}),
       title: title.trim(),
       allDay,
       date,
@@ -133,6 +131,9 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         ? span > 1 ? { endDate: end } : {}
         : { time, minutes, ...(remind ? { remind: true } : {}), ...(cat ? { cat, ...(sub ? { sub } : {}) } : {}) })
     };
+    // 자동 시작한 회차는 그대로 (고쳐도 다시 채워지지 않게). 지금 뒤로 미뤘을 때만 풀어요
+    const started = startedAfterEdit(base, editing?.started, Date.now());
+    const p: Plan = started ? { ...base, started } : base;
     setPlans((ps) => (editing ? ps.map((x) => (x.id === p.id ? p : x)) : [...ps, p]));
     onClose();
   };

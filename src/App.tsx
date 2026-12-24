@@ -4,7 +4,7 @@ import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
 import { isKey, keyOf } from "./lib/plans";
 import { keepPushAlive } from "./lib/push";
-import { update, useData } from "./lib/store";
+import { SAVE_FAILED, update, useData } from "./lib/store";
 import type { LogTarget } from "./lib/logOpen";
 import { type Tab, type TodayView } from "./lib/swipe";
 import { useSync } from "./lib/syncState";
@@ -113,9 +113,11 @@ function Main() {
       const q = new URLSearchParams(search);
       const plan = q.get("plan");
       const wakeKey = q.get("wake") ?? q.get("sleep");
+      // 열려 있던 창이 새 화면을 가리지 않게 먼저 닫아요 (v0.12.91. 챙기기를 열어둔 채 정각 알림을 누르면 빠른 입력이 뒤에 숨었어요)
+      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { setNotes(false); setCare(null); }
       if (q.has("care")) { setTab("me"); setLog(null); setCare(q.get("care") ?? ""); }
-      else if (q.has("log")) setLog({ kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) });
-      else if (isKey(plan)) { setPlanDate(plan); setTab("schedule"); }
+      else if (q.has("log")) setLog((l) => l ?? { kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) }); // 적던 게 있으면 그대로
+      else if (isKey(plan)) { setLog(null); setPlanDate(plan); setTab("schedule"); }
       else if (isKey(wakeKey)) { setTab("today"); setLog(null); setWake(wakeKey === keyOf(Date.now())); } // 지난 날 알림이면 오늘 화면만
     };
     if (location.search) {
@@ -154,6 +156,11 @@ function Main() {
     if (!done) return;
     const show = setTimeout(() => flash(`${APP_VERSION}로 ${done.auto ? "자동 " : ""}업데이트됐어요`, 3500), 700);
     return () => clearTimeout(show);
+  }, [flash]);
+  useEffect(() => {
+    const full = () => flash("기기 저장 공간이 부족해요. 백업한 뒤 공간을 비워 주세요", 8000);
+    window.addEventListener(SAVE_FAILED, full);
+    return () => window.removeEventListener(SAVE_FAILED, full);
   }, [flash]);
   /** 빠른 입력이 저장 · 지우기로 닫히면 오늘 화면으로 돌아와서 알려줘요 (v0.10.58, 탱이 #19) */
   const closeLog = (msg?: string) => {

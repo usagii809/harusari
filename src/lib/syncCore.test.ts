@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { fixRunning } from "./blocks";
 import type { AppData, Block, CareItem, Plan } from "./types";
-import { sameBlock, applyRemoteCare, careToDoc, changedCareIds, docToCare, applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, fixRunning, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
+import { sameBlock, applyRemoteCare, careToDoc, changedCareIds, docToCare, applyRemotePlans, changedPlanIds, docToPlan, planToDoc, applyRemoteDocs, applyRemoteProfile, blockToDoc, changedIds, chunk, docToBlock, maxStamp, needsCatsUpload, profileOf, sameProfile } from "./syncCore";
 import { cleanCats } from "./catsCore";
 
 const H = 3_600_000;

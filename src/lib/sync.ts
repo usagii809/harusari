@@ -37,9 +37,10 @@ import {
   type Firestore,
   type Unsubscribe
 } from "firebase/firestore";
+import { fixRunning } from "./blocks";
 import { firebaseConfig } from "./firebaseConfig";
 import { applyRemote, getData, update } from "./store";
-import { applyRemoteProfile, CHANNELS, chunk, fixRunning, maxStamp, needsCatsUpload, profileOf, type Channel } from "./syncCore";
+import { applyRemoteProfile, CHANNELS, chunk, maxStamp, needsCatsUpload, profileOf, type Channel } from "./syncCore";
 import { EMPTY_META, getMeta, nextSeq, onDirty, publish, setMeta, type SyncMeta } from "./syncState";
 
 /** 다시 받을 때 cursor보다 조금 앞에서부터 받아요 (시각이 살짝 어긋나도 놓치지 않게) */
@@ -51,6 +52,10 @@ let uid: string | null = null;
 let stops: Unsubscribe[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let serverOk = false;
+/** 받기가 오류로 끊겼어요 (무료 사용량 초과 등). 끊긴 받기는 저절로 안 이어져서 다시 걸어줘야 해요 (v0.12.91) */
+let broken = false;
+let retry: ReturnType<typeof setTimeout> | undefined;
+const RETRY = 5 * 60_000;
 /** 올리는 중인 것: id → 순번 (같은 순번을 두 번 올리지 않게) */
 const sent: Record<Channel["name"], Map<string, number>> = { blocks: new Map(), plans: new Map(), care: new Map() };
 let sentProfile = 0;
@@ -75,6 +80,12 @@ export function init() {
     else { schedule(0); refresh(); }
   });
   window.addEventListener("offline", refresh);
+  // 다시 볼 때: 끊긴 받기 잇기 · 못 올린 것 다시 올리기
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !uid) return;
+    if (broken) relisten();
+    else if (getMeta().uid === uid) schedule(0);
+  });
 }
 
 const colOf = (u: string, c: Channel) => collection(db!, "users", u, c.name);
@@ -124,6 +135,24 @@ async function link(u: string) {
   publish({ lastSync: Date.now() });
 }
 
+/** 받기가 오류로 끊겼을 때: 화면에 알리고, 5분 뒤 · 앱을 다시 볼 때 다시 걸어요 */
+function onListenError(e: unknown) {
+  broken = true;
+  serverOk = false;
+  publish({ status: "error", error: errMsg(e) });
+  clearTimeout(retry);
+  retry = setTimeout(relisten, RETRY);
+}
+function relisten() {
+  if (!uid || !broken) return;
+  clearTimeout(retry);
+  broken = false;
+  stops.forEach((f) => f());
+  stops = [];
+  listen(uid);
+  schedule(0);
+}
+
 /** 서버에서 바뀐 것 받기 */
 function listen(u: string) {
   for (const c of CHANNELS) {
@@ -154,7 +183,7 @@ function listen(u: string) {
             refresh();
           }
         },
-        (e) => publish({ status: "error", error: errMsg(e) })
+        onListenError
       )
     );
   }
@@ -168,7 +197,7 @@ function listen(u: string) {
         // 옛 앱이 profile을 통째로 다시 써서 분류 목록이 빠졌으면 이 기기 목록을 다시 올려요
         if (needsCatsUpload(getData(), p)) { const n = nextSeq(); setMeta((m) => ({ ...m, profileDirty: n })); schedule(); }
       },
-      (e) => publish({ status: "error", error: errMsg(e) })
+      onListenError
     )
   );
 }
@@ -235,7 +264,7 @@ function flush() {
 }
 
 function refresh() {
-  if (!uid) return;
+  if (!uid || broken) return;
   publish({ status: serverOk && navigator.onLine ? "synced" : "offline" });
 }
 
@@ -244,6 +273,8 @@ function stop(signedOut = true) {
   stops = [];
   onDirty(null);
   clearTimeout(timer);
+  clearTimeout(retry);
+  broken = false;
   uid = null;
   serverOk = false;
   for (const c of CHANNELS) sent[c.name].clear();
@@ -274,12 +305,16 @@ export async function resetPassword(email: string): Promise<string> {
   }
 }
 
-/** 로그아웃: 이 기기 기록은 그대로 남아요 (다시 로그인하면 합쳐요) */
+/**
+ * 로그아웃: 이 기기 기록은 그대로 남아요.
+ * 연결된 계정 · 못 올린 것 표시는 남기고 받은 시각만 0으로 돌려요 (v0.12.91): 다시 로그인하면 서버 것을 처음부터 받아 맞춰요.
+ * 예전엔 다 지워서, 다시 로그인할 때 "처음 연결"로 보고 이 기기의 옛 기록이 다른 기기에서 고치거나 지운 걸 덮었어요
+ */
 export async function signOutSync() {
   // 로그아웃하면 이 기기 알림도 꺼요 (Worker가 로그인 정보를 계속 쓰지 않게)
   await import("./push").then((m) => m.disablePush()).catch(() => { /* 알림을 안 켰으면 그대로 */ });
   stop();
-  setMeta(() => ({ ...EMPTY_META }));
+  setMeta((m) => ({ ...m, cursor: 0, planCursor: 0, careCursor: 0 }));
   if (auth) await signOut(auth);
 }
 

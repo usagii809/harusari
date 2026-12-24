@@ -33,3 +33,8 @@ describe("지금 뒤에 미리 적은 기록 (앱 v0.10.65)", () => {
     expect(pressPlan([blk("w", at(13), null)], "rest", at(14, 30))).toHaveLength(2);
   });
 });
+
+it("시작 5분 안에 분류를 바꾸면 앞 분류의 평가 · 세부는 떼요 (앱과 같게)", () => {
+  const cur = { ...blk("w", at(13), null), sub: "sinsegye", rating: "good" };
+  expect(pressPlan([cur], "rest", at(13, 2))).toEqual([{ ...cur, cat: "rest", sub: null, rating: null }]);
+});

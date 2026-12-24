@@ -176,8 +176,7 @@ function List({ list, onClose, onOpen, onAdd }: { list: Category[]; onClose: () 
 
 function subsText(c: Category): string {
   const subs = c.subs.filter((s) => !s.hidden);
-  if (subs.length) return subs.map((s) => s.name).join(" · ");
-  return c.id === "work" ? "세부 없음 · 비고에 적어요" : "세부 없음";
+  return subs.length ? subs.map((s) => s.name).join(" · ") : "세부 없음";
 }
 
 /** 분류 하나 고치기 */
@@ -273,9 +272,7 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
         <div className="text-sm font-bold">세부</div>
         <div className="rounded-2xl bg-white py-1 pl-3.5 pr-1.5">
           {subs.length === 0 && (
-            <p className="py-3.5 text-[13px] leading-5 text-sub">
-              {c.id === "work" ? "회사 일은 세부 대신 비고에 적기로 했어요. 그래도 필요하면 추가해도 돼요" : "아직 세부가 없어요. 고를 때 분류만 눌러도 돼요"}
-            </p>
+            <p className="py-3.5 text-[13px] leading-5 text-sub">아직 세부가 없어요</p>
           )}
           {subs.map((s, i) => (
             <SubRow

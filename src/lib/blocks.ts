@@ -48,11 +48,7 @@ export function place(blocks: Block[], add: Block[], now: number): Block[] {
     out = next;
   }
   // 진행 중인 칸은 하나만: 새로 넣은 진행 중 칸이 있으면 나머지는 그 시작에서 끝내요
-  const runs = out.filter((b) => b.end === null);
-  if (runs.length > 1) {
-    const keep = runs.reduce((a, b) => (b.start > a.start ? b : a));
-    out = out.map((b) => (b.end === null && b !== keep ? close(b, Math.max(b.start, keep.start)) : b));
-  }
+  out = fixRunning(out);
   return out.filter((b) => b.end === null || b.end > b.start).sort((a, b) => a.start - b.start);
 }
 
@@ -131,21 +127,52 @@ export const startBase = (blocks: Block[], now: number) => (running(blocks) ? ro
 /**
  * t부터 cat(세부 sub)을 "지금 하는 일"로 시작해요 (오늘 화면 시작 칩, v0.6.0)
  * - 진행 중인 칸은 t에 끝나요. t가 그 칸 시작보다 앞이거나 같으면 그 칸을 통째로 바꿔요 (잘못 눌렀을 때 · "30분 전부터였어")
- * - 같은 분류 · 같은 세부를 더 앞에서 시작하면 시작만 당겨요 (비고는 그대로)
+ * - 같은 분류 · 같은 세부를 더 앞에서 시작하면 시작만 당겨요. 비고는 새로 적었으면 그것, 비웠으면 그대로
+ * - 같은 분류 · 같은 세부여도 비고를 다르게 적었으면 t에서 새 칸으로 나눠요 (v0.12.91, 적은 비고가 조용히 사라지던 문제)
  * - t ~ 지금 사이에 있던 다른 칸은 새 기록이 이겨요 (place). 지금 뒤에 미리 적은 기록은 그대로
  */
 export function startAt(blocks: Block[], cat: string, t: number, now: number, sub = "", memo = ""): Block[] {
   const cur = running(blocks);
   if (cur) {
     const same = cur.cat === cat && (cur.sub ?? "") === sub;
-    if (same && t >= cur.start) return blocks;
+    if (same && t >= cur.start && (!memo || memo === cur.memo)) return blocks;
     if (t <= cur.start) {
-      const nb = withSub({ ...(cur.cat === cat ? cur : unrated(cur)), start: t, cat, memo: cur.cat === cat ? cur.memo : memo }, sub);
+      const nb = withSub({ ...(cur.cat === cat ? cur : unrated(cur)), start: t, cat, memo: cur.cat === cat ? memo || cur.memo : memo }, sub);
       return place(blocks.filter((b) => b.id !== cur.id), [nb], now);
     }
   }
   const ended = blocks.map((b) => (b.end === null ? close(b, t) : b));
   return place(ended, [withSub({ id: newId(), start: t, end: null, cat, memo }, sub)], now);
+}
+
+/**
+ * "지금 하는 일"이 둘 이상이면 (폰과 노트북에서 따로 시작했을 때)
+ * 가장 늦게 시작한 것만 남기고 나머지는 그 시각에 끝내요. 고칠 게 없으면 같은 배열.
+ */
+export function fixRunning(blocks: Block[]): Block[] {
+  const runs = blocks.filter((b) => b.end === null);
+  if (runs.length < 2) return blocks;
+  const keep = runs.reduce((a, b) => (b.start > a.start ? b : a));
+  return blocks
+    .map((b) => (b.end !== null || b === keep ? b : close(b, Math.max(b.start, keep.start))))
+    .filter((b) => b.end === null || b.end > b.start);
+}
+
+/**
+ * 되돌리기: before → after에서 바뀐 칸만 before로 돌려놔요 (v0.12.91).
+ * 목록을 통째로 되돌리면 그 몇 초 사이 다른 기기에서 온 기록까지 지워져서요. 그새 또 바뀐 칸은 안 건드려요
+ */
+export function undoChange(now: Block[], before: Block[], after: Block[]): Block[] {
+  const old = new Map(before.map((b) => [b.id, b]));
+  const made = new Map(after.map((b) => [b.id, b]));
+  const cur = new Map(now.map((b) => [b.id, b]));
+  for (const id of new Set([...old.keys(), ...made.keys()])) {
+    const [a, b] = [old.get(id), made.get(id)];
+    if (a === b || cur.get(id) !== b) continue;
+    if (a) cur.set(id, a);
+    else cur.delete(id);
+  }
+  return fixRunning([...cur.values()].sort((a, b) => a.start - b.start));
 }
 
 /** 진행 중인 칸 끝내기 */

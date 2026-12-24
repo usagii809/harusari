@@ -28,6 +28,9 @@ export async function fetchServerVersion(): Promise<ServerVersion | null> {
 export const isNewer = (server: ServerVersion | null, mine = { version: APP_VERSION, builtAt: APP_BUILT_AT }) =>
   !!server && server.version !== mine.version && server.builtAt > mine.builtAt;
 
+/** 새 서비스 워커가 켜졌어요 (main.tsx가 알려줘요) */
+export const SW_READY = "harusari:sw-ready";
+
 const JUST_UPDATED = "harusari:justUpdated";
 const TRIED = "harusari:autoUpdateTried";
 
@@ -43,10 +46,14 @@ export async function updateToLatest(to?: string, auto = false) {
       if (sw && sw.state !== "activated") {
         await new Promise<void>((done) => {
           const timer = setTimeout(done, 8000);
-          sw.addEventListener("statechange", () => {
+          // 다 받으면 "바로 켜기"를 보내요. 전엔 이미 받아둔 것에만 보내서, 막 받는 중이면 8초를 기다렸다가
+          // 옛 버전으로 다시 열렸어요 (v0.12.91)
+          const step = () => {
+            if (sw.state === "installed") sw.postMessage({ type: "SKIP_WAITING" });
             if (sw.state === "activated" || sw.state === "redundant") { clearTimeout(timer); done(); }
-          });
-          if (reg.waiting === sw) sw.postMessage({ type: "SKIP_WAITING" });
+          };
+          sw.addEventListener("statechange", step);
+          step();
         });
       }
     }
@@ -97,9 +104,11 @@ export function useUpdateAvailable(canAuto: () => boolean): string | null {
     };
     check(true);
     const onVisible = () => { if (document.visibilityState === "visible") check(true); };
+    const onReady = () => check(true);
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(SW_READY, onReady);
     const timer = window.setInterval(() => check(false), 30 * 60_000);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); };
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(SW_READY, onReady); window.clearInterval(timer); };
   }, []);
   return newer;
 }

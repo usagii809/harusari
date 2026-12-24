@@ -12,22 +12,28 @@ export const DEFAULT_GOALS: Goal[] = [
   { id: "g-study", cat: "study", kind: "weekMinutes", minutes: 300 }
 ];
 
-/** 옛 데이터에 없는 칸을 채워요 (목표 · 일정 · 챙기기). 분류 목록은 모양이 이상하면 빼요 (기본 목록으로) */
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object";
+const okBlock = (b: unknown) => isObj(b) && typeof b.id === "string" && typeof b.start === "number" && (b.end === null || typeof b.end === "number") && typeof b.cat === "string";
+const listOf = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x.filter((v) => isObj(v) && typeof v.id === "string") as T[]) : []);
+
+/** 옛 데이터에 없는 칸을 채우고, 모양이 이상한 건 빼요 (백업 파일이 깨졌어도 앱이 멈추지 않게). 분류 목록은 이상하면 기본 목록으로 */
 function normalize(d: AppData): AppData {
   const out: AppData = {
     ...d,
     v: 1,
-    goals: Array.isArray(d.goals) ? d.goals : DEFAULT_GOALS,
-    plans: Array.isArray(d.plans) ? d.plans : [],
-    care: Array.isArray(d.care) ? d.care : []
+    blocks: d.blocks.filter(okBlock).map((b) => (typeof b.memo === "string" ? b : { ...b, memo: "" })),
+    goals: Array.isArray(d.goals) ? listOf<Goal>(d.goals) : DEFAULT_GOALS,
+    plans: listOf<Plan>(d.plans),
+    care: listOf<CareItem>(d.care)
   };
   const cats = cleanCats(d.cats);
   if (cats) out.cats = cats;
   else delete out.cats;
+  if (!Array.isArray(d.hiddenMemos)) delete out.hiddenMemos;
   return out;
 }
 
-function load(): AppData {
+function load(): AppData | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -35,14 +41,27 @@ function load(): AppData {
       if (d && Array.isArray(d.blocks)) return normalize(d);
     }
   } catch { /* 못 읽으면 새로 시작 */ }
-  return { v: 1, blocks: [], goals: DEFAULT_GOALS, plans: [], care: [] };
+  return null;
 }
+const fresh = (): AppData => ({ v: 1, blocks: [], goals: DEFAULT_GOALS, plans: [], care: [] });
 
-let data: AppData = load();
+const saved = load();
+/** 앱을 열 때 이 기기 기록을 읽었는지 (못 읽었으면 동기화가 서버 것을 처음부터 받아요) */
+export const hadSaved = saved !== null;
+let data: AppData = saved ?? fresh();
 const listeners = new Set<() => void>();
 
+/** 기기 저장 공간이 없어서 못 적었어요 (App이 알려줘요, 한 번만) */
+export const SAVE_FAILED = "harusari:save-failed";
+let warned = false;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* 저장 공간이 없을 때 */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    warned = false;
+  } catch {
+    if (!warned && typeof window !== "undefined") window.dispatchEvent(new Event(SAVE_FAILED));
+    warned = true;
+  }
 }
 
 const emit = () => listeners.forEach((l) => l());
@@ -83,7 +102,7 @@ export const useData = () => useSyncExternalStore(subscribe, () => data);
 /** 다른 탭에서 바뀌면 따라가요 */
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === KEY) { data = load(); emit(); }
+    if (e.key === KEY) { data = load() ?? fresh(); emit(); }
   });
 }
 

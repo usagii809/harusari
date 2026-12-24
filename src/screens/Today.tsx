@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, WAKE_TO, wakeUp, wokeAt } from "../lib/blocks";
+import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, undoChange, WAKE_TO, wakeUp, wokeAt } from "../lib/blocks";
 import { ceilStep, addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
 import type { LogTarget } from "../lib/logOpen";
@@ -74,14 +74,14 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
   }, [showList, nowStart, past, day]);
   const sleepBtn = sleepButton(blocks, now);
   // 잘못 눌렀을 때: 8초 동안 "되돌리기" (잘 거예요 v0.10.63 탱이 #1, 일어났어요 v0.12.79)
-  const [undo, setUndo] = useState<{ blocks: Block[]; text: string } | null>(null);
+  const [undo, setUndo] = useState<{ before: Block[]; after: Block[]; text: string } | null>(null);
   const undoTimer = useRef(0);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
   const change = useCallback((text: string, fn: (b: Block[]) => Block[]) => {
     const before = getData().blocks;
     setBlocks(fn);
     if (getData().blocks === before) return;
-    setUndo({ blocks: before, text });
+    setUndo({ before, after: getData().blocks, text });
     clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
   }, []);
@@ -140,7 +140,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         {!past && <Bar pct={passed} color="#F4B39A" />}
         {!past && undo && (
           <button
-            onClick={() => { const snap = undo; setUndo(null); clearTimeout(undoTimer.current); setBlocks(() => snap.blocks); }}
+            onClick={() => { const snap = undo; setUndo(null); clearTimeout(undoTimer.current); setBlocks((b) => undoChange(b, snap.before, snap.after)); }}
             className="min-h-9 self-start text-[13px] font-medium text-accent"
           >
             {undo.text}

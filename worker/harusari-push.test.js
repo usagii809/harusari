@@ -468,3 +468,28 @@ describe("요청 (앱에서 부르는 것)", () => {
     expect((await worker.fetch(req("/status", { refreshToken: "RT" }, "https://evil.example"), env)).status).toBe(403);
   });
 });
+
+describe("잠깐 끊겨도 알림을 놓치지 않게 (2026-12-24a)", () => {
+  const flaky = (match, n, fail) => {
+    const real = globalThis.fetch;
+    let left = n;
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => (String(url).includes(match) && left-- > 0 ? fail() : real(url, init))));
+  };
+  it("Firestore가 503이거나 연결이 끊겨도 다시 해서 보내요", async () => {
+    const { env } = await setup();
+    db.plans = [plan("p1", { title: "회의", date: "2026-12-21", time: "18:45", remind: true })];
+    flaky(":runQuery", 1, () => new Response("", { status: 503 }));
+    await tick(env, at("2026-12-21", "18:35"));
+    expect(pushes).toHaveLength(1);
+    flaky("push.example", 1, () => { throw new Error("끊김"); });
+    await tick(env, at("2026-12-21", "18:35"));
+    expect(pushes).toHaveLength(2);
+  });
+  it("거절(403)은 다시 안 해요", async () => {
+    const { env } = await setup();
+    flaky(":runQuery", 99, () => new Response("no", { status: 403 }));
+    await tick(env, at("2026-12-21", "18:35"));
+    expect(globalThis.fetch.mock.calls.filter(([u]) => String(u).includes(":runQuery"))).toHaveLength(1);
+    expect((await env.STATE.get("status", "json")).error).toContain("403");
+  });
+});

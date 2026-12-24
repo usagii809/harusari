@@ -16,7 +16,7 @@ const FAVORITES = [];
 // ==============================
 
 /** 위젯 스크립트 버전 (오류 알림에 같이 보여요. 폰에 붙여 넣은 게 최신인지 확인용) */
-const WIDGET_VERSION = "2026-12-21b";
+const WIDGET_VERSION = "2026-12-24a";
 
 const API_KEY = "AIzaSyCs-kiVrjh6kETzh2-jewYSXGkf-0cnVio";
 const PROJECT = "harusari-b9262";
@@ -155,7 +155,8 @@ function switchPlan(blocks, cat, now) {
     if (cur.cat === cat) return [];
     const t = roundStep(now);
     // 세부(sub)는 분류에 딸려서, 분류를 바꾸면 같이 지워요 (앱 v0.6.0과 같게)
-    if (t <= cur.start) return [{ ...cur, cat, sub: null, memo: "" }];
+    // 앞 분류에 준 평가도 떼요 (앱 v0.12의 unrated와 같게)
+    if (t <= cur.start) return [{ ...cur, cat, sub: null, memo: "", rating: null }];
     return [{ ...cur, end: t, until: null }, { id: newId(), start: t, end: null, cat, memo: "" }];
   }
   return [{ id: newId(), start: floorStep(now), end: null, cat, memo: "" }];

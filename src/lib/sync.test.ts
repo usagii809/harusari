@@ -149,4 +149,55 @@ describe("동기화", () => {
     expect(local()).toContainEqual(["z", "노트북"]);
     expect(store.getData().plans).toEqual([]);
   });
+
+  it("로그아웃했다 다시 로그인해도, 그 사이 다른 기기에서 고치고 지운 게 이겨요", async () => {
+    seed({ blocks: [blk("a", 1, 2, "옛 글"), blk("b", 3, 4)] });
+    await open();
+    await (await import("./sync")).signOutSync();
+    await settle();
+    put(`${U}/blocks/a`, bdoc(1, 2, "폰에서 고침"));
+    put(`${U}/blocks/b`, { deleted: true });
+    fake.onAuth(USER);
+    await settle();
+    expect(local()).toEqual([["a", "폰에서 고침"]]);
+    expect(fake.server.get(`${U}/blocks/b`)).toMatchObject({ deleted: true });
+  });
+
+  it("로그아웃 전에 못 올린 건 다시 로그인하면 올라가요", async () => {
+    seed({ blocks: [blk("a", 1, 2)] });
+    await open();
+    fake.failWrites = true;
+    store.setBlocks((bs) => bs.map((b) => ({ ...b, memo: "못 올림" })));
+    await settle();
+    await (await import("./sync")).signOutSync();
+    fake.failWrites = false;
+    fake.onAuth(USER);
+    await settle();
+    expect(fake.server.get(`${U}/blocks/a`)).toMatchObject({ memo: "못 올림" });
+    expect(local()).toEqual([["a", "못 올림"]]);
+  });
+
+  it("이 기기 기록이 깨지거나 없어지면 서버 것을 처음부터 다시 받아요 (지운 걸로 올리지 않고)", async () => {
+    seed({ blocks: [blk("a", 1, 2, "소중한 기록")] });
+    await open();
+    fake.failWrites = true;
+    store.setBlocks((bs) => bs.map((b) => ({ ...b, memo: "고침" }))); // 못 올린 것 표시가 남아 있어요
+    await settle();
+    fake.failWrites = false;
+    disk.set("harusari:v1", "{깨짐");
+    await open();
+    expect(fake.server.get(`${U}/blocks/a`)).toMatchObject({ deleted: false });
+    expect(local()).toEqual([["a", "소중한 기록"]]);
+  });
+
+  it("받기가 오류로 끊기면 앱을 다시 볼 때 이어 받아요", async () => {
+    seed({ blocks: [blk("a", 1, 2)] });
+    await open();
+    for (const l of listeners()) { fake.listeners.delete(l); l.error({ code: "resource-exhausted" }); }
+    put(`${U}/blocks/z`, bdoc(9, 10, "노트북"));
+    expect(local()).toEqual([["a", ""]]);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(local()).toEqual([["a", ""], ["z", "노트북"]]);
+  });
 });
