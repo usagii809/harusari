@@ -1,5 +1,5 @@
 import type { Block, Goal } from "./types";
-import { addDays, ceilStep, endOfDay, floorStep, roundStep, startOfDay, startOfWeek, STEP } from "./time";
+import { addDays, ceilStep, endOfDay, floorStep, HOUR, roundStep, startOfDay, startOfWeek, STEP } from "./time";
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -414,4 +414,18 @@ export function replaceDay(blocks: Block[], id: string, ds: number, de: number, 
     return out;
   });
   return place(rest, [nb], now);
+}
+
+/**
+ * from부터 비어 있는 첫 한 시간 (v0.12.84, "+ 기록 추가"를 누르면 지금 하는 일이 끝난 뒤를 골라두려고).
+ * busy(이미 적은 기록 · 일정)와 겹치면 그 뒤로 밀고, 한 시간이 안 되면 다음 것 앞까지만. 그날 안에 자리가 없으면 null
+ */
+export function nextHour(busy: { start: number; end: number }[], from: number, dayEnd: number): [number, number] | null {
+  let s = ceilStep(from);
+  for (const b of busy.slice().sort((x, y) => x.start - y.start)) {
+    if (b.end <= s) continue;
+    if (b.start - s >= STEP) return [s, Math.min(s + HOUR, floorStep(b.start), dayEnd)];
+    s = ceilStep(b.end);
+  }
+  return s < dayEnd ? [s, Math.min(s + HOUR, dayEnd)] : null;
 }

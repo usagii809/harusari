@@ -179,7 +179,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
             </button>
           ))}
         </div>
-        <button onClick={() => onLog(past ? { kind: "new", day } : { kind: "new" })} className="min-h-11 text-sm font-medium text-accent">+ 기록 추가</button>
+        <button onClick={() => onLog(past ? { kind: "new", day } : { kind: "new", next: true })} className="min-h-11 text-sm font-medium text-accent">+ 기록 추가</button>
       </div>
       <div className={`relative flex flex-col ${view === "list" ? "min-h-0 flex-[1_1_220px]" : ""}`}>
       {showRing && (

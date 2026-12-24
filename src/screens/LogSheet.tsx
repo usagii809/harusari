@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, nearNow, newId, nextHour, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, lastHour, startOfDay } from "../lib/time";
-import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime, type Occ } from "../lib/plans";
+import { canDrag, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, useData, useNow } from "../lib/store";
-import type { Block, Rating } from "../lib/types";
+import type { Block, Plan, Rating } from "../lib/types";
 import { Card, Dot, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
@@ -33,7 +33,7 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 //   지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고, 그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 
 export type LogTarget =
-  | { kind: "new"; cat?: string; day?: number } // day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
+  | { kind: "new"; cat?: string; day?: number; next?: boolean } // next: "+ 기록 추가"를 누른 것 (지금 하는 일이 끝난 뒤를 골라둬요, 알림에서 온 건 지난 빈 칸) · day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
   | { kind: "range"; start: number; end: number }
   | { kind: "plan"; id: string } // 오늘 화면에서 지금 뒤 일정을 눌렀을 때 그 일정을 고른 채로 (v0.12.81, 끌 수 있는 것만)
   | { kind: "edit"; id: string; day?: number }; // day: 지난 날 화면에서 눌렀으면 그날 부분으로 열어요
@@ -63,7 +63,7 @@ function selOf(b: Block, ds: number): Sel {
 }
 
 /** 처음 열 때: 어느 날 · 어느 칸을 고를지 */
-function opening(target: LogTarget, blocks: Block[], now: number): { day: number; sel: Sel | null } {
+function opening(target: LogTarget, blocks: Block[], plans: Plan[], now: number): { day: number; sel: Sel | null } {
   const today = startOfDay(now);
   if (target.kind === "edit") {
     const b = blocks.find((x) => x.id === target.id);
@@ -79,6 +79,16 @@ function opening(target: LogTarget, blocks: Block[], now: number): { day: number
     const d = startOfDay(target.day);
     const g = gapsIn(blocks, d, endOfDay(d), now).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
     return { day: d, sel: g ? blank(g[0], g[1]) : null };
+  }
+  // 지금 하는 일에 끝 예정이 있으면 그 뒤 한 시간 (v0.12.84, 탱이). 이미 적은 기록 · 일정은 피해서
+  const until = running(blocks)?.until;
+  if (target.kind === "new" && target.next && until && until > now) {
+    const busy = [
+      ...blocks.flatMap((b) => (b.end === null ? [] : [{ start: b.start, end: b.end }])),
+      ...plansOn(plans, keyOf(today)).timed.filter((o) => !o.plan.slot && !o.plan.started?.includes(o.startKey))
+    ];
+    const r = nextHour(busy, until, endOfDay(today));
+    if (r) return { day: today, sel: blank(r[0], r[1]) };
   }
   // 지난 한 시간에서 가장 긴 빈 칸. 지금 하는 일이 그 시간을 채우고 있으면 그 앞까지만
   let [s, e] = lastHour(now);
@@ -116,7 +126,7 @@ function Handles({ off, prefix = "" }: { off: number; prefix?: string }) {
 }
 
 /** 일정을 고른 채로 열 때: 일정 앞뒤로 한 시간, 지금이 가까우면 지금부터 보여줘요 */
-function planWin(o: Occ, now: number): [number, number] {
+function planWin(o: { start: number; end: number }, now: number): [number, number] {
   const day = startOfDay(now);
   const near = o.start - now <= 4 * HOUR;
   return [Math.max(day, near ? floorHour(now) : floorHour(o.start) - HOUR), Math.min(endOfDay(day), ceilHour(o.end) + HOUR)];
@@ -127,12 +137,15 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const now = useNow(30_000);
   // 끝 예정이 막 지난 일은 저절로 정리되기(20초마다) 전에도 끝난 걸로 봐요. 안 그러면 그 끝부터 새로 고를 수 없어요 (v0.12.78)
   const blocks = useMemo(() => startDue(stored, now), [stored, now]);
-  const [first] = useState(() => opening(target, blocks, Date.now()));
+  const [first] = useState(() => opening(target, blocks, plans, Date.now()));
   const [day, setDay] = useState(first.day);
   const [sel, setSel] = useState<Sel | null>(first.sel);
   const [win, setWin] = useState<[number, number]>(() => {
     const t = Date.now();
     const o = target.kind === "plan" ? plansOn(plans, keyOf(t)).timed.find((x) => x.plan.id === target.id) : undefined;
+    // 끝 예정이 멀면 거기부터 (지금부터 다 그리면 너무 길어요)
+    const s = first.sel;
+    if (target.kind === "new" && target.next && s?.end && s.start - t > 2 * HOUR) return planWin({ start: s.start, end: s.end }, t);
     return o ? planWin(o, t) : initialWin(first.day, first.sel, t);
   });
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
