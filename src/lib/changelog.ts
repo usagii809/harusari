@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.16.99",
+    date: "12/25",
+    time: "12:31",
+    title: "인생 탭",
+    items: [
+      { tag: "신규", text: "아래 인생 탭에서 1살부터 100살까지 한눈에 봐요" },
+      { tag: "신규", text: "1년 · 한 달 · 하루 크기로 한 일을 적고, 앞으로의 해에는 하고 싶은 일을 적어요" },
+      { tag: "신규", text: "학교 · 회사 같은 시기를 정하면 그 색으로 칸이 채워져요" },
+      { tag: "변경", text: "목표는 오늘 화면에서 바로 추가하고, 눌러서 고치거나 지워요 (목표 탭은 없어졌어요)" }
+    ]
+  },
+  {
     version: "v0.15.98",
     date: "12/25",
     time: "00:45",

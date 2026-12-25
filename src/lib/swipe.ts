@@ -1,14 +1,14 @@
 // 밀어서 넘기기 계산 (v0.12, 12/22 탱이). 화면에 붙이는 쪽은 ui/useSwipe.ts
-export type Tab = "today" | "schedule" | "goals" | "review" | "me";
+export type Tab = "today" | "schedule" | "life" | "review" | "me";
 export type TodayView = "list" | "ring";
 export interface Stop { tab: Tab; view?: TodayView }
 
-/** 옆으로 넘기는 순서: 오늘 목록 → 오늘 원형 → 일정 → 목표 → 돌아보기 → 나 */
+/** 옆으로 넘기는 순서: 오늘 목록 → 오늘 원형 → 일정 → 인생 → 돌아보기 → 나 */
 export const STOPS: Stop[] = [
   { tab: "today", view: "list" },
   { tab: "today", view: "ring" },
   { tab: "schedule" },
-  { tab: "goals" },
+  { tab: "life" },
   { tab: "review" },
   { tab: "me" }
 ];

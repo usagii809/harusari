@@ -97,6 +97,9 @@ export function usePager(box: RefObject<HTMLElement>, tab: Tab, view: TodayView,
       flush();
       const target = e.target as Element;
       if (target.closest('[role="dialog"], input, textarea, select')) return;
+      // 옆으로 넘겨 보는 줄(오늘 목표가 많을 때)은 그 줄이 움직여요. 다 들어오는 줄이면 평소처럼 탭이 넘어가요
+      const strip = target.closest("[data-hscroll]");
+      if (strip && strip.scrollWidth > strip.clientWidth) return;
       const { clientX: x0, clientY: y0 } = e.touches[0];
       let base: number | null = null; // 옆으로 밀기로 정해진 자리
       let marks: [number, number][] = [];

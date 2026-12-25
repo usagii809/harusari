@@ -7,12 +7,14 @@
 // users/{uid}/meta/profile 문서 하나 = 목표 · 이름 · 분류 목록(cats, v0.7.0. 없으면 null = 기본 목록)
 // users/{uid}/plans/{일정 id} 문서 하나 = 일정 하나 (기록과 똑같이 u · deleted로 맞춰요, v0.4.0)
 // users/{uid}/care/{챙기기 id} 문서 하나 = 영양제 한 번 · 식물 하나 (먹은 · 물 준 시각 done도 그 안에, v0.9.0)
+// users/{uid}/lifeEntries/{id} · lifeEras/{id} 문서 하나 = 인생 기록 · 시기 하나 (v0.16.99). 태어난 해는 profile의 birth
 //
 // 충돌 규칙: 이 기기에서 바꿨는데 아직 서버에 못 올린 기록(dirty)은 이 기기 것이 이기고,
 // 나머지는 서버에서 온 게 이겨요.
 import { cleanCats } from "./catsCore";
+import { cleanBirth, readEntry, readEra } from "./life";
 import { isKey, isTime } from "./plans";
-import type { AppData, Block, CareItem, Category, Goal, Pill, Plan, Rating, Repeat } from "./types";
+import type { AppData, Block, CareItem, Category, Goal, LifeEntry, LifeEra, Pill, Plan, Rating, Repeat } from "./types";
 
 const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
 
@@ -109,12 +111,12 @@ export function docToBlock(id: string, d: Record<string, unknown>): Block | null
 export const applyRemoteDocs = (blocks: Block[], docs: RemoteDoc[], dirty: ReadonlySet<string>) =>
   mergeDocs(blocks, docs, dirty, docToBlock, sameBlock, (a, b) => a.start - b.start);
 
-export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null; photo: string | null; hiddenMemos: string[] }
+export interface ProfileDoc { goals: Goal[]; name: string | null; cats: Category[] | null; photo: string | null; hiddenMemos: string[]; birth: number | null }
 
-export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null, photo: d.photo ?? null, hiddenMemos: d.hiddenMemos ?? [] });
+export const profileOf = (d: AppData): ProfileDoc => ({ goals: d.goals, name: d.name ?? null, cats: d.cats ?? null, photo: d.photo ?? null, hiddenMemos: d.hiddenMemos ?? [], birth: d.birth ?? null });
 
 export const sameProfile = (a: AppData, b: AppData) =>
-  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats && a.hiddenMemos === b.hiddenMemos && (a.photo ?? null) === (b.photo ?? null)) ||
+  (a.goals === b.goals && (a.name ?? null) === (b.name ?? null) && a.cats === b.cats && a.hiddenMemos === b.hiddenMemos && a.birth === b.birth && (a.photo ?? null) === (b.photo ?? null)) ||
   JSON.stringify(profileOf(a)) === JSON.stringify(profileOf(b));
 
 /**
@@ -133,14 +135,16 @@ export function applyRemoteProfile(d: AppData, p: Record<string, unknown>): AppD
   if (hiddenMemos?.length) next.hiddenMemos = hiddenMemos;
   else delete next.hiddenMemos;
   if (!photo) delete next.photo;
+  const birth = cleanBirth(p.birth);
+  if (birth) next.birth = birth;
   if (cats) next.cats = cats;
   else delete next.cats;
   return sameProfile(d, next) ? d : next;
 }
 
-/** 서버 문서에 분류 목록이 없는데 이 기기엔 고친 목록이 있으면 true (다시 올려야 해요) */
+/** 서버 문서에 분류 목록 · 숨긴 비고 · 태어난 해가 없는데 이 기기엔 고친 목록이 있으면 true (다시 올려야 해요) */
 export const needsCatsUpload = (d: AppData, p: Record<string, unknown>) =>
-  (!!d.cats && !cleanCats(p.cats)) || (!!d.hiddenMemos?.length && !Array.isArray(p.hiddenMemos));
+  (!!d.cats && !cleanCats(p.cats)) || (!!d.hiddenMemos?.length && !Array.isArray(p.hiddenMemos)) || (!!d.birth && !cleanBirth(p.birth));
 
 /** 서버 수정 시각(u) 중 가장 늦은 것 (ms) */
 export function maxStamp(cur: number, stamps: (number | null | undefined)[]): number {
@@ -319,14 +323,23 @@ export const changedCareIds = (prev: CareItem[], next: CareItem[]) => diffIds(pr
 export const applyRemoteCare = (list: CareItem[], docs: RemoteDoc[], dirty: ReadonlySet<string>) =>
   mergeDocs(list, docs, dirty, docToCare, sameCare);
 
+// ---- 인생 (v0.16.99) ----
+// 기록과 같은 방식 (u · deleted · 못 올린 건 이 기기 것이 이겨요)
+
+export const entryToDoc = (e: LifeEntry) => ({ date: e.date, title: e.title, memo: e.memo, wish: !!e.wish, deleted: false });
+export const eraToDoc = (e: LifeEra) => ({ name: e.name, color: e.color, from: e.from, to: e.to, deleted: false });
+const sameEntry = (a: LifeEntry, b: LifeEntry) => a === b || JSON.stringify(entryToDoc(a)) === JSON.stringify(entryToDoc(b));
+const sameEra = (a: LifeEra, b: LifeEra) => a === b || JSON.stringify(eraToDoc(a)) === JSON.stringify(eraToDoc(b));
+const NONE: never[] = [];
+
 // ---- 통로 (channel): 문서 하나 = 항목 하나로 맞추는 모음들. 모음을 더할 땐 여기에 한 줄 ----
 
 export interface Channel {
   /** Firestore 모음 이름 (users/{uid}/…) */
-  name: "blocks" | "plans" | "care";
+  name: "blocks" | "plans" | "care" | "lifeEntries" | "lifeEras";
   /** SyncMeta에서 "아직 못 올린 것" · "마지막으로 받은 시각"을 두는 칸 */
-  dirty: "dirty" | "planDirty" | "careDirty";
-  cursor: "cursor" | "planCursor" | "careCursor";
+  dirty: "dirty" | "planDirty" | "careDirty" | "lifeDirty" | "eraDirty";
+  cursor: "cursor" | "planCursor" | "careCursor" | "lifeCursor" | "eraCursor";
   ids: (d: AppData) => string[];
   changed: (prev: AppData, next: AppData) => string[];
   /** 서버 문서 반영. 바뀐 게 없으면 같은 객체 */
@@ -356,5 +369,19 @@ export const CHANNELS: Channel[] = [
     changed: (a, b) => changedCareIds(a.care, b.care),
     merge: (d, docs, dirty) => { const care = applyRemoteCare(d.care, docs, dirty); return care === d.care ? d : { ...d, care }; },
     docs: (d) => new Map(d.care.map((c) => [c.id, careToDoc(c)]))
+  },
+  {
+    name: "lifeEntries", dirty: "lifeDirty", cursor: "lifeCursor",
+    ids: (d) => (d.lifeEntries ?? NONE).map((e) => e.id),
+    changed: (a, b) => diffIds(a.lifeEntries ?? NONE, b.lifeEntries ?? NONE, sameEntry),
+    merge: (d, docs, dirty) => { const cur = d.lifeEntries ?? NONE; const lifeEntries = mergeDocs(cur, docs, dirty, readEntry, sameEntry); return lifeEntries === cur ? d : { ...d, lifeEntries }; },
+    docs: (d) => new Map((d.lifeEntries ?? NONE).map((e) => [e.id, entryToDoc(e)]))
+  },
+  {
+    name: "lifeEras", dirty: "eraDirty", cursor: "eraCursor",
+    ids: (d) => (d.lifeEras ?? NONE).map((e) => e.id),
+    changed: (a, b) => diffIds(a.lifeEras ?? NONE, b.lifeEras ?? NONE, sameEra),
+    merge: (d, docs, dirty) => { const cur = d.lifeEras ?? NONE; const lifeEras = mergeDocs(cur, docs, dirty, readEra, sameEra); return lifeEras === cur ? d : { ...d, lifeEras }; },
+    docs: (d) => new Map((d.lifeEras ?? NONE).map((e) => [e.id, eraToDoc(e)]))
   }
 ];

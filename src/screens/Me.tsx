@@ -4,7 +4,7 @@ import { pillCount, plantWaitingOn } from "../lib/care";
 import { visibleCats } from "../lib/categories";
 import { keyOf } from "../lib/plans";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
-import { importJson, update, useData } from "../lib/store";
+import { importJson, update, useData, useLife } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import type { CareItem } from "../lib/types";
 import { Card, Switch } from "../ui/parts";
@@ -164,6 +164,7 @@ function careSummary(care: CareItem[]): string {
 
 export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpdate }: { onFind: () => void; onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
   const { name, care, photo } = useData();
+  const { birth } = useLife();
   const pic = useRef<HTMLInputElement>(null);
   const [picMenu, setPicMenu] = useState(false);
   const pickPhoto = async (f?: File) => {
@@ -241,6 +242,12 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
         <button onClick={() => setCatsOpen(true)} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
           <span>분류 · 세부 관리</span><span className="text-sub">{visibleCats().length}개 ›</span>
         </button>
+        <label className="relative flex min-h-12 items-center justify-between border-t border-[#EFECE5] px-4 text-[15px]">
+          <span>태어난 해</span><span className="text-sub">{birth}년 ›</span>
+          <select aria-label="태어난 해" value={birth} onChange={(e) => { const v = Number(e.target.value); update((d) => ({ ...d, birth: v })); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+            {Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map((y) => <option key={y} value={y}>{y}년</option>)}
+          </select>
+        </label>
       </Card>
 
       <Card className="overflow-hidden">

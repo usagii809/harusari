@@ -5,7 +5,7 @@
 // 2. 이 기기에서 이 계정으로 처음이면: 서버 기록을 전부 받아서 이 기기 기록과 합쳐요 (link)
 //    - 같은 기록이 양쪽에 있으면 이 기기 것, 목표 · 이름은 서버에 있으면 서버 것
 // 3. 그 뒤로는: 이 기기에서 바꾼 기록만 올리고, 서버에서 바뀐 기록만 받아요 (u가 cursor 이후인 것)
-// 기록(blocks) · 일정(plans) · 챙기기(care)는 모두 같은 방식이에요 (syncCore.ts CHANNELS). 목표 · 이름 · 분류는 profile 문서 하나
+// 기록(blocks) · 일정(plans) · 챙기기(care) · 인생(lifeEntries · lifeEras)은 모두 같은 방식이에요 (syncCore.ts CHANNELS). 목표 · 이름 · 분류는 profile 문서 하나
 import { initializeApp } from "firebase/app";
 import {
   browserLocalPersistence,
@@ -57,7 +57,7 @@ let broken = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
 const RETRY = 5 * 60_000;
 /** 올리는 중인 것: id → 순번 (같은 순번을 두 번 올리지 않게) */
-const sent: Record<Channel["name"], Map<string, number>> = { blocks: new Map(), plans: new Map(), care: new Map() };
+const sent: Record<Channel["name"], Map<string, number>> = { blocks: new Map(), plans: new Map(), care: new Map(), lifeEntries: new Map(), lifeEras: new Map() };
 let sentProfile = 0;
 
 export function init() {
@@ -314,7 +314,7 @@ export async function signOutSync() {
   // 로그아웃하면 이 기기 알림도 꺼요 (Worker가 로그인 정보를 계속 쓰지 않게)
   await import("./push").then((m) => m.disablePush()).catch(() => { /* 알림을 안 켰으면 그대로 */ });
   stop();
-  setMeta((m) => ({ ...m, cursor: 0, planCursor: 0, careCursor: 0 }));
+  setMeta((m) => ({ ...m, cursor: 0, planCursor: 0, careCursor: 0, lifeCursor: 0, eraCursor: 0 }));
   if (auth) await signOut(auth);
 }
 

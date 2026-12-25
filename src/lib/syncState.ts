@@ -25,10 +25,15 @@ export interface SyncMeta {
   careDirty: Record<string, number>;
   /** 챙기기: 서버에서 마지막으로 받은 수정 시각 (ms) */
   careCursor: number;
+  /** 인생 기록 · 시기: 아직 못 올린 id → 순번, 마지막으로 받은 수정 시각 (v0.16.99) */
+  lifeDirty: Record<string, number>;
+  lifeCursor: number;
+  eraDirty: Record<string, number>;
+  eraCursor: number;
 }
 
-export const EMPTY_META: SyncMeta = { dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0 };
-/** 아직 못 올린 개수 (기록 + 일정 + 챙기기 + 목표) */
+export const EMPTY_META: SyncMeta = { dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0, lifeDirty: {}, lifeCursor: 0, eraDirty: {}, eraCursor: 0 };
+/** 아직 못 올린 개수 (기록 + 일정 + 챙기기 + 인생 + 목표) */
 export const pendingOf = (m: SyncMeta) =>
   CHANNELS.reduce((n, c) => n + Object.keys(m[c.dirty]).length, m.profileDirty ? 1 : 0);
 
@@ -48,7 +53,11 @@ function loadMeta(): SyncMeta {
         planDirty: m.planDirty ?? {},
         planCursor: m.planCursor ?? 0,
         careDirty: m.careDirty ?? {},
-        careCursor: m.careCursor ?? 0
+        careCursor: m.careCursor ?? 0,
+        lifeDirty: m.lifeDirty ?? {},
+        lifeCursor: m.lifeCursor ?? 0,
+        eraDirty: m.eraDirty ?? {},
+        eraCursor: m.eraCursor ?? 0
       };
     }
   } catch { /* 못 읽으면 새로 */ }

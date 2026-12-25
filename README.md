@@ -32,10 +32,11 @@
 | `src/lib/auto.ts` | 끝 예정 지난 일 끝내기 · 분류 있는 일정 · 미리 적은 기록 자동 시작 · 예전 예약 옮기기 |
 | `src/lib/care.ts` | 챙기기 계산: 영양제 하나하나 체크 · 식물 물 줄 차례(내일 다시) · 목마름 · "5일 3시간 전" · 8주 그래프 · 기본 목록. 테스트 있음 |
 | `src/lib/plans.ts` | 일정 계산: 날짜 문자열 · 반복(매주 · 매년) 펼치기 · 그날 일정 · 다가오는 일정 · 달력 칸 · 기록과 겹치는지(hitsBlock). 테스트 있음 |
+| `src/lib/life.ts` | 인생 탭 계산: 세는나이 · 1년/한 달/하루 날짜 · 시기 · 서버에서 온 것 읽기. 테스트 있음 |
 | `src/lib/store.ts` | 저장 (localStorage) · 백업. 화면은 늘 이 기기 데이터를 봐요 |
 | `src/lib/syncState.ts` | 동기화 상태 · 아직 못 올린 기록 표시 (가벼워서 앱 시작부터 돌아요) |
-| `src/lib/sync.ts` | Firebase 로그인 · Firestore 올리기/받기: 기록(blocks) · 일정(plans) · 챙기기(care) · 목표 · 이름 · 분류 목록(profile) (무거워서 나중에 불러와요) |
-| `src/lib/syncCore.ts` | 동기화 계산 (합치기 · 충돌 규칙). 기록 · 일정 · 챙기기는 `CHANNELS` 하나로 같이 돌아요 (모음을 더할 땐 여기 한 줄). 테스트 있음, sync.ts는 가짜 서버로 `sync.test.ts` |
+| `src/lib/sync.ts` | Firebase 로그인 · Firestore 올리기/받기: 기록(blocks) · 일정(plans) · 챙기기(care) · 인생(lifeEntries · lifeEras) · 목표 · 이름 · 분류 목록 · 태어난 해(profile) (무거워서 나중에 불러와요) |
+| `src/lib/syncCore.ts` | 동기화 계산 (합치기 · 충돌 규칙). 기록 · 일정 · 챙기기 · 인생은 `CHANNELS` 하나로 같이 돌아요 (모음을 더할 땐 여기 한 줄). 테스트 있음, sync.ts는 가짜 서버로 `sync.test.ts` |
 | `src/lib/firebaseConfig.ts` | Firebase 웹 설정값 (비밀 아님). `null`이면 동기화 꺼짐 |
 | `firestore.rules` | Firestore 보안 규칙 (콘솔에 붙여 넣는 원본) |
 | `worker/harusari-push.js` | 알림 서버 (Cloudflare Worker, 대시보드에 붙여넣는 파일 하나). 테스트: `worker/harusari-push.test.js` |
@@ -49,7 +50,7 @@
 | `src/lib/find.ts` | 기록 찾기 (비고 · 분류 · 세부 이름). 테스트 있음 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |
 | `docs/icon.svg` · `scripts/make-icons.sh` | 앱 아이콘 원본 (하루살이) · PNG 만들기 (`public/` 아이콘들) |
-| `src/screens/` | 오늘 · 빠른 입력(LogSheet, 타임라인 그림은 LogTimeline) · 일정 · 일정 추가/고치기(PlanSheet) · 목표(+ 추가/고치기) · 돌아보기 · 나 · 분류 · 세부 관리(Categories) · 챙기기(Care) · 기록 찾기(Find) · 로그인 · 업데이트 내역 |
+| `src/screens/` | 오늘 · 빠른 입력(LogSheet, 타임라인 그림은 LogTimeline) · 일정 · 일정 추가/고치기(PlanSheet) · 목표 추가/고치기(GoalSheet, 오늘 화면에서) · 인생(`life/`: 100칸 · 해 · 달 · 기록 · 시기) · 돌아보기 · 나 · 분류 · 세부 관리(Categories) · 챙기기(Care) · 기록 찾기(Find) · 로그인 · 업데이트 내역 |
 
 ## 버전
 

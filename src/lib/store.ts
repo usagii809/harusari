@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cleanCats } from "./catsCore";
-import type { AppData, Block, CareItem, Goal, Plan } from "./types";
+import { cleanBirth, DEFAULT_BIRTH, readEntry, readEra } from "./life";
+import type { AppData, Block, CareItem, Goal, LifeEntry, LifeEra, Plan } from "./types";
 
 // 이 기기(localStorage)에 저장하고, 로그인하면 sync.ts가 Firestore와 맞춰요.
 // 화면은 늘 이 기기 데이터를 보여줘서, 인터넷이 없어도 바로 열리고 바로 기록돼요.
@@ -30,6 +31,12 @@ function normalize(d: AppData): AppData {
   if (cats) out.cats = cats;
   else delete out.cats;
   if (!Array.isArray(d.hiddenMemos)) delete out.hiddenMemos;
+  // 인생 (v0.16.99): 없던 데이터에는 칸을 안 만들어요
+  if (d.lifeEntries) out.lifeEntries = listOf<LifeEntry>(d.lifeEntries).flatMap((e) => readEntry(e.id, { ...e }) ?? []);
+  if (d.lifeEras) out.lifeEras = listOf<LifeEra>(d.lifeEras).flatMap((e) => readEra(e.id, { ...e }) ?? []);
+  const birth = cleanBirth(d.birth);
+  if (birth) out.birth = birth;
+  else delete out.birth;
   return out;
 }
 
@@ -96,6 +103,20 @@ export const setBlocks = (fn: (b: Block[]) => Block[]) => update((d) => ({ ...d,
 export const setPlans = (fn: (p: Plan[]) => Plan[]) => update((d) => ({ ...d, plans: fn(d.plans) }));
 export const setCare = (fn: (c: CareItem[]) => CareItem[]) => update((d) => ({ ...d, care: fn(d.care) }));
 
+// ---- 인생 (v0.16.99) ----
+const NONE: never[] = [];
+/** 인생 화면이 읽는 것 (옛 데이터에는 없는 칸을 채워서) */
+export const lifeOf = (d: AppData): { entries: LifeEntry[]; eras: LifeEra[]; birth: number } => ({ entries: d.lifeEntries ?? NONE, eras: d.lifeEras ?? NONE, birth: d.birth ?? DEFAULT_BIRTH });
+export const useLife = () => lifeOf(useData());
+const put = <T extends { id: string }>(list: T[], x: T) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
+export const saveEntry = (e: LifeEntry) => update((d) => ({ ...d, lifeEntries: put(d.lifeEntries ?? [], e) }));
+export const removeEntry = (id: string) => update((d) => ({ ...d, lifeEntries: (d.lifeEntries ?? []).filter((e) => e.id !== id) }));
+export const saveEra = (e: LifeEra) => update((d) => ({ ...d, lifeEras: put(d.lifeEras ?? [], e) }));
+export const removeEra = (id: string) => update((d) => ({ ...d, lifeEras: (d.lifeEras ?? []).filter((e) => e.id !== id) }));
+/** 하고 싶은 일 → 했어요 */
+export const markDone = (id: string) =>
+  update((d) => ({ ...d, lifeEntries: (d.lifeEntries ?? []).map((e) => (e.id === id ? { id, date: e.date, title: e.title, memo: e.memo } : e)) }));
+
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 export const useData = () => useSyncExternalStore(subscribe, () => data);
 
@@ -112,7 +133,8 @@ export function importJson(text: string): boolean {
   try {
     const d = JSON.parse(text) as AppData;
     if (!d || !Array.isArray(d.blocks)) return false;
-    update(() => normalize(d));
+    // 인생 탭이 생기기 전(v0.16.99 전) 백업이면 지금 인생 기록은 그대로 둬요
+    update((now) => normalize({ ...d, lifeEntries: d.lifeEntries ?? now.lifeEntries, lifeEras: d.lifeEras ?? now.lifeEras, birth: d.birth ?? now.birth }));
     return true;
   } catch { return false; }
 }

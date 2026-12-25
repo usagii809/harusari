@@ -9,7 +9,7 @@ import PlanSheet from "./PlanSheet";
 import DayRing from "./DayRing";
 import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
-import { goalTitle } from "./Goals";
+import GoalSheet, { goalTitle } from "./GoalSheet";
 import { Wheel } from "../ui/Wheel";
 import { useSync } from "../lib/syncState";
 import type { TodayView } from "../lib/swipe";
@@ -27,6 +27,8 @@ function Left() {
 export default function Today({ onLog, view, peekView, onView, wake = false, onWoke }: { onLog: (t: LogTarget) => void; view: TodayView; peekView?: TodayView; onView: (v: TodayView) => void; wake?: boolean; onWoke?: () => void }) {
   const { blocks, goals, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
+  /** 목표 창: null = 닫힘, "new" = 새 목표, 그 밖 = 고칠 목표 id */
+  const [goal, setGoal] = useState<string | null>(null);
   const [pickSleep, setPickSleep] = useState(false);
   const [pickBed, setPickBed] = useState(false);
   const now = useNow();
@@ -154,20 +156,26 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         )}
       </header>
 
-      {!past && goals.length > 0 && (
-        <div className="grid grid-cols-2 gap-2.5">
-          {goals.slice(0, 2).map((g) => {
+      {/* 목표: 누르면 고치기 · 지우기, +로 추가 (v0.16.99, 목표 탭 대신). 셋부터는 옆으로 넘겨 봐요 */}
+      {!past && (
+        <div data-hscroll className="chips -mx-5 flex shrink-0 gap-2 overflow-x-auto px-5" role="group" aria-label="목표">
+          {goals.map((g) => {
             const p = goalProgress(g, blocks, now);
+            const [done, target] =
+              p.unit === "count" ? [`${p.done}`, `${p.target}일`]
+              : g.kind === "weekMinutes" ? [`${Math.floor(p.done / 60)}:${String(p.done % 60).padStart(2, "0")}`, `${Math.round(p.target / 60)}시간`]
+              : [`${p.done}`, `${p.target}분`];
             return (
-              <Card key={g.id} className="flex flex-col gap-2 p-3.5">
-                <div className="text-[13px] text-sub">{goalTitle(g)}</div>
-                <div className="text-xl font-bold">
-                  {p.done}<span className="text-sm font-normal text-sub"> / {p.target}{p.unit === "min" ? "분" : "일"}</span>
-                </div>
-                <Bar pct={(p.done / Math.max(1, p.target)) * 100} color={cat(g.cat).color} />
-              </Card>
+              <button key={g.id} onClick={() => setGoal(g.id)} aria-label={`${goalTitle(g)}, ${done} / ${target}`} className="flex min-h-[52px] min-w-[128px] flex-1 flex-col justify-center gap-2 rounded-2xl bg-white px-3.5 text-left">
+                <span className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap">
+                  <span className="text-[13px] text-sub">{cat(g.cat).name}</span>
+                  <span className="text-[15px] font-bold">{done}<span className="text-xs font-normal text-sub"> / {target}</span></span>
+                </span>
+                <span className="block w-full"><Bar pct={(p.done / Math.max(1, p.target)) * 100} color={cat(g.cat).color} /></span>
+              </button>
             );
           })}
+          <button onClick={() => setGoal("new")} aria-label="새 목표" className={`min-h-[52px] shrink-0 rounded-2xl border border-dashed border-[#B9B3A6] text-sub ${goals.length ? "w-11 text-lg" : "flex-1 text-sm"}`}>{goals.length ? "+" : "+ 목표"}</button>
         </div>
       )}
 
@@ -282,6 +290,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         />
       )}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
+      {goal !== null && <GoalSheet key={goal} goal={goals.find((g) => g.id === goal)} onClose={() => setGoal(null)} />}
     </div>
   );
 }

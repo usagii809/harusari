@@ -125,6 +125,28 @@ export interface CareItem {
   order: number;
 }
 
+/**
+ * 인생 기록 하나 (v0.16.99, 인생 탭). 크기는 date 길이로 알아요 (따로 저장하지 않아서 어긋날 일이 없어요)
+ * "2020" = 1년 / "2020-03" = 한 달 / "2020-03-14" = 하루
+ */
+export interface LifeEntry {
+  id: string;
+  date: string;
+  title: string;
+  memo: string;
+  /** 하고 싶은 일이면 true. "했어요"를 누르면 없어져요 */
+  wish?: boolean;
+}
+
+/** 인생 시기 (예: 학교 · 회사). 해 단위예요. to가 null이면 지금도 이어지는 중 */
+export interface LifeEra {
+  id: string;
+  name: string;
+  color: string;
+  from: number;
+  to: number | null;
+}
+
 export interface AppData {
   v: 1;
   blocks: Block[];
@@ -142,4 +164,9 @@ export interface AppData {
   hiddenMemos?: string[];
   /** 챙기기: 영양제 · 식물 (v0.9.0. 옛 데이터에는 없어서 불러올 때 []로 채워요) */
   care: CareItem[];
+  /** 인생 기록 · 시기 (v0.16.99. 옛 데이터 · 백업에는 없어요) */
+  lifeEntries?: LifeEntry[];
+  lifeEras?: LifeEra[];
+  /** 태어난 해 (세는나이로 1살인 해, 계정 meta/profile에 같이 저장). 없으면 life.ts DEFAULT_BIRTH */
+  birth?: number;
 }

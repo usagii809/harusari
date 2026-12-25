@@ -36,12 +36,12 @@ export function Layer({ label, onBack, children }: { label: string; onBack: () =
 }
 
 /** 닫기 버튼이 있는 창 (빠른 입력 · 일정 · 목표 · 업데이트 내역) */
-export function Sheet({ title, onClose, children, right, heading }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode; heading?: string }) {
+export function Sheet({ title, onClose, children, right, heading, back = "닫기" }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode; heading?: string; back?: string }) {
   return (
     <Layer label={title} onBack={onClose}>
       <div className="relative flex min-h-11 items-center justify-between">
         {heading && <h1 className="pointer-events-none absolute inset-x-16 text-center text-base font-bold">{heading}</h1>}
-        <button onClick={onClose} className="min-h-11 pr-4 text-[15px] text-accent">닫기</button>
+        <button onClick={onClose} className="min-h-11 pr-4 text-[15px] text-accent">{back}</button>
         {right}
       </div>
       {children}

@@ -109,6 +109,7 @@ const local = () => store.getData().blocks.map((b) => [b.id, b.memo]);
 beforeEach(() => {
   vi.useFakeTimers();
   fake.server.clear();
+  fake.listeners.clear(); // 앞 시험의 앱이 새 disk에 쓰지 않게
   fake.clock = 1000;
   fake.failWrites = false;
   disk = new Map();
@@ -199,5 +200,59 @@ describe("동기화", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
     expect(local()).toEqual([["a", ""], ["z", "노트북"]]);
+  });
+
+  // ---- 인생 (v0.16.99) ----
+  it("v0.15.98에서 넘어와도 기록 · 목표는 그대로, 인생 기록만 새로 맞춰요", async () => {
+    const goals: AppData["goals"] = [{ id: "g", cat: "read", kind: "day", minutes: 30 }];
+    seed({ blocks: [blk("a", 1, 2, "폰")], goals });
+    put(`${U}/blocks/a`, bdoc(1, 2, "폰"));
+    put(`${U}/meta/profile`, { goals, name: null, cats: null, photo: null, hiddenMemos: [] });
+    put(`${U}/lifeEntries/e`, { date: "2020", title: "노트북에서", memo: "", wish: false, deleted: false });
+    // 옛 앱의 동기화 표시 (인생 칸이 없어요)
+    disk.set("harusari:sync", JSON.stringify({ uid: "me", dirty: {}, profileDirty: 0, cursor: 2000, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0 }));
+    const before = fake.clock;
+    await open();
+    expect(local()).toEqual([["a", "폰"]]);
+    expect(store.getData().goals).toEqual(goals);
+    expect(store.lifeOf(store.getData()).entries.map((e) => e.title)).toEqual(["노트북에서"]);
+    expect(fake.clock).toBe(before); // 열기만 해선 아무것도 안 올려요
+  });
+
+  it("인생 기록 · 시기 · 태어난 해도 올리고 받아요", async () => {
+    seed({});
+    await open();
+    store.saveEntry({ id: "e", date: "2035", title: "세계 여행", memo: "", wish: true });
+    store.saveEra({ id: "s", name: "회사", color: "#F4B39A", from: 2020, to: null });
+    store.update((d) => ({ ...d, birth: 1990 }));
+    await settle();
+    expect(fake.server.get(`${U}/lifeEntries/e`)).toMatchObject({ title: "세계 여행", wish: true, deleted: false });
+    expect(fake.server.get(`${U}/lifeEras/s`)).toMatchObject({ name: "회사", to: null });
+    expect(fake.server.get(`${U}/meta/profile`)).toMatchObject({ birth: 1990 });
+    store.markDone("e");
+    store.removeEra("s");
+    await settle();
+    expect(fake.server.get(`${U}/lifeEntries/e`)).toMatchObject({ wish: false });
+    expect(fake.server.get(`${U}/lifeEras/s`)).toMatchObject({ deleted: true });
+    put(`${U}/lifeEntries/e`, { deleted: true });
+    put(`${U}/lifeEntries/x`, { date: "2020-13", title: "이상한 날짜" });
+    expect(store.lifeOf(store.getData()).entries).toEqual([]);
+    expect(state.pendingOf(view())).toBe(0);
+    // 옛 앱이 profile을 통째로 다시 써서 태어난 해가 빠지면 되살려요
+    put(`${U}/meta/profile`, { goals: [], name: null, cats: null, photo: null, hiddenMemos: [] });
+    await settle();
+    expect(fake.server.get(`${U}/meta/profile`)).toMatchObject({ birth: 1990 });
+  });
+
+  it("옛 백업을 불러와도 인생 기록은 남고, 새 백업이면 백업 것으로 바뀌어요", async () => {
+    seed({ blocks: [blk("a", 1, 2)], lifeEntries: [{ id: "e", date: "2020", title: "입사", memo: "" }], birth: 1990 });
+    await open();
+    const backup = store.exportJson();
+    expect(store.importJson(JSON.stringify({ v: 1, blocks: [], goals: [], plans: [], care: [] }))).toBe(true);
+    expect(store.lifeOf(store.getData())).toMatchObject({ birth: 1990, entries: [{ id: "e" }] });
+    store.removeEntry("e");
+    expect(store.importJson(backup)).toBe(true);
+    expect(store.lifeOf(store.getData()).entries).toHaveLength(1);
+    expect(local()).toEqual([["a", ""]]);
   });
 });
