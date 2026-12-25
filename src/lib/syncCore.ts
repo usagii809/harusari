@@ -250,6 +250,7 @@ export interface CareDoc {
   pills: Pill[] | null;
   ate: Record<string, string[]> | null;
   days: number[] | null;
+  every: number | null;
   snooze: string | null;
   done: number[];
   order: number;
@@ -282,6 +283,7 @@ export const careToDoc = (c: CareItem): CareDoc => ({
   pills: c.kind === "pill" && c.pills?.length ? c.pills.map(({ id, name }) => ({ id, name })) : null,
   ate: c.kind === "pill" ? ateToDoc(c.ate) : null,
   days: c.kind === "plant" ? [...(c.days ?? [])].sort((a, b) => a - b) : null,
+  every: c.kind === "plant" ? c.every ?? null : null,
   snooze: c.kind === "plant" ? c.snooze ?? null : null,
   done: c.done,
   order: c.order,
@@ -293,7 +295,7 @@ export const sameCare = (a: CareItem, b: CareItem) => a === b || JSON.stringify(
 /** 서버 문서 → 챙기기. 지운 것이거나 모양이 이상하면 null */
 export function docToCare(id: string, d: Record<string, unknown>): CareItem | null {
   if (d.deleted === true) return null;
-  const { kind, name, time, what, days, snooze, done, order } = d;
+  const { kind, name, time, what, days, every, snooze, done, order } = d;
   if ((kind !== "pill" && kind !== "plant") || typeof name !== "string" || !isTime(time)) return null;
   const c: CareItem = {
     id,
@@ -311,6 +313,7 @@ export function docToCare(id: string, d: Record<string, unknown>): CareItem | nu
     if (Object.keys(ate).length) c.ate = ate;
   } else {
     c.days = Array.isArray(days) ? [...new Set(days.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b) : [];
+    if (typeof every === "number" && Number.isInteger(every) && every > 0) c.every = every;
     if (isKey(snooze)) c.snooze = snooze;
   }
   return c;

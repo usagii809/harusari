@@ -376,6 +376,26 @@ describe("챙기기", () => {
     expect((await Promise.all(pushes.map((p) => open(dev, p.body)))).find((m) => m.tag === "care-plant").body).toMatch(/^팔팔이\./);
   });
 
+  it("식물: 며칠마다면 마지막으로 물 준 날부터 세서, 줄 때까지 매일 울려요", async () => {
+    const { dev, env } = await setup();
+    db.care = [plant("p1", "바질", { every: 3, done: [at("2026-12-19", "23:50")] })];
+    const rang = async (key) => {
+      pushes = [];
+      await tick(env, at(key, "13:00"));
+      return (await Promise.all(pushes.map((p) => open(dev, p.body)))).some((m) => m.tag === "care-plant");
+    };
+    expect(await rang("2026-12-20")).toBe(false); // 일요일이어도 요일은 안 봐요
+    expect(await rang("2026-12-22")).toBe(true);
+    expect(await rang("2026-12-23")).toBe(true);
+  });
+
+  it("옛 사본(v 없음)은 버리고 처음부터 다시 받아요", async () => {
+    const { env } = await setup();
+    await env.STATE.put("care", JSON.stringify({ cursor: at("2026-12-20"), items: { p1: { id: "p1", kind: "plant", name: "바질", time: "13:00", days: [1], order: 0, done: [] } } }));
+    await tick(env, at("2026-12-21", "15:01"));
+    expect(queries.filter((q) => q.from[0].collectionId === "care")[0].where).toBeUndefined();
+  });
+
   it("바뀐 것만 받아요 · 지우면 사본에서 빠져요", async () => {
     const { env } = await setup();
     db.care = [pill("am", "08:40", "종합비타민", { u: new Date(at("2026-12-20", "10:00")) })];

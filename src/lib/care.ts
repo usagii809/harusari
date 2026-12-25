@@ -1,24 +1,17 @@
 // 챙기기 계산: 영양제 · 식물 물 주기 (v0.9.0, 나 → 챙기기)
 // 날짜는 plans.ts처럼 "YYYY-MM-DD"(기기 현지 날짜), 시각은 "HH:MM".
 // 알림 서버(worker/harusari-push.js)의 plantDueOn · doneOn · docToCare가 이걸 옮긴 거예요. 규칙을 바꾸면 둘 다 고쳐요.
-import { addKey, keyOf, parseKey } from "./plans";
+import { addKey, diffDays, keyOf, parseKey } from "./plans";
 import type { CareItem, Pill } from "./types";
 import { DAY, HOUR, MIN } from "./time";
 
-/** done에 남겨두는 개수 (식물은 매주라 8주 그래프에 충분, 영양제는 하루 한 번이라 두 달) */
+/** done에 남겨두는 개수 (식물은 매주면 1년 넘게, 영양제는 하루 한 번이라 두 달) */
 export const DONE_CAP = 60;
 
 export const DOW_KO = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 그날(현지 날짜) 먹었는지 · 물 줬는지 */
 export const doneOn = (it: CareItem, key: string) => it.done.some((t) => keyOf(t) === key);
-
-/** 그날 한 시각 중 가장 늦은 것 (없으면 null) */
-export function doneAtOn(it: CareItem, key: string): number | null {
-  let last: number | null = null;
-  for (const t of it.done) if (keyOf(t) === key && (last === null || t > last)) last = t;
-  return last;
-}
 
 /** 마지막으로 한 시각 (없으면 null) */
 export const lastDone = (it: CareItem): number | null => (it.done.length ? Math.max(...it.done) : null);
@@ -80,29 +73,20 @@ export const weekdayOf = (key: string) => new Date(parseKey(key)).getDay();
 
 /**
  * 식물: 그날 물 줄 차례인지 (물을 줬는지와 상관없이).
- * "내일 다시"(snooze)가 오늘이나 그 뒤면 그날만 차례예요. 그 전까지 요일 알림은 쉬어요 (일요일 아침에 미리 미뤄둔 경우).
- * snooze가 지나버렸으면 원래 요일대로.
+ * "내일 다시"(snooze)가 오늘이나 그 뒤면 그날만 차례예요. 그 전까지 원래 알림은 쉬어요 (일요일 아침에 미리 미뤄둔 경우).
+ * snooze가 지나버렸으면 원래 규칙대로: every(며칠마다)가 있으면 마지막으로 물 준 날부터 세고(줄 때까지 매일 차례), 없으면 요일대로.
  */
 export function plantDueOn(it: CareItem, key: string): boolean {
   if (it.snooze && it.snooze >= key) return it.snooze === key;
+  if (it.every) {
+    const last = lastDone(it);
+    return last === null || diffDays(keyOf(last), key) >= it.every;
+  }
   return (it.days ?? []).includes(weekdayOf(key));
 }
 
 /** 오늘 챙겨야 하는데 아직 안 한 식물인지 */
 export const plantWaitingOn = (it: CareItem, key: string) => it.kind === "plant" && plantDueOn(it, key) && !doneOn(it, key);
-
-/** 식물 물 주기 간격 (일) = 7 ÷ 물 주는 요일 수. 매주 한 번이면 7일 */
-export const intervalDays = (it: CareItem) => 7 / Math.max(1, it.days?.length ?? 0);
-
-/**
- * 목마름 0 ~ 1: 마지막으로 물 준 뒤 지난 시간 ÷ 간격. 1이면 물 줄 때예요.
- * 기록이 없으면 1 (얼마나 지났는지 몰라서 목마른 걸로)
- */
-export function thirst(it: CareItem, now: number): number {
-  const last = lastDone(it);
-  if (last === null) return 1;
-  return Math.max(0, Math.min(1, (now - last) / (intervalDays(it) * DAY)));
-}
 
 /** 얼마나 지났는지: "방금" · "20분 전" · "3시간 20분 전" · "5일 3시간 전" · "9일 전" */
 export function agoKo(ms: number): string {
@@ -118,21 +102,22 @@ export function agoKo(ms: number): string {
   return h ? `${d}일 ${h}시간 전` : `${d}일 전`;
 }
 
-/** 한 시각 더하기 (식물은 "내일 다시"도 풀어요) */
+/**
+ * 물 준 시각 더하기 (지난 날도 돼요, 같은 시각은 한 번만).
+ * "내일 다시"는 미룬 날 하루 전부터 준 거면 풀어요. 더 옛날 걸 채워 넣은 거면 그대로 둬요
+ */
 export function markDone(it: CareItem, at: number): CareItem {
-  const done = [...it.done, at].sort((a, b) => a - b).slice(-DONE_CAP);
+  const done = [...new Set([...it.done, at])].sort((a, b) => a - b).slice(-DONE_CAP);
   const next: CareItem = { ...it, done };
-  delete next.snooze;
+  if (next.snooze && keyOf(at) >= addKey(next.snooze, -1)) delete next.snooze;
   return next;
 }
 
-/** 그날 한 것 중 가장 늦은 것 하나 빼기 (잘못 눌렀을 때) */
-export function undoOn(it: CareItem, key: string): CareItem {
-  const last = doneAtOn(it, key);
-  if (last === null) return it;
-  const i = it.done.lastIndexOf(last);
-  return { ...it, done: [...it.done.slice(0, i), ...it.done.slice(i + 1)] };
-}
+/** 물 준 기록 하나 지우기 */
+export const removeDone = (it: CareItem, at: number): CareItem => ({ ...it, done: it.done.filter((t) => t !== at) });
+
+/** 물 준 시각 고치기 */
+export const moveDone = (it: CareItem, from: number, to: number): CareItem => markDone(removeDone(it, from), to);
 
 /** 식물 "내일 다시": 오늘 기준 다음 날로 */
 export const snoozeToTomorrow = (it: CareItem, todayKey: string): CareItem => ({ ...it, snooze: addKey(todayKey, 1) });
@@ -143,22 +128,6 @@ export function unsnooze(it: CareItem): CareItem {
   return next;
 }
 
-/**
- * 물 준 날 그래프: 이번 주 포함 8주 (월요일 시작), 하루에 한 칸.
- * 칸 = { key, done, future } · 오늘 뒤 칸은 future (이번 주 남은 날)
- */
-export function weeksOf(it: CareItem, todayKey: string, weeks = 8): { key: string; done: boolean; future: boolean }[] {
-  const dow = (weekdayOf(todayKey) + 6) % 7; // 월 = 0
-  const start = addKey(todayKey, -dow - (weeks - 1) * 7);
-  const days = new Set(it.done.map(keyOf));
-  const out: { key: string; done: boolean; future: boolean }[] = [];
-  for (let i = 0; i < weeks * 7; i++) {
-    const key = addKey(start, i);
-    out.push({ key, done: days.has(key), future: key > todayKey });
-  }
-  return out;
-}
-
 /** 영양제는 시각 순, 식물은 order 순 */
 export function sortCare(list: CareItem[]): CareItem[] {
   return [...list].sort((a, b) =>
@@ -166,12 +135,32 @@ export function sortCare(list: CareItem[]): CareItem[] {
   );
 }
 
-/** "매주 일요일 13:00" · "매주 수 · 일 13:00" · "요일을 골라주세요" */
-export function plantRule(it: CareItem): string {
+/** "매주 일요일 13:00" · "매주 일 · 수 13:00" · "10일마다 13:00" · "요일을 골라주세요" */
+export function plantRule(it: PlantRule): string {
+  if (it.every) return it.every === 1 ? `매일 ${it.time}` : `${it.every}일마다 ${it.time}`;
   const days = [...(it.days ?? [])].sort((a, b) => a - b);
   if (!days.length) return "요일을 골라주세요";
   if (days.length === 7) return `매일 ${it.time}`;
   return days.length === 1 ? `매주 ${DOW_KO[days[0]]}요일 ${it.time}` : `매주 ${days.map((d) => DOW_KO[d]).join(" · ")} ${it.time}`;
+}
+
+/** 물 주는 날 규칙만 (요일 또는 며칠마다 + 알림 시각) */
+export type PlantRule = Pick<CareItem, "days" | "every" | "time">;
+
+/** 규칙 바꾸기. 며칠마다로 바꿔도 요일은 남겨둬요 (다시 돌아올 때) */
+export function setRule(it: CareItem, r: PlantRule): CareItem {
+  const next: CareItem = { ...it, time: r.time, days: [...(r.days ?? [])].sort((a, b) => a - b) };
+  if (r.every) next.every = r.every;
+  else delete next.every;
+  return next;
+}
+
+/** 식물들이 가장 많이 쓰는 규칙 (새 식물 · 한꺼번에 바꾸기의 기본값). 식물이 없으면 일요일 13:00 */
+export function commonRule(plants: CareItem[]): PlantRule {
+  const n = new Map<string, number>();
+  for (const p of plants) n.set(plantRule(p), (n.get(plantRule(p)) ?? 0) + 1);
+  const best = plants.reduce<CareItem | null>((a, b) => (a && n.get(plantRule(a))! >= n.get(plantRule(b))! ? a : b), null);
+  return best ? { days: best.days, every: best.every, time: best.time } : { days: [0], time: "13:00" };
 }
 
 /** 새 id: k(항목) · p(영양제 하나) + 무작위 6자 */

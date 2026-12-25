@@ -1,41 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  agoKo,
   ateOn,
-  doneAtOn,
-  DOW_KO,
+  commonRule,
   eatAll,
-  lastDone,
-  markDone,
   newCareId,
   pillCount,
   pillsOf,
-  plantDueOn,
-  plantRule,
-  plantWaitingOn,
   setPills,
-  snoozeToTomorrow,
+  setRule,
   sortCare,
   STARTER_CARE,
-  thirst,
   togglePill,
-  undoOn,
-  unsnooze,
-  weeksOf
+  type PlantRule
 } from "../lib/care";
 import { isTime, keyOf } from "../lib/plans";
 import { setCare, useData, useNow } from "../lib/store";
 import { hm } from "../lib/time";
 import type { CareItem, Pill } from "../lib/types";
 import { Card, Layer } from "../ui/parts";
+import { PlantDetail, Plants, RuleFields, RuleSheet, WaterSheet, type WaterTarget } from "./Plants";
 
 // 챙기기: 영양제 · 식물 물 주기 (v0.9.0, 나 → 챙기기 · 알림을 누르면 ?care=항목 id / plant 로 열려요)
 // - 영양제: 시간마다 하나하나 체크 (v0.10.69, 먹은 시각은 안 남겨요. 정한 시각 전에 먹어도 되고, 그 시간 걸 다 먹었으면 알림이 안 와요)
-// - 식물: 목마름 막대(마지막으로 물 준 뒤 ÷ 간격) + 8주 물 준 날 + "5일 3시간 전"
-//   물 줄 날엔 "물 줬어요" / "내일 다시" (내일 같은 시각에 다시 알려요)
-// - 편집: 추가 · 이름 · 시각 · 영양제 하나하나 · 요일 · 지우기
+// - 식물: Plants.tsx (마지막으로 물 준 때 · 물 준 날짜와 시각 고르기 · 물 주는 날 정하기)
+// - 편집: 추가 · 이름 · 시각 · 영양제 하나하나 · 물 주는 날 · 지우기
 
-const WATER = "#9DC3E6";
 const field = "h-[46px] w-full rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px] outline-none focus:border-lavStrong";
 
 type Edit = { kind: "new"; type: CareItem["kind"] } | { kind: "edit"; id: string };
@@ -44,6 +33,9 @@ export default function Care({ focus, onClose }: { focus?: string; onClose: () =
   const { care } = useData();
   const [editMode, setEditMode] = useState(false);
   const [edit, setEdit] = useState<Edit | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [water, setWater] = useState<WaterTarget | null>(null);
+  const [rule, setRuleOpen] = useState(false);
   const list = sortCare(care);
   const pills = list.filter((c) => c.kind === "pill");
   const plants = list.filter((c) => c.kind === "plant");
@@ -60,6 +52,8 @@ export default function Care({ focus, onClose }: { focus?: string; onClose: () =
   }, [focus]);
 
   const editing = edit?.kind === "edit" ? care.find((c) => c.id === edit.id) : undefined;
+
+  const shown = detail ? plants.find((c) => c.id === detail) : undefined;
 
   return (
     <>
@@ -81,18 +75,21 @@ export default function Care({ focus, onClose }: { focus?: string; onClose: () =
               {editMode && <AddButton label="+ 영양제 시간 추가" onClick={() => setEdit({ kind: "new", type: "pill" })} />}
             </section>
             <section ref={plantBox} aria-label="식물 물 주기" className="flex scroll-mt-4 flex-col gap-2">
-              <Plants list={plants} editMode={editMode} onOpen={(id) => setEdit({ kind: "edit", id })} />
+              <Plants list={plants} editMode={editMode} onEdit={(id) => setEdit({ kind: "edit", id })} onOpen={setDetail} onWater={setWater} onRule={() => setRuleOpen(true)} />
               {editMode && <AddButton label="+ 식물 추가" onClick={() => setEdit({ kind: "new", type: "plant" })} />}
             </section>
           </>
         )}
       </Layer>
+      {shown && <PlantDetail c={shown} onClose={() => setDetail(null)} onEdit={() => setEdit({ kind: "edit", id: shown.id })} onWater={setWater} />}
+      {rule && <RuleSheet plants={plants} onClose={() => setRuleOpen(false)} />}
       {/* 추가 · 고치기는 위에 한 장 더 겹쳐요: 왼쪽 끝에서 밀면 뒤에 챙기기가 보여요 */}
       {edit && (
         <Layer label={edit.kind === "new" ? "추가" : "고치기"} onBack={() => setEdit(null)}>
-          <EditItem key={edit.kind === "edit" ? edit.id : `new-${edit.type}`} item={editing} type={edit.kind === "new" ? edit.type : editing?.kind ?? "pill"} onBack={() => setEdit(null)} />
+          <EditItem key={edit.kind === "edit" ? edit.id : `new-${edit.type}`} item={editing} type={edit.kind === "new" ? edit.type : editing?.kind ?? "pill"} back={shown ? shown.name : "챙기기"} onBack={() => setEdit(null)} />
         </Layer>
       )}
+      {water && <WaterSheet target={water} plants={plants} onClose={() => setWater(null)} />}
     </>
   );
 }
@@ -183,155 +180,21 @@ function Check() {
   return <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden><path d="M2 6.5 5 9.2 10 3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-// ── 식물 ──
-
-function Plants({ list, editMode, onOpen }: { list: CareItem[]; editMode: boolean; onOpen: (id: string) => void }) {
-  const now = useNow(30_000);
-  const today = keyOf(now);
-  const waiting = list.filter((c) => plantWaitingOn(c, today));
-  const rules = [...new Set(list.map(plantRule))];
-  if (!list.length && !editMode) return null;
-
-  const waterAll = () => {
-    const ids = new Set(waiting.map((c) => c.id));
-    const t = Date.now();
-    setCare((cs) => cs.map((x) => (ids.has(x.id) ? markDone(x, t) : x)));
-  };
-
-  return (
-    <>
-      <div className="flex items-baseline justify-between px-1 pt-2">
-        <h2 className="text-lg font-bold">식물 물 주기</h2>
-        {rules.length === 1 && <span className="text-[13px] text-sub">{rules[0]}</span>}
-      </div>
-
-      {!editMode && waiting.length > 0 && (
-        <div className="flex flex-col gap-2.5 rounded-2xl bg-lav p-4">
-          <p className="text-[15px] font-bold text-ink">오늘 물 줄 식물이 {waiting.length}개 남았어요</p>
-          {waiting.length > 1 && (
-            <button onClick={waterAll} className="h-11 rounded-[12px] bg-white text-sm font-bold text-lavInk">남은 {waiting.length}개 모두 물 줬어요</button>
-          )}
-        </div>
-      )}
-
-      <Card className="overflow-hidden">
-        {!list.length && <p className="p-4 text-[13px] text-sub">아직 없어요</p>}
-        {list.map((c, i) =>
-          editMode ? (
-            <button key={c.id} onClick={() => onOpen(c.id)} className={`flex min-h-[56px] w-full items-center gap-3 px-4 text-left ${i ? "border-t border-[#EFECE5]" : ""}`}>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">{c.name}</span>
-                <span className="text-xs text-sub">{plantRule(c)}</span>
-              </span>
-              <span className="text-sub">›</span>
-            </button>
-          ) : (
-            <PlantRow key={c.id} c={c} now={now} first={i === 0} />
-          )
-        )}
-      </Card>
-    </>
-  );
-}
-
-function PlantRow({ c, now, first }: { c: CareItem; now: number; first: boolean }) {
-  const today = keyOf(now);
-  const last = lastDone(c);
-  const th = thirst(c, now);
-  const wateredAt = doneAtOn(c, today);
-  const due = plantDueOn(c, today);
-  const snoozed = !!c.snooze && c.snooze > today;
-  const change = (fn: (x: CareItem) => CareItem) => setCare((cs) => cs.map((x) => (x.id === c.id ? fn(x) : x)));
-  const tomorrowDow = DOW_KO[(new Date(now).getDay() + 1) % 7];
-
-  return (
-    <div id={`care-${c.id}`} className={`flex flex-col gap-2 px-4 py-3.5 ${first ? "" : "border-t border-[#EFECE5]"}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[15px] font-bold">
-          {c.name}
-          {due && wateredAt === null && <span className="rounded bg-peach px-1.5 text-[10px] font-bold leading-4 text-peachInk">물 줄 날</span>}
-        </span>
-        <span className={`shrink-0 text-[13px] tabular-nums ${th >= 1 ? "font-bold text-accent" : "text-sub"}`}>
-          {last === null ? "아직 기록이 없어요" : agoKo(now - last)}
-        </span>
-      </div>
-
-      <div role="img" aria-label={`목마름 ${Math.round(th * 100)}%`} className="h-2 overflow-hidden rounded-full bg-[#EDEAE3]">
-        <div className="h-full rounded-full transition-[width]" style={{ width: `${Math.max(th * 100, th > 0 ? 4 : 0)}%`, background: th >= 1 ? "#F4B39A" : WATER }} />
-      </div>
-
-      <Weeks c={c} today={today} />
-
-      {wateredAt !== null ? (
-        <div className="flex items-center justify-between text-[13px]">
-          <span className="flex items-center gap-1 font-bold text-[#3E6E96]"><Check /> 오늘 {hm(wateredAt)}에 물 줬어요</span>
-          <button onClick={() => change((x) => undoOn(x, today))} className="min-h-9 px-1 text-xs text-sub underline underline-offset-2">취소</button>
-        </div>
-      ) : snoozed ? (
-        <div className="flex items-center justify-between text-[13px]">
-          <span className="text-lavInk">내일({tomorrowDow}) {c.time}에 다시 알려드릴게요</span>
-          <span className="flex items-center gap-1">
-            <button onClick={() => change((x) => markDone(x, Date.now()))} className="h-9 rounded-[10px] border border-line px-3 text-xs font-bold">물 줬어요</button>
-            <button onClick={() => change(unsnooze)} className="min-h-9 px-1 text-xs text-sub underline underline-offset-2">취소</button>
-          </span>
-        </div>
-      ) : due ? (
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => change((x) => markDone(x, Date.now()))} className="h-11 rounded-[12px] text-sm font-bold text-[#24425C]" style={{ background: WATER }}>물 줬어요</button>
-          <button onClick={() => change((x) => snoozeToTomorrow(x, today))} className="h-11 rounded-[12px] border border-line text-sm">내일 다시</button>
-        </div>
-      ) : (
-        <div className="flex justify-end">
-          <button onClick={() => change((x) => markDone(x, Date.now()))} className="h-9 rounded-[10px] border border-line px-3 text-xs font-bold">물 줬어요</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 8주 물 준 날: 하루 한 칸, 월요일마다 살짝 띄워요. 물 준 날 = 파란 점, 물 줄 요일 = 진한 작은 점 */
-function Weeks({ c, today }: { c: CareItem; today: string }) {
-  const cells = weeksOf(c, today);
-  const days = new Set(c.days ?? []);
-  const count = cells.filter((x) => x.done).length;
-  return (
-    <div className="flex flex-col gap-0.5" role="img" aria-label={`지난 8주 동안 물 준 날 ${count}일`}>
-      <div className="flex h-3.5 items-center">
-        {cells.map((x, i) => {
-          const dow = (i + 1) % 7; // 0번 칸이 월요일
-          return (
-            <span key={x.key} className={`flex h-full flex-1 items-center justify-center ${i && i % 7 === 0 ? "ml-[5px]" : ""}`}>
-              {x.done ? (
-                <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: "#5E95C6" }} />
-              ) : x.future ? null : (
-                <span className={`shrink-0 rounded-full ${days.has(dow) ? "h-[3px] w-[3px] bg-[#BDB6A9]" : "h-[2px] w-[2px] bg-[#DDD8CE]"} ${x.key === today ? "outline outline-1 outline-offset-2 outline-[#BDB6A9]" : ""}`} />
-              )}
-            </span>
-          );
-        })}
-      </div>
-      <div className="flex justify-between text-[10px] text-sub">
-        <span>8주 전</span>
-        <span>오늘</span>
-      </div>
-    </div>
-  );
-}
-
 // ── 추가 · 고치기 ──
 
-function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kind"]; onBack: () => void }) {
+function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareItem["kind"]; back: string; onBack: () => void }) {
   const { care } = useData();
   const isPill = type === "pill";
   const [name, setName] = useState(item?.name ?? "");
-  const [time, setTime] = useState(item?.time ?? (isPill ? "08:40" : "13:00"));
+  const [pillTime, setPillTime] = useState(item?.time ?? "08:40");
+  const [rule, setRuleValue] = useState<PlantRule>(() => item ?? commonRule(care.filter((c) => c.kind === "plant")));
+  const time = isPill ? pillTime : rule.time;
   const [pills, setPillRows] = useState<Pill[]>(() => (isPill ? (item ? pillsOf(item) : [{ id: newCareId([], "p"), name: "" }]) : []));
   const [focusPill, setFocusPill] = useState<string | null>(null);
-  const [days, setDays] = useState<number[]>(item?.days ?? [0]);
 
   const named = pills.map((p) => ({ id: p.id, name: p.name.trim() })).filter((p) => p.name);
 
-  const problem = !name.trim() ? (isPill ? "이름을 적어주세요" : "식물 이름을 적어주세요") : !isTime(time) ? "시각을 골라주세요" : !isPill && !days.length ? "물 주는 요일을 골라주세요" : isPill && !named.length ? "영양제를 추가해주세요" : "";
+  const problem = !name.trim() ? (isPill ? "이름을 적어주세요" : "식물 이름을 적어주세요") : !isTime(time) ? "시각을 골라주세요" : !isPill && !rule.every && !rule.days?.length ? "물 주는 요일을 골라주세요" : isPill && !named.length ? "영양제를 추가해주세요" : "";
 
   const addPill = () => {
     const id = newCareId(pills.map((p) => p.id), "p");
@@ -352,8 +215,7 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
     const apply = (x: CareItem): CareItem => {
       const next: CareItem = { ...x, name: name.trim(), time };
       if (isPill) return setPills(next, named, keyOf(Date.now()));
-      next.days = [...days].sort((a, b) => a - b);
-      return next;
+      return setRule(next, rule);
     };
     setCare((cs) => (item ? cs.map((x) => (x.id === item.id ? apply(x) : x)) : [...cs, apply(base)]));
     onBack();
@@ -369,7 +231,7 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
   return (
     <>
       <div className="flex min-h-11 items-center">
-        <button onClick={onBack} className="min-h-11 pr-4 text-[15px] text-accent">‹ 챙기기</button>
+        <button onClick={onBack} className="min-h-11 pr-4 text-[15px] text-accent">‹ {back}</button>
       </div>
       <h1 className="text-[26px] font-bold tracking-tight">{isPill ? (item ? "영양제 시간 고치기" : "영양제 시간 추가") : item ? "식물 고치기" : "식물 추가"}</h1>
 
@@ -402,34 +264,14 @@ function EditItem({ item, type, onBack }: { item?: CareItem; type: CareItem["kin
         </div>
       )}
 
-      {!isPill && (
+      {isPill ? (
         <div className="flex flex-col gap-2">
-          <div className="text-sm font-medium">물 주는 요일</div>
-          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="물 주는 요일">
-            {DOW_KO.map((d, i) => {
-              const on = days.includes(i);
-              return (
-                <button
-                  key={d}
-                  aria-pressed={on}
-                  onClick={() => setDays((ds) => (on ? ds.filter((x) => x !== i) : [...ds, i]))}
-                  className={`h-11 rounded-[10px] text-sm ${on ? "border-2 border-lavStrong bg-white font-bold" : "border border-line bg-white text-sub"}`}
-                >
-                  {d}
-                </button>
-              );
-            })}
-          </div>
+          <label htmlFor="care-time" className="text-sm font-medium">알림 시각</label>
+          <input id="care-time" type="time" value={pillTime} onChange={(e) => setPillTime(e.target.value)} className={field} />
         </div>
+      ) : (
+        <RuleFields value={rule} onChange={setRuleValue} />
       )}
-
-      <div className="flex flex-col gap-2">
-        <label htmlFor="care-time" className="text-sm font-medium">알림 시각</label>
-        <input id="care-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={field} />
-        <p className="text-xs leading-relaxed text-sub">
-          {isPill ? "매일 이 시각에 \"영양제 드셨어요?\" 알림이 와요. 그날 이미 다 먹었으면 안 와요." : "물 주는 요일 이 시각에 알림이 와요. 그날 이미 물을 줬으면 안 와요."}
-        </p>
-      </div>
 
       <div className="mt-auto flex flex-col gap-2 pb-2 pt-2">
         <button onClick={save} disabled={!!problem} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">

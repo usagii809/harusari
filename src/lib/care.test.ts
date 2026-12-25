@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoKo, ateOn, doneOn, eatAll, pillCount, pillsOf, setPills, togglePill, intervalDays, markDone, plantDueOn, plantRule, plantWaitingOn, snoozeToTomorrow, sortCare, STARTER_CARE, thirst, undoOn, unsnooze, weeksOf } from "./care";
+import { agoKo, ateOn, commonRule, doneOn, eatAll, markDone, moveDone, pillCount, pillsOf, plantDueOn, plantRule, plantWaitingOn, removeDone, setPills, setRule, snoozeToTomorrow, sortCare, STARTER_CARE, togglePill, unsnooze } from "./care";
 import type { CareItem } from "./types";
 
 const H = 3_600_000;
@@ -45,16 +45,7 @@ describe("식물 차례", () => {
   });
 });
 
-describe("목마름 · 지난 시간", () => {
-  it("매주 한 번이면 7일에 가득 차요. 기록이 없으면 목마른 걸로", () => {
-    const now = at("2026-12-20", "13:00");
-    expect(intervalDays(plant())).toBe(7);
-    expect(intervalDays(plant({ days: [0, 3] }))).toBe(3.5);
-    expect(thirst(plant({ done: [now - 3.5 * D] }), now)).toBeCloseTo(0.5);
-    expect(thirst(plant({ done: [now - 9 * D] }), now)).toBe(1);
-    expect(thirst(plant(), now)).toBe(1);
-  });
-
+describe("지난 시간", () => {
   it("5일 몇 시간 전까지", () => {
     expect(agoKo(20_000)).toBe("방금");
     expect(agoKo(20 * 60_000)).toBe("20분 전");
@@ -65,14 +56,41 @@ describe("목마름 · 지난 시간", () => {
   });
 });
 
-describe("먹었어요 · 취소", () => {
-  it("그날 것만 하나 빼요", () => {
-    const p = markDone(markDone(pill(), at("2026-12-19", "08:41")), at("2026-12-20", "08:45"));
-    expect(doneOn(p, "2026-12-20")).toBe(true);
-    const u = undoOn(p, "2026-12-20");
-    expect(doneOn(u, "2026-12-20")).toBe(false);
-    expect(doneOn(u, "2026-12-19")).toBe(true);
-    expect(undoOn(u, "2026-12-20")).toBe(u);
+describe("며칠마다 (v1.17.104)", () => {
+  const p = plant({ every: 10, done: [at("2026-12-10", "23:50")] });
+  it("마지막으로 물 준 날부터 세고, 줄 때까지 계속 차례예요", () => {
+    expect(plantDueOn(p, "2026-12-19")).toBe(false);
+    expect(plantDueOn(p, "2026-12-20")).toBe(true);
+    expect(plantDueOn(p, "2026-12-23")).toBe(true);
+    expect(plantDueOn(markDone(p, at("2026-12-20", "09:00")), "2026-12-29")).toBe(false);
+    expect(plantDueOn(plant({ every: 10 }), "2026-12-21")).toBe(true);
+    expect(plantDueOn(snoozeToTomorrow(p, "2026-12-20"), "2026-12-20")).toBe(false);
+  });
+  it("규칙 바꾸기 · 문구 · 가장 많이 쓰는 규칙", () => {
+    expect(plantRule(p)).toBe("10일마다 13:00");
+    const back = setRule(p, { days: [3, 0], time: "09:30" });
+    expect("every" in back).toBe(false);
+    expect(plantRule(back)).toBe("매주 일 · 수 09:30");
+    expect(back.done).toEqual(p.done);
+    expect(plantRule(commonRule([p, plant(), plant({ id: "q" })]))).toBe("매주 일요일 13:00");
+    expect(plantRule(commonRule([]))).toBe("매주 일요일 13:00");
+  });
+});
+
+describe("물 준 기록", () => {
+  it("지난 날도 넣고 고치고 지워요. 같은 시각은 한 번만", () => {
+    const t = at("2026-12-23", "19:00");
+    let p = markDone(markDone(plant({ done: [at("2026-12-25", "10:00")] }), t), t);
+    expect(p.done).toEqual([t, at("2026-12-25", "10:00")]);
+    p = moveDone(p, t, at("2026-12-22", "08:00"));
+    expect(doneOn(p, "2026-12-23")).toBe(false);
+    expect(doneOn(p, "2026-12-22")).toBe(true);
+    expect(removeDone(p, at("2026-12-22", "08:00")).done).toHaveLength(1);
+  });
+  it("옛날 걸 채워 넣으면 내일 다시는 그대로, 미룬 날 하루 전부터면 풀려요", () => {
+    const s = snoozeToTomorrow(plant(), "2026-12-20");
+    expect(markDone(s, at("2026-12-13", "13:00")).snooze).toBe("2026-12-21");
+    expect(markDone(s, at("2026-12-20", "13:00")).snooze).toBeUndefined();
   });
 
   it("60개까지만 남겨요 (오래된 것부터 빠져요)", () => {
@@ -141,18 +159,6 @@ describe("영양제 하나하나 (v0.10.69)", () => {
     let p = noon;
     for (let i = 0; i < 70; i++) p = togglePill(p, "p0", `2026-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`);
     expect(Object.keys(p.ate!)).toHaveLength(60);
-  });
-});
-
-describe("8주 그래프", () => {
-  it("월요일부터 이번 주까지 56칸, 오늘 뒤는 future", () => {
-    const cells = weeksOf(plant({ done: [at("2026-12-13", "13:00"), at("2026-12-20", "14:00")] }), "2026-12-20");
-    expect(cells).toHaveLength(56);
-    expect(cells[0].key).toBe("2026-10-26"); // 8주 전 월요일
-    expect(cells[55].key).toBe("2026-12-20"); // 일요일이라 오늘이 마지막 칸
-    expect(cells.filter((c) => c.done).map((c) => c.key)).toEqual(["2026-12-13", "2026-12-20"]);
-    const mid = weeksOf(plant(), "2026-12-16"); // 수요일
-    expect(mid.filter((c) => c.future)).toHaveLength(4);
   });
 });
 

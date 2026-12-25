@@ -209,6 +209,9 @@ describe("챙기기 문서", () => {
   it("왕복해도 그대로예요", () => {
     expect(docToCare("a", { ...careToDoc(pill) })).toEqual(pill);
     expect(docToCare("p", { ...careToDoc(plant) })).toEqual(plant);
+    expect(docToCare("p", { ...careToDoc({ ...plant, every: 10 }) })).toEqual({ ...plant, every: 10 });
+    expect(docToCare("p", { ...careToDoc(plant), every: 0 })).toEqual(plant);
+    expect(changedCareIds([plant], [{ ...plant, every: 10 }])).toEqual(["p"]);
   });
 
   it("식물에 영양제 칸이 섞이지 않아요 · 이상한 요일은 빼요", () => {

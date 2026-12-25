@@ -10,7 +10,7 @@
  *   - 아침 8시: 00:00 ~ 08:00에 빈 칸이 있으면 "일어나셨어요?" → 누르면 앱이 누른 시각까지 수면을 채워요 (앱 v0.10)
  *   - 챙기기 (v0.9.0, 나 → 챙기기에서 정한 시각):
  *     영양제는 매일 그 시각에 "영양제 드셨어요?" (그날 이미 먹었으면 안 울려요) → 누르면 ?care=항목 id
- *     식물은 물 주는 요일 그 시각에 "식물 물 줄 시간이에요" (그날 물 준 식물은 빼고, 같은 시각 식물은 한 알림으로) → ?care=plant
+ *     식물은 물 주는 날(요일 또는 며칠마다) 그 시각에 "식물 물 줄 시간이에요" (그날 물 준 식물은 빼고, 같은 시각 식물은 한 알림으로) → ?care=plant
  *     "내일 다시"를 누른 식물은 다음 날 같은 시각에 다시 (snooze)
  *   - 방해 금지 00:00 ~ 08:00 (위 일정 10분 전 · 챙기기 알림은 예외: 직접 정한 시각이라서)
  *
@@ -36,7 +36,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-24a";
+const VERSION = "2026-12-25a";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -370,9 +370,11 @@ async function syncPlans(env, token, store, now) {
   return Object.values(plans);
 }
 
-/** 챙기기: 일정과 똑같이 바뀐 것만 받아서 KV 사본(care)에. 사본 = { cursor, items: { id: item } } */
+/** 챙기기: 일정과 똑같이 바뀐 것만 받아서 KV 사본(care)에. 사본 = { v, cursor, items: { id: item } }
+ * 읽는 칸이 늘면 CARE_V를 올려요: 옛 사본엔 새 칸이 없어서 한 번 처음부터 다시 받아요 (v2 = every) */
+const CARE_V = 2;
 async function syncCare(env, token, store, now) {
-  const s = store && store.items ? store : { cursor: 0, items: {} };
+  const s = store && store.items && store.v === CARE_V ? store : { v: CARE_V, cursor: 0, items: {} };
   const where = s.cursor
     ? { fieldFilter: { field: { fieldPath: "u" }, op: "GREATER_THAN_OR_EQUAL", value: { timestampValue: new Date(s.cursor - MIN).toISOString() } } }
     : null;
@@ -387,7 +389,7 @@ async function syncCare(env, token, store, now) {
     const u = data.u ? Date.parse(data.u) : 0;
     if (u > cursor) cursor = u;
   }
-  const next = { cursor: cursor || now, items };
+  const next = { v: CARE_V, cursor: cursor || now, items };
   if (JSON.stringify(next) !== JSON.stringify(s)) await env.STATE.put("care", JSON.stringify(next));
   return Object.values(items);
 }
@@ -533,6 +535,7 @@ function docToCare(id, d) {
   if (d.kind === "pill") c.what = typeof d.what === "string" ? d.what : "";
   else {
     c.days = Array.isArray(d.days) ? d.days.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6) : [];
+    if (Number.isInteger(d.every) && d.every > 0) c.every = d.every;
     if (isKey(d.snooze)) c.snooze = d.snooze;
   }
   return c;
@@ -542,9 +545,10 @@ function docToCare(id, d) {
 const careDoneOn = (c, key) => c.done.some((x) => kst(x).key === key);
 const weekdayOf = (key) => { const [y, m, d] = parts(key); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
 
-/** 식물: 그날 물 줄 차례인지. "내일 다시"가 오늘이나 그 뒤면 그날만, 지나버렸으면 원래 요일대로 */
+/** 식물: 그날 물 줄 차례인지. "내일 다시"가 오늘이나 그 뒤면 그날만, 지나버렸으면 원래대로: 며칠마다(every)면 마지막으로 물 준 날부터 세고, 아니면 요일대로 */
 function plantDueOn(c, key) {
   if (c.snooze && c.snooze >= key) return c.snooze === key;
+  if (c.every) return !c.done.length || diffDays(kst(Math.max(...c.done)).key, key) >= c.every;
   return (c.days || []).includes(weekdayOf(key));
 }
 
