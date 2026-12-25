@@ -100,7 +100,7 @@ export interface Pill {
 /**
  * 챙기기 하나 (v0.9.0, 나 → 챙기기). 정한 시각에 알림이 오고, 한 시각을 done에 쌓아요.
  * - pill(영양제): 매일 time에 "영양제 드셨어요?" · 그 시간 영양제를 그날 다 먹었으면 안 울려요
- * - plant(식물): days 요일(또는 every일마다) time에 "식물 물 줄 시간이에요" · 그날 물 줬으면 안 울려요.
+ * - plant(식물): 마지막으로 물 준 날부터 every일이 지나면 time에 "식물 물 줄 시간이에요" · 그날 물 줬으면 안 울려요.
  *   "내일 다시"를 누르면 snooze 날짜로 옮겨요 (그날까지는 요일 알림 대신 그날만)
  */
 export interface CareItem {
@@ -115,9 +115,9 @@ export interface CareItem {
   pills?: Pill[];
   /** 영양제: 날짜 "YYYY-MM-DD" → 그날 먹은 영양제 id (v0.10.69, 시각은 안 남겨요. 최근 60일) */
   ate?: Record<string, string[]>;
-  /** 식물: 물 주는 요일 (0 = 일 ~ 6 = 토) */
+  /** 식물: 예전에 정한 물 주는 요일 (0 = 일 ~ 6 = 토). every가 없을 때 주기로 바꿔 읽기만 해요 (care.ts plantEvery) */
   days?: number[];
-  /** 식물: 며칠마다 (마지막으로 물 준 날부터, v1.17.104). 있으면 요일(days) 대신 이걸로 봐요 */
+  /** 식물: 물 주는 주기, 며칠마다 (마지막으로 물 준 날부터) */
   every?: number;
   /** 식물: "내일 다시" → 이 날짜 "YYYY-MM-DD"에 다시 알려요 */
   snooze?: string;

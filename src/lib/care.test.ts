@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoKo, ateOn, commonRule, doneOn, eatAll, markDone, moveDone, pillCount, pillsOf, plantDueOn, plantRule, plantWaitingOn, removeDone, setPills, setRule, snoozeToTomorrow, sortCare, STARTER_CARE, togglePill, unsnooze } from "./care";
+import { agoKo, ateOn, daysSince, doneOn, eatAll, markDone, moveDone, pillCount, pillsOf, plantDueOn, plantEvery, plantRule, plantWaitingOn, removeDone, setPills, setRule, snoozeToTomorrow, sortCare, STARTER_CARE, togglePill, unsnooze } from "./care";
 import type { CareItem } from "./types";
 
 const H = 3_600_000;
@@ -13,35 +13,38 @@ const plant = (over: Partial<CareItem> = {}): CareItem => ({ id: "p", kind: "pla
 const pill = (over: Partial<CareItem> = {}): CareItem => ({ id: "a", kind: "pill", name: "아침 영양제", time: "08:40", what: "종합비타민", done: [], order: 0, ...over });
 
 // 2026-12-20 = 일요일
-describe("식물 차례", () => {
-  it("물 주는 요일에만 차례예요", () => {
-    expect(plantDueOn(plant(), "2026-12-20")).toBe(true);
-    expect(plantDueOn(plant(), "2026-12-21")).toBe(false);
+describe("식물 주기", () => {
+  const p = plant({ every: 10, done: [at("2026-12-10", "23:50")] });
+  it("마지막으로 물 준 날부터 주기만큼 지나면, 줄 때까지 차례예요", () => {
+    expect(daysSince(p, "2026-12-19")).toBe(9);
+    expect(plantDueOn(p, "2026-12-19")).toBe(false);
+    expect(plantDueOn(p, "2026-12-20")).toBe(true);
+    expect(plantDueOn(p, "2026-12-23")).toBe(true);
+    expect(plantDueOn(markDone(p, at("2026-12-20", "09:00")), "2026-12-29")).toBe(false);
+    expect(plantDueOn(plant({ every: 10 }), "2026-12-21")).toBe(true); // 기록이 없으면 차례
+    expect(daysSince(plant(), "2026-12-21")).toBeNull();
   });
-
-  it("내일 다시: 다음 날이 차례가 되고, 미뤄둔 날까지 요일 알림은 쉬어요", () => {
-    const p = snoozeToTomorrow(plant(), "2026-12-20");
-    expect(p.snooze).toBe("2026-12-21");
-    expect(plantDueOn(p, "2026-12-21")).toBe(true);
-    // 일요일 아침에 미리 미뤘으면 그 일요일은 안 울려요
-    expect(plantDueOn(p, "2026-12-20")).toBe(false);
-    // 미룬 날이 지나면 원래 요일대로
-    expect(plantDueOn(p, "2026-12-27")).toBe(true);
-    expect(plantDueOn(unsnooze(p), "2026-12-21")).toBe(false);
+  it("요일로 정하던 항목은 주기로 바꿔 읽어요", () => {
+    expect(plantEvery(plant())).toBe(7);
+    expect(plantEvery(plant({ days: [0, 3] }))).toBe(4);
+    expect(plantEvery(plant({ days: [] }))).toBe(7);
+    expect(plantEvery(plant({ days: undefined, every: 3 }))).toBe(3);
   });
-
-  it("물을 주면 내일 다시가 풀리고, 그날은 기다리는 식물이 아니에요", () => {
-    const p = markDone(snoozeToTomorrow(plant(), "2026-12-20"), at("2026-12-21", "13:05"));
-    expect(p.snooze).toBeUndefined();
-    expect(doneOn(p, "2026-12-21")).toBe(true);
-    expect(plantWaitingOn(plant(), "2026-12-20")).toBe(true);
-    expect(plantWaitingOn(markDone(plant(), at("2026-12-20", "13:01")), "2026-12-20")).toBe(false);
+  it("내일 다시: 미룬 날까지 쉬고, 물을 주면 풀려요", () => {
+    const s = snoozeToTomorrow(p, "2026-12-20");
+    expect(plantDueOn(s, "2026-12-20")).toBe(false);
+    expect(plantDueOn(s, "2026-12-21")).toBe(true);
+    expect(plantDueOn(s, "2026-12-22")).toBe(true);
+    expect(plantDueOn(unsnooze(s), "2026-12-20")).toBe(true);
+    const w = markDone(s, at("2026-12-21", "13:05"));
+    expect(w.snooze).toBeUndefined();
+    expect(plantWaitingOn(w, "2026-12-21")).toBe(false);
   });
-
-  it("규칙 문구", () => {
-    expect(plantRule(plant())).toBe("매주 일요일 13:00");
-    expect(plantRule(plant({ days: [3, 0] }))).toBe("매주 일 · 수 13:00");
-    expect(plantRule(plant({ days: [] }))).toBe("요일을 골라주세요");
+  it("문구 · 바꾸기", () => {
+    expect(plantRule(p)).toBe("10일마다 13:00");
+    expect(plantRule(plant())).toBe("7일마다 13:00");
+    expect(plantRule(setRule(p, { every: 1, time: "09:30" }))).toBe("매일 09:30");
+    expect(setRule(p, { every: 3, time: "09:30" }).done).toEqual(p.done);
   });
 });
 
@@ -53,27 +56,6 @@ describe("지난 시간", () => {
     expect(agoKo(2 * H)).toBe("2시간 전");
     expect(agoKo(5 * D + 3 * H + 59 * 60_000)).toBe("5일 3시간 전");
     expect(agoKo(9 * D + 20 * 60_000)).toBe("9일 전");
-  });
-});
-
-describe("며칠마다 (v1.17.104)", () => {
-  const p = plant({ every: 10, done: [at("2026-12-10", "23:50")] });
-  it("마지막으로 물 준 날부터 세고, 줄 때까지 계속 차례예요", () => {
-    expect(plantDueOn(p, "2026-12-19")).toBe(false);
-    expect(plantDueOn(p, "2026-12-20")).toBe(true);
-    expect(plantDueOn(p, "2026-12-23")).toBe(true);
-    expect(plantDueOn(markDone(p, at("2026-12-20", "09:00")), "2026-12-29")).toBe(false);
-    expect(plantDueOn(plant({ every: 10 }), "2026-12-21")).toBe(true);
-    expect(plantDueOn(snoozeToTomorrow(p, "2026-12-20"), "2026-12-20")).toBe(false);
-  });
-  it("규칙 바꾸기 · 문구 · 가장 많이 쓰는 규칙", () => {
-    expect(plantRule(p)).toBe("10일마다 13:00");
-    const back = setRule(p, { days: [3, 0], time: "09:30" });
-    expect("every" in back).toBe(false);
-    expect(plantRule(back)).toBe("매주 일 · 수 09:30");
-    expect(back.done).toEqual(p.done);
-    expect(plantRule(commonRule([p, plant(), plant({ id: "q" })]))).toBe("매주 일요일 13:00");
-    expect(plantRule(commonRule([]))).toBe("매주 일요일 13:00");
   });
 });
 

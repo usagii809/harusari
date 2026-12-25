@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.18.105",
+    date: "12/25",
+    time: "23:44",
+    title: "식물마다 물 주는 주기",
+    items: [
+      { tag: "신규", text: "식물마다 며칠마다 물 줄지 따로 정할 수 있어요 (물 주는 주기 ›)" },
+      { tag: "신규", text: "주기만큼 칸이 있는 막대가 하루에 한 칸씩 차요. 꽉 차면 물 줄 때예요" },
+      { tag: "변경", text: "물 주는 날은 요일 대신 마지막으로 물 준 날부터 세요. 매주 일요일은 7일마다로 바뀌었어요" }
+    ],
+  },
+  {
     version: "v1.17.104",
     date: "12/25",
     time: "23:20",

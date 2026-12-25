@@ -1,17 +1,18 @@
 import { useState, type ReactNode } from "react";
-import { agoKo, commonRule, DOW_KO, doneOn, lastDone, markDone, moveDone, plantRule, plantWaitingOn, removeDone, setRule, snoozeToTomorrow, unsnooze, type PlantRule } from "../lib/care";
+import { agoKo, daysSince, DOW_KO, doneOn, everyKo, lastDone, markDone, moveDone, plantEvery, plantRule, plantWaitingOn, removeDone, ruleOf, setRule, snoozeToTomorrow, unsnooze, type PlantRule } from "../lib/care";
 import { diffDays, isKey, isTime, keyKo, keyOf, monthGrid, parseKey, addKey } from "../lib/plans";
 import { setCare, useNow } from "../lib/store";
 import { dateShort, hm, HOUR, MIN } from "../lib/time";
 import type { CareItem } from "../lib/types";
 import { Colon, WheelBox } from "../ui/entry";
-import { Card, Layer, Seg, Sheet } from "../ui/parts";
+import { Card, Layer, Sheet } from "../ui/parts";
 import { Wheel } from "../ui/Wheel";
 
 // 챙기기의 식물 물 주기 (v1.17.104에 새로, 12/25 탱이 "엊그제 준 걸 오늘 체크하려는데" · "언제 줬는지 불편하게 되어있어")
 // - 목록: 이름 · N일 N시간 전 · 날짜와 시각. "물 줬어요"는 늘 날짜 · 시각 고르기(WaterSheet)를 열어요
 // - 식물을 누르면 달력 + 물 준 기록 (추가 · 고치기 · 지우기)
-// - 제목 옆 규칙을 누르면 물 주는 날 정하기 (고른 식물에 한꺼번에)
+// - 막대: 주기만큼 하루 한 칸, 물 준 날부터 하루에 하나씩 차고 꽉 차면 물 줄 때 (v1.18.105, 12/25 탱이)
+// - "주기 ›"를 누르면 식물마다 며칠마다 · 알림 시각 정하기
 
 const WATER = "#9DC3E6";
 const WATER_INK = "#3E6E96";
@@ -40,7 +41,6 @@ export function Plants({ list, editMode, onEdit, onOpen, onWater, onRule }: {
   const now = useNow(30_000);
   const today = keyOf(now);
   const waiting = list.filter((c) => plantWaitingOn(c, today));
-  const rules = [...new Set(list.map(plantRule))];
   if (!list.length && !editMode) return null;
 
   return (
@@ -48,7 +48,7 @@ export function Plants({ list, editMode, onEdit, onOpen, onWater, onRule }: {
       <div className="flex items-center justify-between px-1 pt-2">
         <h2 className="text-lg font-bold">식물 물 주기</h2>
         {list.length > 0 && (
-          <button onClick={onRule} aria-label="물 주는 날 정하기" className="min-h-11 pl-3 text-sm text-accent">{rules.length === 1 ? rules[0] : "식물마다 달라요"} ›</button>
+          <button onClick={onRule} className="min-h-11 pl-3 text-sm text-accent">물 주는 주기 ›</button>
         )}
       </div>
 
@@ -86,19 +86,45 @@ function PlantRow({ c, now, first, onOpen, onWater }: { c: CareItem; now: number
   const snoozed = !!c.snooze && c.snooze > today;
 
   return (
-    <div id={`care-${c.id}`} className={`flex items-center gap-1.5 pr-3 ${first ? "" : "border-t border-[#EFECE5]"}`}>
-      <button onClick={onOpen} aria-label={`${c.name} 물 준 기록`} className="flex min-h-[66px] min-w-0 flex-1 flex-col justify-center gap-0.5 py-2 pl-4 text-left">
+    <div id={`care-${c.id}`} className={first ? "" : "border-t border-[#EFECE5]"}>
+      <div className="flex items-center gap-1.5 pr-3">
+      <button onClick={onOpen} aria-label={`${c.name} 물 준 기록`} className="flex min-h-[58px] min-w-0 flex-1 flex-col justify-center gap-0.5 pb-1 pt-2.5 pl-4 text-left">
         <span className="flex w-full flex-wrap items-baseline gap-x-2">
           <span className="min-w-0 truncate text-[15px] font-bold">{c.name}</span>
           {last !== null && <span className="text-sm font-bold" style={{ color: WATER_INK }}>{agoKo(now - last)}</span>}
         </span>
         <span className="text-[13px] text-sub">{last === null ? "아직 기록이 없어요" : when(last)}</span>
-        {snoozed && <span className="text-[13px] text-lavInk">{keyKo(c.snooze!)}요일 {c.time}에 다시 알림</span>}
       </button>
       {snoozed && <button onClick={() => change([c.id], unsnooze)} className="min-h-11 shrink-0 px-1.5 text-xs text-sub underline underline-offset-2">취소</button>}
       {due && <button onClick={() => change([c.id], (x) => snoozeToTomorrow(x, today))} className="h-10 shrink-0 rounded-[10px] border border-line px-2.5 text-[13px]">내일 다시</button>}
       <button onClick={onWater} className={`h-10 shrink-0 rounded-[10px] px-2.5 text-[13px] font-bold ${due ? "text-[#24425C]" : "border border-line"}`} style={due ? { background: WATER } : undefined}>물 줬어요</button>
+      </div>
+      <button onClick={onOpen} tabIndex={-1} aria-hidden className="block w-full px-4 pb-3 pt-1"><Cycle c={c} today={today} /></button>
     </div>
+  );
+}
+
+/** 주기 막대: 하루 한 칸. 물 준 날부터 하루에 하나씩 차고, 꽉 차면(물 줄 때) 복숭아색. 기록이 없으면 빈 막대 */
+function Cycle({ c, today }: { c: CareItem; today: string }) {
+  const every = plantEvery(c);
+  const days = daysSince(c, today);
+  const left = days === null ? null : every - days;
+  const full = left !== null && left <= 0;
+  const color = full ? "#F4B39A" : WATER;
+  const label = c.snooze && c.snooze > today ? "내일 다시" : left === null ? everyKo(every) : left > 0 ? `${left}일 남음` : left === 0 ? "오늘" : `${-left}일 지남`;
+  return (
+    <span className="flex items-center gap-2.5">
+      {every <= 31 ? (
+        <span className={`flex h-2 flex-1 overflow-hidden rounded-full ${every > 14 ? "gap-px" : "gap-[3px]"}`}>
+          {Array.from({ length: every }, (_, i) => <span key={i} className="flex-1" style={{ background: i < (days ?? 0) ? color : "#EDEAE3" }} />)}
+        </span>
+      ) : (
+        <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#EDEAE3]">
+          <span className="block h-full" style={{ width: `${Math.min(1, (days ?? 0) / every) * 100}%`, background: color }} />
+        </span>
+      )}
+      <span className={`w-14 shrink-0 text-right text-xs ${full ? "font-bold text-accent" : "text-sub"}`}>{label}</span>
+    </span>
   );
 }
 
@@ -224,6 +250,8 @@ export function PlantDetail({ c, onClose, onEdit, onWater }: { c: CareItem; onCl
         <button onClick={() => onWater({ ids: [c.id] })} className="h-11 shrink-0 rounded-[12px] px-4 text-sm font-bold text-[#24425C]" style={{ background: WATER }}>물 줬어요</button>
       </div>
 
+      <Cycle c={c} today={today} />
+
       <Card className="p-3">
         <div className="mb-1 flex items-center justify-between">
           <span className="pl-1 text-[15px] font-bold">{month.y}년 {month.m + 1}월</span>
@@ -262,32 +290,19 @@ export function PlantDetail({ c, onClose, onEdit, onWater }: { c: CareItem; onCl
   );
 }
 
-// ── 물 주는 날 ──
+// ── 물 주는 주기 ──
 
-/** 요일 또는 며칠마다 + 알림 시각 (식물 추가 · 고치기와 물 주는 날 정하기가 같이 써요) */
+/** 주기 + 알림 시각 (식물 추가 · 고치기) */
 export function RuleFields({ value, onChange }: { value: PlantRule; onChange: (r: PlantRule) => void }) {
-  const days = value.days ?? [];
   const h = Number(value.time.slice(0, 2));
   const m = Number(value.time.slice(3));
   return (
     <>
-      <Field label="물 주는 날">
-        <Seg label="물 주는 날" value={value.every ? "every" : "days"} options={[{ id: "days", label: "요일" }, { id: "every", label: "며칠마다" }]} onChange={(v) => onChange({ ...value, every: v === "every" ? value.every ?? 7 : undefined })} />
-        {value.every ? (
-          <WheelBox>
-            <Wheel label="며칠마다" items={EVERY} index={value.every - 1} onChange={(i) => onChange({ ...value, every: i + 1 })} />
-            <span className="relative flex items-center text-lg font-bold">마다</span>
-          </WheelBox>
-        ) : (
-          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="물 주는 요일">
-            {DOW_KO.map((d, i) => {
-              const on = days.includes(i);
-              return (
-                <button key={d} aria-pressed={on} onClick={() => onChange({ ...value, days: on ? days.filter((x) => x !== i) : [...days, i] })} className={`h-11 rounded-[10px] bg-white text-sm ${on ? "border-2 border-lavStrong font-bold" : "border border-line text-sub"}`}>{d}</button>
-              );
-            })}
-          </div>
-        )}
+      <Field label="물 주는 주기">
+        <WheelBox>
+          <Wheel label="며칠마다" items={EVERY} index={value.every - 1} onChange={(i) => onChange({ ...value, every: i + 1 })} />
+          <span className="relative flex items-center text-lg font-bold">마다</span>
+        </WheelBox>
       </Field>
       <Field label="알림 시각">
         <WheelBox>
@@ -304,21 +319,59 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="flex flex-col gap-2"><div className="text-sm font-medium">{label}</div>{children}</div>;
 }
 
-/** 물 주는 날 정하기: 고른 식물에 한꺼번에. 처음엔 가장 많이 쓰는 규칙의 식물만 골라둬요 (따로 정한 식물을 모르고 덮지 않게) */
+const cover = "absolute inset-0 h-full w-full min-w-0 cursor-pointer appearance-none opacity-0";
+const pickBox = "relative flex h-10 items-center justify-center rounded-[10px] border border-line text-sm font-medium";
+
+/** 한 줄: 이름 · 며칠마다 · 알림 시각. 글자는 직접 쓰고 투명한 select · time 칸이 덮어서 누르면 아이폰 고르기가 떠요 */
+function RuleRow({ name, every, time, onEvery, onTime }: { name: string; every: number | null; time: string | null; onEvery: (n: number) => void; onTime: (t: string) => void }) {
+  return (
+    <div className="flex min-h-[58px] items-center gap-2 px-4">
+      <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{name}</span>
+      <span className={`${pickBox} w-[84px]`}>
+        {every ? everyKo(every) : "달라요"}
+        <select aria-label={`${name} 주기`} value={every ?? ""} onChange={(e) => onEvery(Number(e.target.value))} className={cover}>
+          {!every && <option value="" disabled>달라요</option>}
+          {EVERY.map((_, i) => <option key={i} value={i + 1}>{everyKo(i + 1)}</option>)}
+        </select>
+      </span>
+      <span className={`${pickBox} w-[72px]`}>
+        {time ?? "달라요"}
+        <input
+          type="time"
+          aria-label={`${name} 알림 시각`}
+          value={time ?? ""}
+          onChange={(e) => { if (isTime(e.target.value)) onTime(e.target.value); }}
+          onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* 아이폰은 저절로 열려요 */ } }}
+          className={cover}
+        />
+      </span>
+    </div>
+  );
+}
+
+/** 식물마다 물 주는 주기 정하기. 맨 위 "모두"는 한꺼번에. 저장을 눌러야 바뀌어요 */
 export function RuleSheet({ plants, onClose }: { plants: CareItem[]; onClose: () => void }) {
-  const [rule, setValue] = useState<PlantRule>(() => commonRule(plants));
-  const [ids, setIds] = useState(() => { const r = plantRule(commonRule(plants)); return plants.filter((c) => plantRule(c) === r).map((c) => c.id); });
-  const problem = !ids.length ? "식물을 골라주세요" : !rule.every && !rule.days?.length ? "물 주는 요일을 골라주세요" : !isTime(rule.time) ? "시각을 골라주세요" : "";
+  const [rules, setRules] = useState<Record<string, PlantRule>>(() => Object.fromEntries(plants.map((c) => [c.id, ruleOf(c)])));
+  const patch = (ids: string[], p: Partial<PlantRule>) => setRules((r) => ({ ...r, ...Object.fromEntries(ids.filter((id) => r[id]).map((id) => [id, { ...r[id], ...p }])) }));
+  const all = plants.map((c) => c.id);
+  const list = Object.values(rules);
+  const same = <K extends keyof PlantRule>(k: K): PlantRule[K] | null => (list.every((r) => r[k] === list[0][k]) ? list[0][k] : null);
   const save = () => {
-    if (problem) return;
-    change(ids, (x) => setRule(x, rule));
+    // 바꾼 식물만 (안 바꾼 건 다시 올리지 않게)
+    setCare((cs) => cs.map((x) => { const r = rules[x.id]; const was = ruleOf(x); return r && (r.every !== was.every || r.time !== was.time) ? setRule(x, r) : x; }));
     onClose();
   };
   return (
-    <Sheet title="물 주는 날 정하기" heading="물 주는 날" onClose={onClose}>
-      <Field label="식물"><PlantChips plants={plants} ids={ids} all={ids.length === plants.length} onChange={setIds} /></Field>
-      <RuleFields value={rule} onChange={setValue} />
-      <button onClick={save} disabled={!!problem} className="mb-2 mt-auto min-h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">{problem || `${plantRule(rule)} 저장`}</button>
+    <Sheet title="물 주는 주기" heading="물 주는 주기" onClose={onClose} right={<button onClick={save} className="min-h-11 pl-4 text-[15px] font-bold text-accent">저장</button>}>
+      {plants.length > 1 && (
+        <Card className="overflow-hidden"><RuleRow name="모두" every={same("every")} time={same("time")} onEvery={(every) => patch(all, { every })} onTime={(time) => patch(all, { time })} /></Card>
+      )}
+      <Card className="divide-y divide-[#EFECE5] overflow-hidden">
+        {plants.map((c) => rules[c.id] && (
+          <RuleRow key={c.id} name={c.name} {...rules[c.id]} onEvery={(every) => patch([c.id], { every })} onTime={(time) => patch([c.id], { time })} />
+        ))}
+      </Card>
+      <button onClick={save} className="mb-2 mt-auto min-h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
     </Sheet>
   );
 }

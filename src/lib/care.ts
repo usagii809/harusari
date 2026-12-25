@@ -69,20 +69,23 @@ export function pillCount(list: CareItem[], key: string): { done: number; total:
   return { done, total };
 }
 
-export const weekdayOf = (key: string) => new Date(parseKey(key)).getDay();
+/** 식물 주기: 며칠마다. 주기를 정하기 전(요일로 정하던 때) 항목은 7 ÷ 요일 수로 읽어요 (매주 한 번 = 7일) */
+export const plantEvery = (it: Pick<CareItem, "every" | "days">) => it.every ?? Math.max(1, Math.round(7 / Math.max(1, it.days?.length ?? 0)));
+
+/** 마지막으로 물 준 날부터 며칠 지났는지 (날짜로 세요). 기록이 없으면 null */
+export function daysSince(it: CareItem, key: string): number | null {
+  const last = lastDone(it);
+  return last === null ? null : Math.max(0, diffDays(keyOf(last), key));
+}
 
 /**
- * 식물: 그날 물 줄 차례인지 (물을 줬는지와 상관없이).
- * "내일 다시"(snooze)가 오늘이나 그 뒤면 그날만 차례예요. 그 전까지 원래 알림은 쉬어요 (일요일 아침에 미리 미뤄둔 경우).
- * snooze가 지나버렸으면 원래 규칙대로: every(며칠마다)가 있으면 마지막으로 물 준 날부터 세고(줄 때까지 매일 차례), 없으면 요일대로.
+ * 식물: 그날 물 줄 차례인지. 마지막으로 물 준 날부터 주기만큼 지났으면(막대가 꽉 차면) 줄 때까지 매일 차례예요.
+ * "내일 다시"(snooze)가 오늘이나 그 뒤면 그날만 차례예요. 기록이 없으면 차례로 봐요.
  */
 export function plantDueOn(it: CareItem, key: string): boolean {
   if (it.snooze && it.snooze >= key) return it.snooze === key;
-  if (it.every) {
-    const last = lastDone(it);
-    return last === null || diffDays(keyOf(last), key) >= it.every;
-  }
-  return (it.days ?? []).includes(weekdayOf(key));
+  const days = daysSince(it, key);
+  return days === null || days >= plantEvery(it);
 }
 
 /** 오늘 챙겨야 하는데 아직 안 한 식물인지 */
@@ -135,33 +138,18 @@ export function sortCare(list: CareItem[]): CareItem[] {
   );
 }
 
-/** "매주 일요일 13:00" · "매주 일 · 수 13:00" · "10일마다 13:00" · "요일을 골라주세요" */
-export function plantRule(it: PlantRule): string {
-  if (it.every) return it.every === 1 ? `매일 ${it.time}` : `${it.every}일마다 ${it.time}`;
-  const days = [...(it.days ?? [])].sort((a, b) => a - b);
-  if (!days.length) return "요일을 골라주세요";
-  if (days.length === 7) return `매일 ${it.time}`;
-  return days.length === 1 ? `매주 ${DOW_KO[days[0]]}요일 ${it.time}` : `매주 ${days.map((d) => DOW_KO[d]).join(" · ")} ${it.time}`;
-}
+/** "7일마다" · "매일" */
+export const everyKo = (n: number) => (n === 1 ? "매일" : `${n}일마다`);
 
-/** 물 주는 날 규칙만 (요일 또는 며칠마다 + 알림 시각) */
-export type PlantRule = Pick<CareItem, "days" | "every" | "time">;
-
-/** 규칙 바꾸기. 며칠마다로 바꿔도 요일은 남겨둬요 (다시 돌아올 때) */
-export function setRule(it: CareItem, r: PlantRule): CareItem {
-  const next: CareItem = { ...it, time: r.time, days: [...(r.days ?? [])].sort((a, b) => a - b) };
-  if (r.every) next.every = r.every;
-  else delete next.every;
-  return next;
+/** 물 주는 주기 + 알림 시각 */
+export interface PlantRule {
+  every: number;
+  time: string;
 }
-
-/** 식물들이 가장 많이 쓰는 규칙 (새 식물 · 한꺼번에 바꾸기의 기본값). 식물이 없으면 일요일 13:00 */
-export function commonRule(plants: CareItem[]): PlantRule {
-  const n = new Map<string, number>();
-  for (const p of plants) n.set(plantRule(p), (n.get(plantRule(p)) ?? 0) + 1);
-  const best = plants.reduce<CareItem | null>((a, b) => (a && n.get(plantRule(a))! >= n.get(plantRule(b))! ? a : b), null);
-  return best ? { days: best.days, every: best.every, time: best.time } : { days: [0], time: "13:00" };
-}
+export const ruleOf = (it: CareItem): PlantRule => ({ every: plantEvery(it), time: it.time });
+export const setRule = (it: CareItem, r: PlantRule): CareItem => ({ ...it, every: r.every, time: r.time });
+/** "7일마다 13:00" */
+export const plantRule = (it: CareItem) => `${everyKo(plantEvery(it))} ${it.time}`;
 
 /** 새 id: k(항목) · p(영양제 하나) + 무작위 6자 */
 export function newCareId(used: Iterable<string>, prefix = "k"): string {
@@ -185,7 +173,7 @@ export const STARTER_CARE: CareItem[] = [
     kind: "plant",
     name,
     time: "13:00",
-    days: [0],
+    every: 7,
     done: [],
     order: i
   }))

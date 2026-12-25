@@ -341,13 +341,14 @@ describe("챙기기", () => {
     expect(pushes).toHaveLength(1);
   });
 
-  it("식물: 일요일 13시에 물 안 준 식물만 한 알림으로", async () => {
+  it("식물: 주기가 찬 식물만 한 알림으로", async () => {
     const { dev, env } = await setup();
     db.care = [
       plant("p1", "팔팔이"),
       plant("p2", "보람이", { order: 1, done: [at("2026-12-20", "09:00")] }),
       plant("p3", "바질", { order: 2 }),
-      plant("p4", "막내", { order: 3, days: [3] })
+      plant("p4", "막내", { order: 3, every: 10, done: [at("2026-12-13", "13:00")] }),
+      plant("p5", "투투", { order: 4, days: [0], done: [at("2026-12-14", "13:00")] }) // 옛 요일 항목 = 7일마다
     ];
     await tick(env, at("2026-12-20", "13:00")); // 일요일
     const msgs = await Promise.all(pushes.map((p) => open(dev, p.body)));
@@ -355,13 +356,13 @@ describe("챙기기", () => {
     expect(n).toEqual({ title: "식물 물 줄 시간이에요", body: "팔팔이 · 바질. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요", tag: "care-plant", url: "./?care=plant" });
   });
 
-  it("식물: 5개 넘으면 \"외 n개\" · 다른 요일엔 안 울려요", async () => {
+  it("식물: 5개 넘으면 \"외 n개\" · 주기가 안 찼으면 안 울려요", async () => {
     const { dev, env } = await setup();
-    db.care = ["팔팔이", "보람이", "바질", "막내", "투투", "박쥐", "플로리다"].map((name, i) => plant(`p${i}`, name, { order: i }));
+    db.care = ["팔팔이", "보람이", "바질", "막내", "투투", "박쥐", "플로리다"].map((name, i) => plant(`p${i}`, name, { order: i, done: [at("2026-12-20", "13:00")] }));
     await tick(env, at("2026-12-21", "13:00")); // 월요일 (정각 알림만)
     expect((await Promise.all(pushes.map((p) => open(dev, p.body)))).some((m) => m.tag === "care-plant")).toBe(false);
     pushes = [];
-    await tick(env, at("2026-12-20", "13:00"));
+    await tick(env, at("2026-12-27", "13:00"));
     const n = (await Promise.all(pushes.map((p) => open(dev, p.body)))).find((m) => m.tag === "care-plant");
     expect(n.body).toBe("팔팔이 · 보람이 · 바질 외 4개. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요");
   });
@@ -384,7 +385,7 @@ describe("챙기기", () => {
       await tick(env, at(key, "13:00"));
       return (await Promise.all(pushes.map((p) => open(dev, p.body)))).some((m) => m.tag === "care-plant");
     };
-    expect(await rang("2026-12-20")).toBe(false); // 일요일이어도 요일은 안 봐요
+    expect(await rang("2026-12-20")).toBe(false); // 하루 지남
     expect(await rang("2026-12-22")).toBe(true);
     expect(await rang("2026-12-23")).toBe(true);
   });

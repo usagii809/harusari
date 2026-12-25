@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ateOn,
-  commonRule,
   eatAll,
   newCareId,
   pillCount,
   pillsOf,
   setPills,
+  ruleOf,
   setRule,
   sortCare,
   STARTER_CARE,
@@ -104,7 +104,7 @@ function Empty({ onAdd }: { onAdd: (type: CareItem["kind"]) => void }) {
     <Card className="flex flex-col gap-3 p-5">
       <p className="text-[15px] font-bold">아직 챙길 게 없어요</p>
       <p className="text-[13px] leading-relaxed text-sub">
-        영양제 08:40 · 13:00 · 20:30, 식물 7개(팔팔이 · 보람이 · 바질 · 막내 · 투투 · 박쥐 · 플로리다, 매주 일요일 13:00)를 한 번에 넣을 수 있어요.
+        영양제 08:40 · 13:00 · 20:30, 식물 7개(팔팔이 · 보람이 · 바질 · 막내 · 투투 · 박쥐 · 플로리다, 7일마다 13:00)를 한 번에 넣을 수 있어요.
       </p>
       <button onClick={fill} className="h-12 rounded-[14px] bg-peach text-[15px] font-bold text-peachInk">이대로 넣기</button>
       <div className="grid grid-cols-2 gap-2">
@@ -187,14 +187,14 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
   const isPill = type === "pill";
   const [name, setName] = useState(item?.name ?? "");
   const [pillTime, setPillTime] = useState(item?.time ?? "08:40");
-  const [rule, setRuleValue] = useState<PlantRule>(() => item ?? commonRule(care.filter((c) => c.kind === "plant")));
+  const [rule, setRuleValue] = useState<PlantRule>(() => (item ? ruleOf(item) : { every: 7, time: "13:00" }));
   const time = isPill ? pillTime : rule.time;
   const [pills, setPillRows] = useState<Pill[]>(() => (isPill ? (item ? pillsOf(item) : [{ id: newCareId([], "p"), name: "" }]) : []));
   const [focusPill, setFocusPill] = useState<string | null>(null);
 
   const named = pills.map((p) => ({ id: p.id, name: p.name.trim() })).filter((p) => p.name);
 
-  const problem = !name.trim() ? (isPill ? "이름을 적어주세요" : "식물 이름을 적어주세요") : !isTime(time) ? "시각을 골라주세요" : !isPill && !rule.every && !rule.days?.length ? "물 주는 요일을 골라주세요" : isPill && !named.length ? "영양제를 추가해주세요" : "";
+  const problem = !name.trim() ? (isPill ? "이름을 적어주세요" : "식물 이름을 적어주세요") : !isTime(time) ? "시각을 골라주세요" : isPill && !named.length ? "영양제를 추가해주세요" : "";
 
   const addPill = () => {
     const id = newCareId(pills.map((p) => p.id), "p");
