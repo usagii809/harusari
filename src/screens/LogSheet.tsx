@@ -402,7 +402,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   const patch = (p: Partial<Sel>) => setSel((s) => (s ? { ...s, ...p } : s));
   const pickCat = (id: string) =>
-    setSel((s) => (s ? { ...s, cat: id, sub: s.cat === id ? s.sub : "", memo: !s.cat || s.cat === id || s.editId ? s.memo : "" } : s));
+    setSel((s) => (s ? { ...s, cat: id, sub: s.cat === id ? s.sub : "" } : s));
 
   /** 저장 · 지우기가 끝나면 창을 닫고 오늘 화면에서 한마디 알려줘요 (v0.10.58, 탱이 #19) */
   const finish = (msg: string) => onClose(msg);

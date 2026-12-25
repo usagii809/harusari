@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v0.16.101",
+    date: "12/25",
+    time: "23:04",
+    title: "비고 유지",
+    items: [{ tag: "수정", text: "분류를 바꿔도 적어둔 비고가 지워지지 않아요" }],
+  },
+  {
     version: "v0.16.100",
     date: "12/25",
     time: "13:08",
