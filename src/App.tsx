@@ -30,8 +30,8 @@ const savedView = (): TodayView => {
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "오늘" },
   { id: "schedule", label: "일정" },
-  { id: "life", label: "인생" },
   { id: "review", label: "돌아보기" },
+  { id: "life", label: "인생" },
   { id: "me", label: "나" }
 ];
 

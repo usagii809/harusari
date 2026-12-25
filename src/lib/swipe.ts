@@ -8,8 +8,8 @@ export const STOPS: Stop[] = [
   { tab: "today", view: "list" },
   { tab: "today", view: "ring" },
   { tab: "schedule" },
-  { tab: "life" },
   { tab: "review" },
+  { tab: "life" },
   { tab: "me" }
 ];
 

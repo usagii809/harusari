@@ -5,15 +5,15 @@ describe("밀어서 넘기기", () => {
   it("오늘은 목록 → 원형 → 일정 순서로 넘어가요", () => {
     expect(nextStop("today", "list", 1)).toEqual({ tab: "today", view: "ring" });
     expect(nextStop("today", "ring", 1)).toEqual({ tab: "schedule" });
-    expect(nextStop("schedule", "list", 1)).toEqual({ tab: "life" });
-    expect(nextStop("life", "list", 1)).toEqual({ tab: "review" });
+    expect(nextStop("schedule", "list", 1)).toEqual({ tab: "review" });
+    expect(nextStop("review", "list", 1)).toEqual({ tab: "life" });
     expect(nextStop("schedule", "list", -1)).toEqual({ tab: "today", view: "ring" });
     expect(nextStop("today", "ring", -1)).toEqual({ tab: "today", view: "list" });
   });
   it("양 끝에서는 안 넘어가요", () => {
     expect(nextStop("today", "list", -1)).toBeNull();
     expect(nextStop("me", "list", 1)).toBeNull();
-    expect(nextStop("me", "ring", -1)).toEqual({ tab: "review" });
+    expect(nextStop("me", "ring", -1)).toEqual({ tab: "life" });
   });
   it("비스듬한 스크롤은 위아래로 봐요", () => {
     expect(axisOf(5, 5)).toBeNull();
