@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { BED, SLEEP, dropBed, catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, place, replaceDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
-import { HOUR, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, startOfDay } from "../lib/time";
+import { HOUR, MIN, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, startOfDay } from "../lib/time";
 import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
 import { canDrag, cutForPlan, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
-import { CatGrid, Colon, SubChips, TimeButton, WheelBox } from "../ui/entry";
+import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
 import { Card, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
@@ -16,6 +16,7 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 // - 위: 하루 세로 타임라인 (10분 눈금). 빈 곳을 끌어 고르기 · 빈 시간 한 번 누르면 통째로 · 고른 칸 위아래 손잡이로 늘이고 줄이기
 //   끄는 동안 왼쪽에 시작 · 끝 시각표가 같이 움직여요
 // - 아래: 시작 · 끝 버튼 → 휠로 정확히 (타임라인과 같이 바뀌어요) → 분류 → 세부 → 비고 칩 → 저장
+//   휠 위에 −1시간 · −5분 · +5분 · +1시간 버튼 (v1.19.106, 탱이: 끌기만으로는 미세하게 맞추기 힘들어서)
 // - 비고 칸 · 평가는 분류를 고르기 전에도 늘 보여요 (v0.9.49 · v0.9.50 · v0.14.95, 탱이)
 // - 이미 적은 기록 위로는 끌 수 없어요 (v0.7.30). 고칠 땐 그 기록을 눌러서. 예전엔 새 칸이 이겨서 겹친 기록이 잘려 나갔어요
 // - 오른쪽 위에도 "저장" 버튼 (v0.10.70, 탱이: 다른 앱처럼 오른쪽 위를 습관적으로 눌러서). 분류를 고르기 전엔 흐리게
@@ -96,13 +97,26 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const winLimit = de;
   const selEnd = sel ? (sel.end ?? Math.max(sel.start + STEP, Math.min(floorStep(now), de))) : 0;
 
-  // 휠로 타임라인 밖까지 옮기면 보이는 범위를 넓혀요
+  // 휠 · 버튼으로 타임라인 밖까지 옮기면 보이는 범위를 넓혀요.
+  // 위쪽이 길어진 만큼 화면도 같이 내려서, 연달아 누르던 버튼이 손가락 밑에서 밀려나지 않게 해요 (v1.19.106)
+  const picker = useRef<HTMLDivElement>(null);
+  const keepTop = useRef<number | null>(null);
   useEffect(() => {
     if (!sel) return;
     const s = Math.max(ds, floorHour(sel.start));
     const e = Math.min(de, ceilHour(selEnd));
-    if (s < win[0] || e > win[1]) setWin(([a, b]) => [Math.min(a, s), Math.max(b, e)]);
+    if (s < win[0] || e > win[1]) {
+      keepTop.current = picker.current?.getBoundingClientRect().top ?? null;
+      setWin(([a, b]) => [Math.min(a, s), Math.max(b, e)]);
+    }
   }, [sel, selEnd, ds, de, win]);
+  useLayoutEffect(() => {
+    const el = picker.current;
+    const before = keepTop.current;
+    keepTop.current = null;
+    const box = el?.closest<HTMLElement>('[role="dialog"]');
+    if (el && box && before !== null) box.scrollTop += el.getBoundingClientRect().top - before;
+  }, [win]);
 
   // 그날 보여줄 칸 · 빈 시간 (고치는 중인 기록은 빼고 그 자리에 고른 칸을 그려요)
   const others = useMemo(() => blocks.filter((b) => b.id !== sel?.editId), [blocks, sel?.editId]);
@@ -388,6 +402,20 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const toVal = (h: number, m: number) => (h >= 24 ? de : ds + h * HOUR + m * STEP);
   const setVal = (v: number) => (wheel === "end" ? setEnd(v) : setStart(v));
 
+  // ---- −1시간 · −5분 · +5분 · +1시간 (v1.19.106) ----
+  /** 딱 그만큼 옮길 수 있을 때만 새 시각, 아니면 null (다른 기록에 걸리거나 시작 · 끝이 뒤바뀌면) */
+  const nudged = (min: number): number | null => {
+    if (!sel) return null;
+    const v = wheelVal + min * MIN;
+    const [lo, hi] = room(sel.start) ?? [ds, recEnd];
+    if (wheel === "end") {
+      const ok = v >= sel.start + STEP && v <= hi && forceCross({ ...sel, end: v }).end === v;
+      return ok ? v : null;
+    }
+    const last = sel.end === null ? Math.max(sel.start, floorStep(now)) : sel.end - STEP;
+    return v >= lo && v <= last ? v : null;
+  };
+
   // ---- 분류 · 세부 · 비고 ----
   const cats = useMemo(() => frequentCats(blocks, now, visibleCats().map((c) => c.id)), [blocks, now, catList0]);
   const subs = sel ? subsOf(sel.cat, sel.sub) : [];
@@ -601,6 +629,15 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           </div>
 
           {wheel && (
+            <div ref={picker} className="flex flex-col gap-2.5">
+            <NudgeRow
+              label={wheel === "end" ? "끝" : "시작"}
+              can={(min) => nudged(min) !== null}
+              onNudge={(min) => {
+                const v = nudged(min);
+                if (v !== null) setVal(v);
+              }}
+            />
             <WheelBox>
               <Wheel
                 label={wheel === "end" ? "끝 시" : "시작 시"}
@@ -616,6 +653,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 onChange={(m) => setVal(toVal(H, m))}
               />
             </WheelBox>
+            </div>
           )}
 
           <CatGrid ids={cats} value={sel.cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />

@@ -5,7 +5,7 @@ import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey, startedAfterEdit
 import { setPlans, useData, useNow } from "../lib/store";
 import { dateShort } from "../lib/time";
 import type { Plan, Repeat } from "../lib/types";
-import { CatGrid, Colon, SubChips, TimeButton, WheelBox } from "../ui/entry";
+import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
 import { Card, Sheet, Switch } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { Wheel } from "../ui/Wheel";
@@ -86,6 +86,17 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   const setWheelMin = (v: number) => {
     if (wheel === "end") setMinutes((v - startMin + DAY_MIN) % DAY_MIN || DAY_MIN);
     else setTime(`${pad(Math.floor(v / 60))}:${pad(v % 60)}`);
+  };
+
+  /** 버튼으로 옮길 수 있는지: 시작은 그날 안, 끝은 5분 ~ 24시간 (v1.19.106) */
+  const canNudge = (min: number) => {
+    const v = (wheel === "end" ? minutes : startMin) + min;
+    return wheel === "end" ? v >= 5 && v <= DAY_MIN : v >= 0 && v < DAY_MIN;
+  };
+  const nudge = (min: number) => {
+    if (!canNudge(min)) return;
+    if (wheel === "end") setMinutes(minutes + min);
+    else setWheelMin(startMin + min);
   };
 
   // 분류: 자주 쓰는 순서로 7개 + 더 보기 (빠른 입력과 같게). 숨긴 분류도 골라져 있으면 보여요
@@ -196,6 +207,7 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
             </div>
             {wheel && (
               <>
+                <NudgeRow label={wheel === "end" ? "끝" : "시작"} can={canNudge} onNudge={nudge} />
                 <WheelBox key={wheel}>
                   <Wheel label={wheel === "end" ? "끝 시" : "시작 시"} items={HOURS} index={Math.floor(wheelMin / 60)} onChange={(h) => setWheelMin(h * 60 + (wheelMin % 60))} />
                   <Colon />

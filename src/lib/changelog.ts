@@ -14,6 +14,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.19.106",
+    date: "12/26",
+    time: "08:01",
+    title: "시간 미세 조절 버튼",
+    items: [
+      { tag: "신규", text: "시작이나 끝을 누르면 −1시간 · −5분 · +5분 · +1시간 버튼이 보여요. 일정에서도 돼요" }
+    ],
+  },
+  {
     version: "v1.18.105",
     date: "12/25",
     time: "23:44",

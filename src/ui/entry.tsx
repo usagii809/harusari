@@ -20,6 +20,25 @@ export function TimeButton({ label, value, on, onClick }: { label: string; value
   );
 }
 
+const NUDGES = [[-60, "−1시간"], [-5, "−5분"], [5, "+5분"], [60, "+1시간"]] as const;
+/** 고른 시각(시작 · 끝)을 조금씩 옮기는 버튼 한 줄 (v1.19.106). 갈 수 없는 만큼은 흐리게 */
+export function NudgeRow({ label, can, onNudge }: { label: string; can: (min: number) => boolean; onNudge: (min: number) => void }) {
+  return (
+    <div role="group" aria-label={`${label} 시각 옮기기`} className="grid grid-cols-4 gap-1.5">
+      {NUDGES.map(([min, text]) => (
+        <button
+          key={min}
+          disabled={!can(min)}
+          onClick={() => onNudge(min)}
+          className="h-11 touch-manipulation whitespace-nowrap rounded-[10px] bg-lav text-[14px] font-bold text-lavInk active:bg-lavLine disabled:opacity-40"
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** 휠을 담는 곳 (가운데 고른 줄 표시) */
 export function WheelBox({ children }: { children: ReactNode }) {
   return (
