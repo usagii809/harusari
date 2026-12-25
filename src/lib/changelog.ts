@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.16.103",
+    date: "12/25",
+    time: "23:10",
+    title: "일요일부터 시작하는 달력",
+    items: [{ tag: "변경", text: "일정 달력이 일요일부터 시작해요" }],
+  },
+  {
     version: "v1.16.102",
     date: "12/25",
     time: "23:08",

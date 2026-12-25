@@ -223,10 +223,10 @@ export function monthMarks(plans: Plan[], keys: string[]): Map<string, { allDay:
   return m;
 }
 
-/** 달력 칸: 그 달 1일이 들어간 주 월요일부터 6주 (42칸) */
+/** 달력 칸: 그 달 1일이 들어간 주 일요일부터 6주 (42칸) */
 export function monthGrid(year: number, month: number): string[] {
   const first = new Date(year, month, 1);
-  const dow = (first.getDay() + 6) % 7; // 월=0
+  const dow = first.getDay(); // 일=0
   const start = keyOf(new Date(year, month, 1 - dow).getTime());
   return Array.from({ length: 42 }, (_, i) => addKey(start, i));
 }

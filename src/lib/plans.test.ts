@@ -19,11 +19,11 @@ describe("날짜 문자열", () => {
     expect(isKey("2028-02-29")).toBe(true);
     expect(isKey("2026-1-5")).toBe(false);
   });
-  it("달력은 월요일부터 42칸", () => {
+  it("달력은 일요일부터 42칸", () => {
     const g = monthGrid(2026, 11); // 2026년 12월 (1일이 화요일)
     expect(g).toHaveLength(42);
-    expect(g[0]).toBe("2026-11-30");
-    expect(g[1]).toBe("2026-12-01");
+    expect(g[0]).toBe("2026-11-29");
+    expect(g[2]).toBe("2026-12-01");
   });
 });
 

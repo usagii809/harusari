@@ -6,7 +6,7 @@ import { useData, useNow } from "../lib/store";
 import { Card } from "../ui/parts";
 import PlanSheet, { type PlanTarget } from "./PlanSheet";
 
-const DOWS = ["월", "화", "수", "목", "금", "토", "일"];
+const DOWS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 종일 띠: 하루짜리는 크림, 여러 날짜리는 라벤더 */
 export function AllDayBand({ o, dayKey, onClick, compact }: { o: Occ; dayKey: string; onClick?: () => void; compact?: boolean }) {
