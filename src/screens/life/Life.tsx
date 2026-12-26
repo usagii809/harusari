@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ageIn, byFrom, eraAt, eraEnd, LAST_AGE, monthOf, whenLabel, within, yearAt, yearOf } from "../../lib/life";
-import { useLife } from "../../lib/store";
+import { update, useLife } from "../../lib/store";
 import { Mark } from "./EntryRow";
 import { Card, tint } from "../../ui/parts";
 import type { LifeNav } from "./LifeLayers";
@@ -39,7 +39,16 @@ export default function Life({ picked: chosen, onPick, onNav }: { picked: number
           <h1 className="text-[26px] font-bold tracking-tight">인생</h1>
           <button onClick={flip} aria-label={byYear ? "칸을 나이로 보기" : "칸을 연도로 보기"} className="min-h-11 text-sm text-sub">{byYear ? "연도" : "나이"} ⇄</button>
         </div>
-        <AddButton onClick={() => onNav({ entry: { date: String(picked) } })} />
+        <div className="flex items-center gap-2">
+          {/* 태어난 해: 거의 안 바꿔서 인생 탭 구석에 작게 (v1.19.107) */}
+          <label className="relative flex min-h-11 items-center text-[13px] text-sub">
+            <span>{birth}년생 ›</span>
+            <select aria-label="태어난 해" value={birth} onChange={(e) => { const v = Number(e.target.value); update((d) => ({ ...d, birth: v })); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+              {Array.from({ length: 100 }, (_, i) => thisYear - i).map((y) => <option key={y} value={y}>{y}년</option>)}
+            </select>
+          </label>
+          <AddButton onClick={() => onNav({ entry: { date: String(picked) } })} />
+        </div>
       </div>
 
       <div className="grid grid-cols-10 gap-1" role="group" aria-label="1살부터 100살까지">

@@ -4,10 +4,10 @@ import { pillCount, plantWaitingOn } from "../lib/care";
 import { visibleCats } from "../lib/categories";
 import { keyOf } from "../lib/plans";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
-import { importJson, update, useData, useLife } from "../lib/store";
+import { importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import type { CareItem } from "../lib/types";
-import { Card, Switch } from "../ui/parts";
+import { Card, Sheet, Switch } from "../ui/parts";
 import Categories from "./Categories";
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -164,7 +164,6 @@ function careSummary(care: CareItem[]): string {
 
 export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpdate }: { onFind: () => void; onNotes: () => void; onCare: () => void; hasNew: boolean; newVersion: string | null; onUpdate: () => void }) {
   const { name, care, photo } = useData();
-  const { birth } = useLife();
   const pic = useRef<HTMLInputElement>(null);
   const [picMenu, setPicMenu] = useState(false);
   const pickPhoto = async (f?: File) => {
@@ -178,7 +177,9 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
     setPicMenu(false);
   };
   const [catsOpen, setCatsOpen] = useState(false);
-  const { email } = useSync();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const sync = useSync();
+  const { email } = sync;
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
   const shown = name || "나";
@@ -232,47 +233,55 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
         </button>
       </Card>
 
-      <SyncCard />
-
-      <NotifyCard />
-
       <Card className="overflow-hidden">
         <div className="px-4 pb-1 pt-3 text-[13px] text-sub">기록</div>
         <button onClick={onFind} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>기록 찾기</span><span className="text-sub">›</span></button>
         <button onClick={() => setCatsOpen(true)} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
           <span>분류 · 세부 관리</span><span className="text-sub">{visibleCats().length}개 ›</span>
         </button>
-        <label className="relative flex min-h-12 items-center justify-between border-t border-[#EFECE5] px-4 text-[15px]">
-          <span>태어난 해</span><span className="text-sub">{birth}년 ›</span>
-          <select aria-label="태어난 해" value={birth} onChange={(e) => { const v = Number(e.target.value); update((d) => ({ ...d, birth: v })); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
-            {Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map((y) => <option key={y} value={y}>{y}년</option>)}
-          </select>
-        </label>
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업</div>
-        <button onClick={downloadBackup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
-        <button onClick={() => file.current?.click()} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>백업 파일 불러오기</span><span className="text-sub">{msg || "›"}</span></button>
-        <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
+        <button onClick={() => setSettingsOpen(true)} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]">
+          <span className="flex items-center gap-2">
+            설정
+            {hasNew && <span className="rounded-md bg-peach px-1.5 py-0.5 text-[11px] font-bold text-peachInk">NEW</span>}
+          </span>
+          <span className="text-sub">{sync.status === "error" ? "동기화 문제 ›" : "›"}</span>
+        </button>
       </Card>
 
-      <Card className="overflow-hidden">
-        {newVersion && (
-          <button onClick={onUpdate} className="flex min-h-[52px] w-full items-center justify-between border-b border-[#EFECE5] bg-cream px-4 text-[15px]">
+      {newVersion && (
+        <Card className="overflow-hidden">
+          <button onClick={onUpdate} className="flex min-h-[52px] w-full items-center justify-between bg-cream px-4 text-[15px]">
             <span className="font-bold">새 버전 {newVersion} 받기</span>
             <span className="text-sm text-accent">지금 업데이트 ›</span>
           </button>
-        )}
-        <button onClick={onNotes} className="flex min-h-[52px] w-full items-center justify-between px-4 text-[15px]">
-          <span className="flex items-center gap-2">
-            업데이트 내역
-            {hasNew && <span className="rounded-md bg-peach px-1.5 py-0.5 text-[11px] font-bold text-peachInk">NEW</span>}
-          </span>
-          <span className="text-sub">{__APP_VERSION__} ›</span>
-        </button>
-      </Card>
+        </Card>
+      )}
       {catsOpen && <Categories onClose={() => setCatsOpen(false)} />}
+      {settingsOpen && (
+        <Sheet title="설정" back="뒤로" onClose={() => setSettingsOpen(false)}>
+          <h1 className="text-[26px] font-bold tracking-tight">설정</h1>
+          <NotifyCard />
+          <Card className="overflow-hidden">
+            <div className="px-4 pb-1 pt-3 text-[13px] text-sub">백업</div>
+            <button onClick={downloadBackup} className="flex min-h-12 w-full items-center justify-between border-b border-[#EFECE5] px-4 text-[15px]"><span>백업 파일 내보내기</span><span className="text-sub">›</span></button>
+            <button onClick={() => file.current?.click()} className="flex min-h-12 w-full items-center justify-between px-4 text-[15px]"><span>백업 파일 불러오기</span><span className="text-sub">{msg || "›"}</span></button>
+            <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
+          </Card>
+          <Card className="overflow-hidden">
+            <button onClick={onNotes} className="flex min-h-[52px] w-full items-center justify-between px-4 text-[15px]">
+              <span className="flex items-center gap-2">
+                업데이트 내역
+                {hasNew && <span className="rounded-md bg-peach px-1.5 py-0.5 text-[11px] font-bold text-peachInk">NEW</span>}
+              </span>
+              <span className="text-sub">{__APP_VERSION__} ›</span>
+            </button>
+          </Card>
+          <SyncCard />
+        </Sheet>
+      )}
     </div>
   );
 }

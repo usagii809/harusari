@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.19.107",
+    date: "12/26",
+    time: "15:44",
+    title: "나 화면 정리",
+    items: [
+      { tag: "변경", text: "알림 · 백업 · 업데이트 내역 · 로그아웃은 나 → 설정으로 옮겼어요" },
+      { tag: "변경", text: "태어난 해는 인생 탭 위쪽에서 바꿔요" }
+    ],
+  },
+  {
     version: "v1.19.106",
     date: "12/26",
     time: "08:01",
