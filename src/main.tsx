@@ -4,14 +4,12 @@ import App from "./App";
 import { startSync } from "./lib/syncState";
 import { SW_READY } from "./lib/version";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
-import { Updating } from "./ui/Updating";
 import "./index.css";
 import { registerSW } from "virtual:pwa-register";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary><App /></ErrorBoundary>
-    <Updating />
   </StrictMode>
 );
 

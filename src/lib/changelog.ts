@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.110",
+    date: "12/27",
+    time: "08:46",
+    title: "업데이트 중 카드 다듬기",
+    items: [
+      { tag: "변경", text: "\"업데이트 중이에요\" 카드에 하루살이 아이콘을 보여주고, 뒤는 살짝 흐리게 해요" },
+      { tag: "수정", text: "새 버전을 못 받거나 10초가 지나면 카드를 닫고 그대로 쓸 수 있어요" }
+    ],
+  },
+  {
     version: "v1.20.109",
     date: "12/27",
     time: "08:46",

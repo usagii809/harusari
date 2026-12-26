@@ -8,7 +8,7 @@ import { SAVE_FAILED, update, useData } from "./lib/store";
 import type { LogTarget } from "./lib/logOpen";
 import { type Tab, type TodayView } from "./lib/swipe";
 import { useSync } from "./lib/syncState";
-import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable } from "./lib/version";
+import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable, useUpdating } from "./lib/version";
 import Login, { Splash } from "./screens/Login";
 import Today from "./screens/Today";
 import Schedule from "./screens/Schedule";
@@ -83,6 +83,18 @@ function useAutoSettle() {
   }, [ready, plans]);
 }
 
+/** 새 버전을 받는 동안 (v1.20.110). role="dialog"가 아니어야 새로고침 전 "창이 열려 있나" 확인에 안 걸려요 */
+function Updating() {
+  return (
+    <div className="fixed inset-0 z-[60] flex touch-none items-center justify-center bg-ink/10 backdrop-blur-[2px]">
+      <div role="status" className="flex flex-col items-center gap-3 rounded-2xl bg-white px-8 py-6 shadow-lg">
+        <img src="./favicon.svg" alt="" className="h-14 w-14 rounded-2xl" />
+        <p className="text-[15px] font-bold">업데이트 중이에요</p>
+      </div>
+    </div>
+  );
+}
+
 function Main() {
   const data = useData();
   useAutoSettle();
@@ -145,10 +157,15 @@ function Main() {
 
   // 새 버전: 열 때 · 다시 볼 때 바로 바꿔요. 창이 열려 있거나 글자를 쓰는 중이면 나 탭에 점만 (나 → 새 버전 받기)
   const busy = !!log || notes || find || care !== null || life !== NO_LIFE;
-  const newVersion = useUpdateAvailable(() => {
+  const canReload = () => {
     const el = document.activeElement;
     return !busy && !document.querySelector('[role="dialog"]') && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
-  });
+  };
+  const newVersion = useUpdateAvailable(canReload);
+  const updating = useUpdating();
+  // "새 버전 받기" 중에 알림을 눌러 창이 떠도 새로고침하지 않게, 늘 지금 상태를 봐요
+  const canReloadRef = useRef(canReload);
+  canReloadRef.current = canReload;
   const [toast, setToast] = useState("");
   const toastTimer = useRef(0);
   /** 아래에 잠깐 떴다 사라지는 알림 */
@@ -200,7 +217,7 @@ function Main() {
                 {t === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
                 {t === "life" && <Life picked={lifeYear} onPick={setLifeYear} onNav={setLife} />}
                 {t === "review" && <Review />}
-                {t === "me" && <Me onFind={() => setFind(true)} onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined)} />}
+                {t === "me" && <Me onFind={() => setFind(true)} onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined, false, () => canReloadRef.current())} />}
               </div>
             </div>
           );
@@ -231,6 +248,7 @@ function Main() {
       <LifeLayers nav={life} onNav={setLife} onPick={setLifeYear} flash={flash} />
       {notes && <Notes onClose={() => setNotes(false)} />}
       {care !== null && <Care key={care} focus={care || undefined} onClose={() => setCare(null)} />}
+      {updating && !busy && <Updating />}
     </div>
   );
 }
