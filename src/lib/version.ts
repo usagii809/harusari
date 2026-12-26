@@ -31,11 +31,15 @@ export const isNewer = (server: ServerVersion | null, mine = { version: APP_VERS
 /** 새 서비스 워커가 켜졌어요 (main.tsx가 알려줘요) */
 export const SW_READY = "harusari:sw-ready";
 
+/** 새 버전을 받기 시작했어요 (ui/Updating.tsx가 화면에 띄워요) */
+export const UPDATING = "harusari:updating";
+
 const JUST_UPDATED = "harusari:justUpdated";
 const TRIED = "harusari:autoUpdateTried";
 
 /** 새 서비스 워커를 받아서 켠 뒤 새로고침 (새로고침 뒤에 "업데이트됐어요"를 띄우려고 적어둬요) */
 export async function updateToLatest(to?: string, auto = false) {
+  window.dispatchEvent(new Event(UPDATING));
   if (to) { try { sessionStorage.setItem(JUST_UPDATED, JSON.stringify({ to, auto })); } catch { /* 못 적어도 괜찮아요 */ } }
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
