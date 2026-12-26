@@ -32,6 +32,8 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
         if (off % (2 * STEP) !== 0) return null;
         return <div key={i} className={`absolute inset-x-0 border-t ${off === 0 ? "border-line" : "border-[#F3F0EA]"}`} style={{ top: i * RH }} />;
       })}
+      {/* 여기부터 다음 날 (v1.20) */}
+      {win[1] > de && <div className="absolute inset-x-0 border-t-2 border-lavLine" style={{ top: yOf(de) - 1 }} />}
       {/* 지금 뒤 (연한 보라 바탕) */}
       {isToday && planFrom < win[1] && planFrom < de && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#F9F7FD]" style={{ top: yOf(now) }} />
@@ -69,7 +71,7 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
       })}
       {blocks.filter((b) => Math.max(endOf(b, now), b.until ?? 0) > win[0] && b.start < win[1]).map((b) => {
         // 끝 예정이 있는 지금 하는 일은 그 시각까지 한 칸으로: 지금까지는 진하게, 그 뒤는 연하게 (v0.10)
-        const until = b.end === null && b.until && isToday ? Math.min(de, b.until) : 0;
+        const until = b.end === null && b.until ? b.until : 0;
         const end = Math.max(endOf(b, now), until);
         const h = Math.max(4, yOf(end) - yOf(b.start) - 2);
         const color = cat(b.cat).color;

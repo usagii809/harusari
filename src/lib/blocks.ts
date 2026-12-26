@@ -1,5 +1,5 @@
 import type { Block, Goal } from "./types";
-import { addDays, ceilStep, endOfDay, floorStep, HOUR, roundStep, startOfDay, startOfWeek, STEP } from "./time";
+import { addDays, ceilStep, endOfDay, floorStep, HOUR, NEXT, roundStep, startOfDay, startOfWeek, STEP } from "./time";
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -463,6 +463,19 @@ export function replaceDay(blocks: Block[], id: string, ds: number, de: number, 
     return out;
   });
   return place(rest, [nb], now);
+}
+
+/**
+ * 전날에서 넘어온 기록을 그날 화면에서 고쳐 저장 (v1.20, 야간 작업).
+ * 끝만 바꿨으면 둘로 나누지 않고 원래 기록의 끝을 옮겨요. 시작 · 분류 · 비고까지 바꿨으면 그날 부분만 (replaceDay)
+ */
+export function editDay(blocks: Block[], id: string, ds: number, de: number, nb: Block, now: number): Block[] {
+  const o = blocks.find((b) => b.id === id);
+  const same = !!o && o.start < ds && nb.start === ds && o.cat === nb.cat && (o.sub ?? "") === (nb.sub ?? "") && o.memo.trim() === nb.memo && o.rating === nb.rating;
+  if (!o || !same || (o.end ?? 0) > de + NEXT) return startDue(replaceDay(blocks, id, ds, de, nb, now), now);
+  if (nb.end === null) return blocks;
+  const whole: Block = o.end === null && nb.end > now ? { ...o, until: nb.end } : close(o, nb.end);
+  return startDue(place(blocks.filter((b) => b.id !== id), [whole], now), now);
 }
 
 /**

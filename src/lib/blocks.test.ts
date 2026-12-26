@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt } from "./blocks";
-import { lastHour, roundStep, startOfWeek } from "./time";
+import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
+import { selOf } from "./logOpen";
+import { hmEnd, lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
 const at = (h: number, m = 0, day = 20) => new Date(2026, 11, day, h, m).getTime();
@@ -287,6 +288,50 @@ describe("잘 거예요 · 일어났어요", () => {
     for (const end of [at(8, 40, 21), null]) {
       expect(go(end).map((x) => [x.id, x.start, x.end])).toEqual([["s", at(23, 30, 20), at(0, 0, 21)], ["n", at(0, 0, 21), at(7, 0, 21)]]);
     }
+  });
+  describe("야간 작업: 자정을 넘는 기록 (v1.20)", () => {
+    const d20 = at(0, 0, 20);
+    const d21 = at(0, 0, 21);
+    const night = blk("w", at(22, 0, 20), at(3, 0, 21), "project", "점검");
+    const part = (end: number | null, memo = "점검", start = d21): Block => ({ id: "n", start, end, cat: "project", memo });
+    const span = (bs: Block[]) => bs.map((b) => [b.id, b.start, b.end, b.until]);
+
+    it("시작한 날 화면에서는 통째로, 다음 날 화면에서는 그날 부분만 골라요", () => {
+      expect(selOf(night, d20)).toMatchObject({ start: at(22, 0, 20), end: at(3, 0, 21), editId: "w" });
+      expect(selOf(night, d21)).toMatchObject({ start: d21, end: at(3, 0, 21), overId: "w" });
+      expect(selOf({ ...night, end: null, until: at(3, 0, 21) }, d20)).toMatchObject({ end: at(3, 0, 21), editId: "w" });
+    });
+    it("다음 날 낮 12시보다 길면 예전처럼 그날 부분만", () => {
+      expect(selOf({ ...night, end: at(13, 0, 21) }, d20)).toMatchObject({ end: d21, overId: "w" });
+    });
+    it("다음 날 화면에서 끝만 바꾸면 한 기록 그대로", () => {
+      expect(span(editDay([night], "w", d21, at(0, 0, 22), part(at(4, 0, 21)), at(9, 0, 21)))).toEqual([["w", at(22, 0, 20), at(4, 0, 21), undefined]]);
+      expect(span(editDay([night], "w", d21, at(0, 0, 22), part(at(2, 0, 21)), at(9, 0, 21)))).toEqual([["w", at(22, 0, 20), at(2, 0, 21), undefined]]);
+    });
+    it("자정 넘어 일하는 중에 끝 예정을 늘려요", () => {
+      const run: Block = { ...night, end: null, until: at(3, 0, 21) };
+      expect(span(editDay([run], "w", d21, at(0, 0, 22), part(at(5, 0, 21)), at(1, 0, 21)))).toEqual([["w", at(22, 0, 20), null, at(5, 0, 21)]]);
+      const list = [run];
+      expect(editDay(list, "w", d21, at(0, 0, 22), part(null), at(1, 0, 21))).toBe(list);
+    });
+    it("비고나 시작까지 바꾸면 그날 부분만 바뀌어요", () => {
+      expect(span(editDay([night], "w", d21, at(0, 0, 22), part(at(3, 0, 21), "회의"), at(9, 0, 21)))).toEqual([["w", at(22, 0, 20), d21, undefined], ["n", d21, at(3, 0, 21), undefined]]);
+      expect(span(editDay([night], "w", d21, at(0, 0, 22), part(at(3, 0, 21), "점검", at(1, 0, 21)), at(9, 0, 21)))).toEqual([["w", at(22, 0, 20), d21, undefined], ["n", at(1, 0, 21), at(3, 0, 21), undefined]]);
+    });
+    it("미리 적은 야간 작업은 시작하면 끝 예정이 다음 날로, 자정에 안 끊기고 그때 끝나요", () => {
+      const on = startDue([night], at(22, 1, 20));
+      expect(span(on)).toEqual([["w", at(22, 0, 20), null, at(3, 0, 21)]]);
+      expect(startDue(on, at(0, 30, 21))).toBe(on);
+      expect(span(startDue(on, at(3, 1, 21)))).toEqual([["w", at(22, 0, 20), at(3, 0, 21), undefined]]);
+    });
+    it("합계는 날마다 나눠 세요", () => {
+      expect(totals([night], d20, d21, at(9, 0, 21)).get("project")).toBe(2 * 3_600_000);
+      expect(totals([night], d21, at(0, 0, 22), at(9, 0, 21)).get("project")).toBe(3 * 3_600_000);
+    });
+    it("끝 시각 글자", () => {
+      expect(hmEnd(d21, d20)).toBe("24:00");
+      expect(hmEnd(at(3, 0, 21), d20)).toBe("다음 날 03:00");
+    });
   });
   it("날을 넘는 기록의 전날 부분을 고치면 다음 날 부분은 남아요", () => {
     const nb = blk("n", at(23, 50, 20), at(0, 0, 21), "sleep");

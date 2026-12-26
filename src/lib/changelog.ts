@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.108",
+    date: "12/27",
+    time: "08:37",
+    title: "자정을 넘는 기록",
+    items: [
+      { tag: "신규", text: "기록의 끝을 다음 날 낮 12시까지 정할 수 있어요. 야간 작업도 한 번에 적어요" },
+      { tag: "변경", text: "다음 날로 이어진 기록은 시작한 날 화면에서 통째로 고치고 지워요" },
+      { tag: "수정", text: "자정을 넘겨 하는 중인 일도 끝 시각을 늘릴 수 있어요" }
+    ],
+  },
+  {
     version: "v1.19.107",
     date: "12/26",
     time: "15:44",

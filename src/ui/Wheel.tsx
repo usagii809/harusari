@@ -36,7 +36,7 @@ export function Wheel({ items, index, onChange, label }: { items: string[]; inde
       <div className="h-11" />
       {items.map((t, i) => (
         <button
-          key={t}
+          key={i}
           role="option"
           aria-selected={i === index}
           onClick={() => ref.current?.scrollTo({ top: i * IH, behavior: "smooth" })}

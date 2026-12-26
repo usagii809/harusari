@@ -3,6 +3,8 @@ export const MIN = 60_000;
 export const STEP = 5 * MIN;
 export const HOUR = 60 * MIN;
 export const DAY = 24 * HOUR;
+/** 한 기록이 그날 24:00을 넘어 이어질 수 있는 길이: 다음 날 낮 12시까지 (v1.20, 야간 작업) */
+export const NEXT = 12 * HOUR;
 
 /** 가장 가까운 5분으로 (11:32 → 11:30, 11:33 → 11:35) */
 export const roundStep = (t: number) => Math.round(t / STEP) * STEP;
@@ -56,6 +58,9 @@ export function hm(t: number, dayStart?: number): string {
   const d = new Date(t);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/** 끝 시각: 그날을 넘으면 "다음 날 03:00" (v1.20) */
+export const hmEnd = (t: number, dayStart: number) => (t > endOfDay(dayStart) ? `다음 날 ${hm(t)}` : hm(t, dayStart));
 
 /** 분 → "1:05" (시간:분) */
 export function dur(ms: number): string {

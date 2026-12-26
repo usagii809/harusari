@@ -2,7 +2,7 @@
 import { endOf, gapsIn, nextHour, running, startBase } from "./blocks";
 import { visibleCats } from "./categories";
 import { keyOf, plansOn } from "./plans";
-import { ceilHour, endOfDay, floorHour, HOUR, lastHour, startOfDay, STEP } from "./time";
+import { ceilHour, endOfDay, floorHour, HOUR, lastHour, NEXT, startOfDay, STEP } from "./time";
 import type { Block, Plan, Rating } from "./types";
 
 const WIN = 4 * HOUR; // 처음 보여줄 길이
@@ -25,12 +25,17 @@ const fromBlock = (b: Block, keepId: boolean): Sel => ({
   start: b.start, end: b.end === null && b.until ? b.until : b.end, cat: b.cat, sub: b.sub ?? "", memo: b.memo, rating: b.rating, ...(keepId ? { editId: b.id } : {})
 });
 
-/** 기록 하나를 그날 안에서 고를 때: 날을 넘는 칸(밤 수면)은 그날 부분만 새 칸으로 (저장하면 그날 부분만 바뀌어요) */
+/**
+ * 기록 하나를 그날 화면에서 고를 때
+ * - 그날 시작한 기록은 다음 날로 넘어가도 통째로 (다음 날 낮 12시까지, v1.20)
+ * - 전날에서 넘어온 기록은 그날 부분만 (저장은 blocks.ts editDay)
+ */
 export function selOf(b: Block, ds: number): Sel {
   const de = endOfDay(ds);
-  if (b.end === null && b.until && b.until > de) b = { ...b, until: de };
-  if (b.start >= ds && (b.end === null || b.end <= de)) return fromBlock(b, true);
-  return { ...fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end === null ? null : Math.min(b.end, de) }, false), overId: b.id };
+  const hi = de + NEXT;
+  if (b.end === null && b.until && b.until > hi) b = { ...b, until: hi };
+  if (b.start >= ds && (b.end === null || b.end <= hi)) return fromBlock(b, true);
+  return { ...fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end !== null && b.end > hi ? de : b.end }, false), overId: b.id };
 }
 
 /**
