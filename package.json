@@ -1,7 +1,7 @@
 {
   "name": "harusari",
   "private": true,
-  "version": "1.20.110",
+  "version": "1.20.111",
   "type": "module",
   "scripts": {
     "dev": "vite",
