@@ -4,6 +4,7 @@ import { addKey, dayOfSpan, dowOf, keyKo, keyOf, keyShort, monthGrid, monthMarks
 import { hm } from "../lib/time";
 import { useData, useNow } from "../lib/store";
 import { Card } from "../ui/parts";
+import { useReveal } from "../ui/useReveal";
 import PlanSheet, { type PlanTarget } from "./PlanSheet";
 
 const DOWS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -52,6 +53,8 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
   const [sel, setSel] = useState(initialDate ?? today);
   const [month, setMonth] = useState(() => { const d = new Date(initialDate ? parseKey(initialDate) : now); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [sheet, setSheet] = useState<PlanTarget | null>(null);
+  // 날짜를 누르면 그날 목록이 아래 탭에 가리지 않게. 누른 날짜는 계속 보이는 데까지만 (v1.20.114)
+  const dayBox = useReveal<HTMLDivElement>("[data-day-on]");
 
   const grid = useMemo(() => monthGrid(month.y, month.m), [month]);
   const marks = useMemo(() => monthMarks(plans, grid), [plans, grid]);
@@ -64,9 +67,10 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
 
   const thisMonth = `${month.y}-${String(month.m + 1).padStart(2, "0")}`;
   const moveMonth = (d: number) => setMonth(({ y, m }) => { const t = new Date(y, m + d, 1); return { y: t.getFullYear(), m: t.getMonth() }; });
-  const goToday = () => { const d = new Date(now); setMonth({ y: d.getFullYear(), m: d.getMonth() }); setSel(today); };
+  const goToday = () => { const d = new Date(now); setMonth({ y: d.getFullYear(), m: d.getMonth() }); setSel(today); dayBox.show(); };
   const pick = (k: string) => {
     setSel(k);
+    dayBox.show();
     if (!k.startsWith(thisMonth)) setMonth({ y: Number(k.slice(0, 4)), m: Number(k.slice(5, 7)) - 1 });
   };
   const edit = (o: Occ) => setSheet({ kind: "edit", id: o.plan.id });
@@ -102,6 +106,7 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
                 key={k}
                 onClick={() => pick(k)}
                 aria-pressed={isSel}
+                data-day-on={isSel || undefined}
                 aria-label={`${keyKo(k)}${mk ? ` · 일정 ${mk.allDay.length + mk.timed}개` : ""}`}
                 className={`flex h-11 flex-col items-center justify-center gap-0.5 ${multi && !isSel ? "bg-[#F1EDFA]" : ""} ${isSel ? "rounded-lg bg-lav" : ""}`}
               >
@@ -118,6 +123,7 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
         </div>
       </Card>
 
+      <div ref={dayBox.ref} className="flex flex-col gap-3.5">
       <div className="flex items-baseline justify-between pt-1">
         <h2 className="text-[17px] font-bold">{sel === today ? "오늘 · " : sel === addKey(today, 1) ? "내일 · " : ""}{keyKo(sel)}요일</h2>
         <button onClick={() => setSheet({ kind: "new", date: sel })} className="min-h-11 text-sm font-medium text-accent">+ 일정 추가</button>
@@ -131,6 +137,7 @@ export default function Schedule({ initialDate }: { initialDate?: string }) {
           </div>
         )}
       </Card>
+      </div>
 
       {next.length > 0 && (
         <>

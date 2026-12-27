@@ -21,6 +21,7 @@ import Find from "./screens/Find";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
 import { usePager } from "./ui/usePager";
+import { Gap } from "./ui/useReveal";
 
 /** 오늘 타임라인 보기: 목록 / 원형 (v0.9.53). 버튼으로 고른 것만 이 기기에 기억해요 (밀어서 지나간 건 기억 안 해요, v0.12) */
 const VIEW_KEY = "harusari:todayView";
@@ -201,7 +202,7 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
         {(pager.peek && pager.peek.tab !== tab ? [tab, pager.peek.tab] : [tab]).map((t) => {
           const cur = t === tab;
           return (
-            <div key={t} aria-hidden={!cur || undefined} className={cur ? "flex-1 overflow-x-clip" : "pointer-events-none fixed inset-0 z-10 overflow-hidden"}>
+            <div key={t} data-scroll={cur ? "page" : undefined} aria-hidden={!cur || undefined} className={cur ? "flex-1 overflow-x-clip" : "pointer-events-none fixed inset-0 z-10 overflow-hidden"}>
               <div data-pane={cur ? "cur" : "next"} className="safe-top mx-auto max-w-md px-5 pb-28">
                 {t === "today" && (
                   <Today
@@ -218,6 +219,7 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
                 {t === "review" && <Review />}
                 {t === "me" && <Me onFind={() => setFind(true)} onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={onUpdate} />}
               </div>
+              <Gap />
             </div>
           );
         })}

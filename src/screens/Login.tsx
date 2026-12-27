@@ -1,6 +1,7 @@
 import { APP_VERSION } from "../lib/version";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { resetPassword, signIn, useSync } from "../lib/syncState";
+import { Gap, useReveal } from "../ui/useReveal";
 
 const field = "h-12 rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-base outline-none focus:border-lavStrong";
 
@@ -11,7 +12,10 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [msg, setText] = useState("");
+  // 오류 · 안내 문구가 키보드에 가리지 않게 (v1.20.114)
+  const note = useReveal<HTMLParagraphElement>();
+  const setMsg = (t: string) => { setText(t); if (t) note.show(); };
 
   const submit = async () => {
     if (!email.trim() || !password) { setMsg("이메일과 비밀번호를 입력해 주세요"); return; }
@@ -31,6 +35,7 @@ export default function Login() {
   const shown = msg || (sync.status === "error" ? sync.error ?? "" : "");
 
   return (
+    <div data-scroll="page">
     <div className="safe-top safe-bottom mx-auto flex min-h-screen max-w-md flex-col gap-3 px-5">
       <div className="flex flex-col items-center gap-2 pb-4 pt-14 text-center">
         <img src="./icon-192.png" alt="" className="h-16 w-16 rounded-[18px]" />
@@ -47,7 +52,7 @@ export default function Login() {
           비밀번호
           <input className={field} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        {shown && <p role="status" className="rounded-[10px] bg-cream px-3 py-2.5 text-sm text-peachInk">{shown}</p>}
+        {shown && <p ref={note.ref} role="status" className="rounded-[10px] bg-cream px-3 py-2.5 text-sm text-peachInk">{shown}</p>}
         <button type="submit" disabled={busy} className="mt-1 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
           {busy ? "로그인하는 중…" : "로그인"}
         </button>
@@ -58,6 +63,8 @@ export default function Login() {
         한 번 로그인하면 계속 유지돼요. 폰과 노트북 기록이 같이 맞춰지고,<br />
         이 기기에 이미 적어둔 기록도 그대로 올라가요.
       </p>
+    </div>
+    <Gap />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { ageIn, byFrom, eraAt, eraEnd, LAST_AGE, monthOf, whenLabel, within, yea
 import { update, useLife } from "../../lib/store";
 import { Mark } from "./EntryRow";
 import { Card, tint } from "../../ui/parts";
+import { useReveal } from "../../ui/useReveal";
 import type { LifeNav } from "./LifeLayers";
 import { AddButton, useToday } from "./lifeUi";
 
@@ -17,6 +18,8 @@ export default function Life({ picked: chosen, onPick, onNav }: { picked: number
   const today = useToday();
   const thisYear = yearOf(today);
   const picked = chosen ?? thisYear;
+  // 칸을 누르면 아래 그 해 카드가 탭에 가리지 않게. 누른 칸은 계속 보이는 데까지만 (v1.20.114)
+  const yearBox = useReveal<HTMLButtonElement>("[data-year-on]");
   /** 칸 글자: 나이 / 연도 (이 기기에 기억해요) */
   const [byYear, setByYear] = useState(savedLabel);
   const flip = () => {
@@ -62,8 +65,9 @@ export default function Life({ picked: chosen, onPick, onNav }: { picked: number
           return (
             <button
               key={age}
-              onClick={() => onPick(year)}
+              onClick={() => { onPick(year); yearBox.show(); }}
               aria-pressed={picked === year}
+              data-year-on={picked === year || undefined}
               aria-label={`${year}년 ${age}살${year === thisYear ? ", 올해" : ""}${done.has(year) ? ", 기록 있음" : ""}${wish.has(year) ? ", 하고 싶은 일 있음" : ""}`}
               className={`relative flex h-9 items-center justify-center rounded-lg text-[12px] ${future ? "text-sub" : "text-ink"} ${year === thisYear ? "font-extrabold" : ""} ${dashed ? "border border-dashed border-lavStrong" : ""} ${picked === year ? "outline outline-2 outline-offset-1 outline-lavInk" : ""}`}
               style={{ background: bg }}
@@ -84,7 +88,7 @@ export default function Life({ picked: chosen, onPick, onNav }: { picked: number
         <button onClick={() => onNav({ era: { year: picked } })} className="min-h-9 rounded-full border border-dashed border-[#B9B3A6] px-3 text-[13px] text-sub">+ 시기</button>
       </div>
 
-      <button onClick={() => onNav({ year: picked })} aria-label={`${picked}년 열기`} className="text-left">
+      <button ref={yearBox.ref} onClick={() => onNav({ year: picked })} aria-label={`${picked}년 열기`} className="text-left">
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex items-baseline justify-between">
             <span className="text-[18px] font-bold">{picked}년 <span className="text-[15px] font-medium text-sub">{ageIn(picked, birth)}살{era ? ` · ${era.name}` : ""}</span></span>

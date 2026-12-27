@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.114",
+    date: "12/27",
+    time: "21:38",
+    title: "새로 나온 칸이 가리지 않게",
+    items: [
+      { tag: "수정", text: "휠 · 세부 · 더 보기처럼 누르면 나오는 칸이 가리면, 가린 만큼만 부드럽게 내려가요" },
+      { tag: "수정", text: "일정 탭에서 날짜, 인생 탭에서 해를 누르면 아래 목록이 탭 뒤에 숨지 않아요" },
+      { tag: "수정", text: "비고를 길게 쓰거나 로그인 오류가 나올 때 키보드에 가리지 않아요" },
+      { tag: "수정", text: "휠 · 세부를 접을 때 화면이 튀지 않아요" }
+    ],
+  },
+  {
     version: "v1.20.113",
     date: "12/27",
     time: "16:26",

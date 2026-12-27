@@ -6,6 +6,7 @@ import { useData, useNow } from "../lib/store";
 import type { Block } from "../lib/types";
 import { dateShort, durKo, endOfDay, hm, startOfDay } from "../lib/time";
 import { Card, Sheet } from "../ui/parts";
+import { useReveal } from "../ui/useReveal";
 
 const PAGE = 50;
 
@@ -20,6 +21,8 @@ export default function Find({ onOpen, onClose }: { onOpen: (t: LogTarget) => vo
   const [f, setF] = useState<Filter>(EMPTY);
   const [open, setOpen] = useState<Key | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  // 검색 키보드가 떠 있을 때 펼친 선택지가 가리지 않게 (v1.20.114)
+  const optBox = useReveal<HTMLDivElement>();
   const labelOf = (b: Block) => label(b.cat, b.sub);
   const change = (patch: Partial<Filter>) => { setF((x) => ({ ...x, ...patch })); setLimit(PAGE); };
   // 분류 이름이 바뀌면(cats) 다시 찾아요
@@ -41,7 +44,7 @@ export default function Find({ onOpen, onClose }: { onOpen: (t: LogTarget) => vo
     return (
       <button
         key={key}
-        onClick={() => setOpen(open === key ? null : key)}
+        onClick={() => { setOpen(open === key ? null : key); if (open === key) optBox.hold(); else optBox.show(); }}
         aria-expanded={open === key}
         className={`flex h-9 max-w-full items-center gap-1 rounded-full border px-2.5 text-[13px] ${on ? "border-lavStrong bg-lavStrong font-bold text-white" : open === key ? "border-lavStrong bg-white" : "border-[#D9D4C9] bg-white"}`}
       >
@@ -80,7 +83,7 @@ export default function Find({ onOpen, onClose }: { onOpen: (t: LogTarget) => vo
         {chip("memos", "비고", f.memos)}
       </div>
       {open === "memos" ? (
-        <Card className="max-h-[45vh] shrink-0 overflow-y-auto px-3.5">
+        <Card ref={optBox.ref} className="max-h-[45vh] shrink-0 overflow-y-auto px-3.5">
           {memos.map((m, i) => {
             const on = f.memos.includes(m.memo);
             return (
@@ -93,7 +96,7 @@ export default function Find({ onOpen, onClose }: { onOpen: (t: LogTarget) => vo
           {!memos.length && <div className="py-3 text-[13px] text-sub">적은 비고가 없어요</div>}
         </Card>
       ) : open && (
-        <Card className="flex shrink-0 flex-wrap gap-1.5 p-3">
+        <Card ref={optBox.ref} className="flex shrink-0 flex-wrap gap-1.5 p-3">
           {open === "period" && PERIODS.map((p) => option(p.id, p.label, f.period === p.id, () => { change({ period: p.id }); setOpen(null); }))}
           {open === "cats" && catOpts.map((c) => option(c.id, c.name, f.cats.includes(c.id), () => pickCat(c.id)))}
           {open === "subs" && subOpts.map((o) => option(o.id, o.label, f.subs.includes(o.id), () => change({ subs: flip(f.subs, o.id) })))}

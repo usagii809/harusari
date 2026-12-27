@@ -1,5 +1,6 @@
 import { forwardRef, useRef, type ReactNode } from "react";
 import { cat } from "../lib/categories";
+import { Gap } from "./useReveal";
 import { useSwipeBack } from "./useSwipe";
 
 export function Dot({ id, size = 8 }: { id: string; size?: number }) {
@@ -27,10 +28,11 @@ export function Layer({ label, onBack, children }: { label: string; onBack: () =
   const box = useRef<HTMLDivElement>(null);
   useSwipeBack(box, onBack);
   return (
-    <div ref={box} className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label={label}>
+    <div ref={box} data-scroll="layer" className="fixed inset-0 z-40 overflow-y-auto overflow-x-hidden overscroll-none bg-ground" role="dialog" aria-modal="true" aria-label={label}>
       <div className="safe-top safe-bottom mx-auto flex min-h-full max-w-md flex-col gap-3 px-5">
         {children}
       </div>
+      <Gap />
     </div>
   );
 }

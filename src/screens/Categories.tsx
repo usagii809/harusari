@@ -3,6 +3,7 @@ import { SWATCHES, WIDGET_SLOTS, allCats, newCatId, setCats } from "../lib/categ
 import { useData } from "../lib/store";
 import type { Category, Sub } from "../lib/types";
 import { Layer } from "../ui/parts";
+import { useReveal } from "../ui/useReveal";
 
 // 분류 · 세부 관리 (v0.7.0, 시안 "하루살이 화면 시안" → Categories.dc.html)
 // - 목록: 손잡이를 끌어 순서 바꾸기 · 위에서 8개가 위젯 버튼 · + 분류 추가 · 숨긴 분류 다시 보이기
@@ -187,6 +188,9 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
   /** 다른 분류가 이미 쓰는 색 (고르는 칸에 작은 점으로 표시) */
   const usedBy = new Set(allCats().filter((x) => x.id !== c.id && !x.hidden).map((x) => x.color));
   const [focusSub, setFocusSub] = useState<string | null>(null);
+  // 새 세부 줄은 버튼 바로 위에 생겨서, 버튼까지 보이면 줄도 보여요. 지운 세부 줄도 가리지 않게 (v1.20.114)
+  const addBox = useReveal<HTMLButtonElement>();
+  const goneBox = useReveal<HTMLDivElement>();
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (autoFocus) { nameRef.current?.focus(); nameRef.current?.select(); }
@@ -200,10 +204,12 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
     const id = newCatId(c.subs.map((s) => s.id), "s");
     setSubs((s) => [...s, { id, name: "새 세부" }]);
     setFocusSub(id);
+    addBox.show();
   };
   const hideSub = (id: string) => {
     if (!confirm(`${c.subs.find((s) => s.id === id)?.name ?? "이"} 세부를 지울까요? 이미 적은 기록은 그대로 남아요`)) return;
     setSubs((s) => s.map((x) => (x.id === id ? { ...x, hidden: true } : x)));
+    goneBox.show();
   };
   const showSub = (id: string) => setSubs((s) => {
     const it = s.find((x) => x.id === id);
@@ -285,9 +291,9 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
             />
           ))}
         </div>
-        <button onClick={addSub} className="h-11 rounded-xl border-[1.5px] border-dashed border-lavLine bg-white text-sm font-bold text-lavInk">+ 세부 추가</button>
+        <button ref={addBox.ref} onClick={addSub} className="h-11 rounded-xl border-[1.5px] border-dashed border-lavLine bg-white text-sm font-bold text-lavInk">+ 세부 추가</button>
         {hiddenSubs.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <div ref={goneBox.ref} className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-xs text-sub">지운 세부 · 눌러서 되살리기</span>
             {hiddenSubs.map((s) => (
               <button key={s.id} onClick={() => showSub(s.id)} className="min-h-[30px] rounded-full border border-line bg-white px-2.5 text-[13px] text-sub">

@@ -8,6 +8,7 @@ import type { Plan, Repeat } from "../lib/types";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
 import { Card, Sheet, Switch } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
+import { useReveal } from "../ui/useReveal";
 import { Wheel } from "../ui/Wheel";
 
 export type PlanTarget = { kind: "new"; date: string } | { kind: "edit"; id: string; at?: Pick<Plan, "time" | "minutes"> }; // at: 빠른 입력에서 옮기던 시각 (아직 저장 안 됨)
@@ -77,6 +78,16 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
   const [allCats, setAllCats] = useState(false);
   const [memo, setMemo] = useState(editing?.memo ?? "");
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
+  // 새로 나온 칸이 가리면 그만큼만 내려가요 (v1.20.114)
+  const wheelBox = useReveal<HTMLDivElement>();
+  const subBox = useReveal<HTMLDivElement>();
+  const endBox = useReveal<HTMLDivElement>();
+  const toggleWheel = (k: "start" | "end") => {
+    const next = wheel === k ? null : k;
+    setWheel(next);
+    if (next) wheelBox.show();
+    else wheelBox.hold();
+  };
 
   const startMin = toMin(time);
   const endMin = (startMin + minutes) % DAY_MIN;
@@ -105,7 +116,12 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
     return editing?.cat && !ids.includes(editing.cat) ? [...ids, editing.cat] : ids;
   });
   const subs = cat ? subsOf(cat, sub) : [];
-  const pickCat = (id: string) => { setCat(cat === id ? "" : id); setSub(""); };
+  const pickCat = (id: string) => {
+    setCat(cat === id ? "" : id);
+    setSub("");
+    if (cat === id) subBox.hold();
+    else subBox.show();
+  };
 
   const end = endDate && endDate > date ? endDate : date;
   const span = isKey(date) && isKey(end) ? diffDays(date, end) + 1 : 1;
@@ -176,14 +192,14 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
       <Card className="divide-y divide-[#EFECE5] overflow-hidden">
         <div className={row}>
           <span>종일</span>
-          <Switch on={allDay} onChange={() => setAllDay(!allDay)} label="종일" />
+          <Switch on={allDay} onChange={() => { setAllDay(!allDay); if (allDay) endBox.hold(); else endBox.show(); }} label="종일" />
         </div>
         <DateRow
           label={allDay ? "시작 날짜" : "날짜"}
           value={date}
           onChange={(v) => { setDate(v); if (!endDate || endDate < v) setEndDate(v); }}
         />
-        {allDay && <DateRow label="끝 날짜" value={end} min={date} onChange={setEndDate} />}
+        {allDay && <div ref={endBox.ref}><DateRow label="끝 날짜" value={end} min={date} onChange={setEndDate} /></div>}
         <PickRow label="반복" value={REPEATS.find((r) => r.id === repeat)?.label ?? ""}>
           <select aria-label="반복" value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)} className={cover}>
             {REPEATS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
@@ -202,11 +218,11 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         {!allDay && (
           <>
             <div className="grid grid-cols-2 gap-2">
-              <TimeButton label="시작" value={time} on={wheel === "start"} onClick={() => setWheel(wheel === "start" ? null : "start")} />
-              <TimeButton label={`${nextDay ? "다음 날 " : ""}끝 · ${lenKo(minutes)}`} value={`${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`} on={wheel === "end"} onClick={() => setWheel(wheel === "end" ? null : "end")} />
+              <TimeButton label="시작" value={time} on={wheel === "start"} onClick={() => toggleWheel("start")} />
+              <TimeButton label={`${nextDay ? "다음 날 " : ""}끝 · ${lenKo(minutes)}`} value={`${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`} on={wheel === "end"} onClick={() => toggleWheel("end")} />
             </div>
             {wheel && (
-              <>
+              <div ref={wheelBox.ref} className="flex flex-col gap-2.5">
                 <NudgeRow label={wheel === "end" ? "끝" : "시작"} can={canNudge} onNudge={nudge} />
                 <WheelBox key={wheel}>
                   <Wheel label={wheel === "end" ? "끝 시" : "시작 시"} items={HOURS} index={Math.floor(wheelMin / 60)} onChange={(h) => setWheelMin(h * 60 + (wheelMin % 60))} />
@@ -218,10 +234,10 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
                     <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] text-lavInk ${minutes === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>{lenKo(m)}</button>
                   ))}
                 </div>
-              </>
+              </div>
             )}
             <CatGrid ids={catIds} value={cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
-            {cat && <SubChips catId={cat} subs={subs} value={sub} onPick={setSub} />}
+            {cat && <div ref={subBox.ref}><SubChips catId={cat} subs={subs} value={sub} onPick={setSub} /></div>}
           </>
         )}
         <MemoBox label="메모" placeholder="메모" value={memo} onChange={setMemo} />

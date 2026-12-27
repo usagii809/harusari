@@ -8,6 +8,7 @@ import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
 import { Card, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
+import { useReveal } from "../ui/useReveal";
 import { Wheel } from "../ui/Wheel";
 import LogTimeline, { RH, yIn } from "./LogTimeline";
 import PlanSheet, { type PlanTarget } from "./PlanSheet";
@@ -77,6 +78,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   });
   const [wheel, setWheel] = useState<"start" | "end" | null>(null);
   const [allCats, setAllCats] = useState(false);
+  // 새로 나온 칸이 가리면 그만큼만 내려가요 (v1.20.114): 휠 · 타임라인 ▼ 더보기 · 분류를 고르면 나오는 세부와 비고 추천 · 비고 칸
+  // 타임라인을 눌러 칸을 고를 땐 안 움직여요 (바로 손잡이를 끌 수 있게)
+  const wheelBox = useReveal<HTMLDivElement>();
+  const moreBox = useReveal<HTMLDivElement>();
+  const extraBox = useReveal<HTMLDivElement>('[data-cats] [aria-pressed="true"]');
+  const memoBox = useReveal<HTMLDivElement>();
   /** "추가"를 누른 뒤에만 타임라인을 끌어 새 칸을 골라요 (그 전엔 화면 스크롤) */
   const [adding, setAdding] = useState(false);
   const [plan, setPlan] = useState<PlanTarget | null>(null);
@@ -102,7 +109,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // 휠 · 버튼으로 타임라인 밖까지 옮기면 보이는 범위를 넓혀요.
   // 위쪽이 길어진 만큼 화면도 같이 내려서, 연달아 누르던 버튼이 손가락 밑에서 밀려나지 않게 해요 (v1.19.106)
-  const picker = useRef<HTMLDivElement>(null);
+  const picker = wheelBox.ref;
   const keepTop = useRef<number | null>(null);
   useEffect(() => {
     if (!sel) return;
@@ -447,9 +454,18 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     update((d) => ({ ...d, hiddenMemos: [...(d.hiddenMemos ?? []).filter((k) => k !== key), key].slice(-200) }));
   };
 
+  const toggleWheel = (k: "start" | "end") => {
+    const next = wheel === k ? null : k;
+    setWheel(next);
+    if (next) wheelBox.show();
+    else wheelBox.hold();
+  };
+
   const patch = (p: Partial<Sel>) => setSel((s) => (s ? { ...s, ...p } : s));
-  const pickCat = (id: string) =>
+  const pickCat = (id: string) => {
     setSel((s) => (s ? { ...s, cat: id, sub: s.cat === id ? s.sub : "" } : s));
+    extraBox.show();
+  };
 
   /** 저장 · 지우기가 끝나면 창을 닫고 오늘 화면에서 한마디 알려줘요 (v0.10.58, 탱이 #19) */
   const finish = (msg: string) => onClose(msg);
@@ -628,11 +644,13 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             )}
           </div>
         </div>
-        {win[1] < lim && (
-          <button onClick={() => setWin(([a, b]) => [a, Math.min(lim, b + MORE)])} className="ml-[56px] min-h-9 text-left text-[13px] text-sub">
-            ▼ 더보기
-          </button>
-        )}
+        <div ref={moreBox.ref} className="flex flex-col">
+          {win[1] < lim && (
+            <button onClick={() => { setWin(([a, b]) => [a, Math.min(lim, b + MORE)]); moreBox.show(); }} className="ml-[56px] min-h-9 text-left text-[13px] text-sub">
+              ▼ 더보기
+            </button>
+          )}
+        </div>
       </Card>
 
       {picked ? (
@@ -643,20 +661,20 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       ) : sel ? (
         <Card className="flex flex-col gap-2.5 p-3">
           <div className="grid grid-cols-2 gap-2">
-            <TimeButton label="시작" value={hm(sel.start)} on={wheel === "start"} onClick={() => setWheel(wheel === "start" ? null : "start")} />
+            <TimeButton label="시작" value={hm(sel.start)} on={wheel === "start"} onClick={() => toggleWheel("start")} />
             <TimeButton
               label={`${selEnd > de ? "다음 날 " : ""}끝 · ${durKo(selEnd - sel.start)}`}
               value={sel.end === null ? "지금" : hm(sel.end, ds)}
               on={wheel === "end"}
               onClick={() => {
                 if (sel.end === null) patch({ end: selEnd }); // 지금 하는 일도 끝을 정할 수 있어요 (v0.9.47)
-                setWheel(wheel === "end" ? null : "end");
+                toggleWheel("end");
               }}
             />
           </div>
 
           {wheel && (
-            <div ref={picker} className="flex flex-col gap-2.5">
+            <div ref={wheelBox.ref} className="flex flex-col gap-2.5">
             <NudgeRow
               label={wheel === "end" ? "끝" : "시작"}
               can={(min) => nudged(min) !== null}
@@ -683,26 +701,30 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             </div>
           )}
 
-          <CatGrid ids={cats} value={sel.cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} />
-          {sel.cat && <SubChips catId={sel.cat} subs={subs} value={sel.sub} onPick={(sub) => patch({ sub })} />}
+          <div data-cats><CatGrid ids={cats} value={sel.cat} onPick={pickCat} open={allCats} onToggle={() => setAllCats(!allCats)} /></div>
+          {sel.cat && (
+            <div ref={extraBox.ref} className="flex flex-col gap-2.5">
+              <SubChips catId={sel.cat} subs={subs} value={sel.sub} onPick={(sub) => patch({ sub })} />
+              {memoChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="w-[30px] text-[13px] text-sub">비고</span>
+                  {memoChips.map((m) => (
+                    <span key={m} className={`flex min-h-8 items-stretch rounded-full text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>
+                      <button onClick={() => { patch({ memo: sel.memo === m ? "" : m }); if (sel.memo === m) memoBox.hold(); else memoBox.show(); }} aria-pressed={sel.memo === m} className="max-w-[148px] truncate pl-3 pr-1">
+                        {m}
+                      </button>
+                      <button type="button" aria-label={`${m} 추천 지우기`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
+                        <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="opacity-60"><path d="M1 1l6 6M7 1L1 7" /></svg>
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-2.5">
-            {memoChips.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="w-[30px] text-[13px] text-sub">비고</span>
-                {memoChips.map((m) => (
-                  <span key={m} className={`flex min-h-8 items-stretch rounded-full text-[13px] text-lavInk ${sel.memo === m ? "bg-[#D8D0EE] font-bold" : "bg-lav"}`}>
-                    <button onClick={() => patch({ memo: sel.memo === m ? "" : m })} aria-pressed={sel.memo === m} className="max-w-[148px] truncate pl-3 pr-1">
-                      {m}
-                    </button>
-                    <button type="button" aria-label={`${m} 추천 지우기`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
-                      <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="opacity-60"><path d="M1 1l6 6M7 1L1 7" /></svg>
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <MemoBox value={sel.memo} onChange={(memo) => patch({ memo })} />
+            <div ref={memoBox.ref}><MemoBox value={sel.memo} onChange={(memo) => patch({ memo })} /></div>
             {showRating && <div className="text-[13px] font-medium">이 시간은 어땠나요?</div>}
             {showRating && <div className="grid grid-cols-4 gap-1.5">
               {RATINGS.map((r) => (

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { addSubByName, cat } from "../lib/categories";
 import type { Sub } from "../lib/types";
 import { Dot } from "./parts";
+import { useReveal } from "./useReveal";
 
 // 빠른 입력(LogSheet)과 일정 추가 · 고치기(PlanSheet)가 같이 쓰는 칸들 (v0.12.90)
 // 두 화면은 늘 같은 모양이어야 해서 (12/23 탱이) 여기 한 곳만 고치면 둘 다 바뀌어요
@@ -54,13 +55,19 @@ export const Colon = () => <div className="relative flex items-center text-[22px
 const SHOWN = 7;
 /** 분류 4칸씩: 자주 쓰는 7개 + 더 보기. 고른 분류가 7개 밖이면 마지막 칸에 보여요 */
 export function CatGrid({ ids, value, onPick, open, onToggle }: { ids: string[]; value: string; onPick: (id: string) => void; open: boolean; onToggle: () => void }) {
+  const all = useReveal<HTMLDivElement>();
+  const toggle = () => {
+    if (open) all.hold();
+    else all.show();
+    onToggle();
+  };
   const top = ids.slice(0, SHOWN);
   if (value && !top.includes(value)) {
     if (top.length === SHOWN) top.pop();
     top.push(value);
   }
   return (
-    <div className="grid grid-cols-4 gap-1.5">
+    <div ref={all.ref} className="grid grid-cols-4 gap-1.5">
       {(open ? ids : top).map((id) => (
         <button
           key={id}
@@ -72,7 +79,7 @@ export function CatGrid({ ids, value, onPick, open, onToggle }: { ids: string[];
         </button>
       ))}
       {ids.length > SHOWN && (
-        <button onClick={onToggle} className="h-[42px] rounded-[10px] border border-dashed border-line bg-white text-[13px] text-sub">
+        <button onClick={toggle} className="h-[42px] rounded-[10px] border border-dashed border-line bg-white text-[13px] text-sub">
           {open ? "접기" : "더 보기"}
         </button>
       )}

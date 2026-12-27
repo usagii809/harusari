@@ -18,6 +18,7 @@ import { setCare, useData, useNow } from "../lib/store";
 import { hm } from "../lib/time";
 import type { CareItem, Pill } from "../lib/types";
 import { Card, Layer } from "../ui/parts";
+import { useReveal } from "../ui/useReveal";
 import { PlantDetail, Plants, RuleFields, RuleSheet, WaterSheet, type WaterTarget } from "./Plants";
 
 // 챙기기: 영양제 · 식물 물 주기 (v0.9.0, 나 → 챙기기 · 알림을 누르면 ?care=항목 id / plant 로 열려요)
@@ -191,6 +192,7 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
   const time = isPill ? pillTime : rule.time;
   const [pills, setPillRows] = useState<Pill[]>(() => (isPill ? (item ? pillsOf(item) : [{ id: newCareId([], "p"), name: "" }]) : []));
   const [focusPill, setFocusPill] = useState<string | null>(null);
+  const addBox = useReveal<HTMLButtonElement>(); // 새 줄은 버튼 바로 위에 생겨요. 키보드에 가리지 않게 (v1.20.114)
 
   const named = pills.map((p) => ({ id: p.id, name: p.name.trim() })).filter((p) => p.name);
 
@@ -200,6 +202,7 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
     const id = newCareId(pills.map((p) => p.id), "p");
     setPillRows((ps) => [...ps, { id, name: "" }]);
     setFocusPill(id);
+    addBox.show();
   };
 
   const save = () => {
@@ -260,7 +263,7 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
               ))}
             </div>
           )}
-          <button onClick={addPill} className="h-11 rounded-xl border-[1.5px] border-dashed border-lavLine bg-white text-sm font-bold text-lavInk">+ 영양제 추가</button>
+          <button ref={addBox.ref} onClick={addPill} className="h-11 rounded-xl border-[1.5px] border-dashed border-lavLine bg-white text-sm font-bold text-lavInk">+ 영양제 추가</button>
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { reveal } from "./useReveal";
 
 const MEMO_MIN = 76; // 두 줄쯤
 const MEMO_MAX = 172; // 여섯 줄쯤. 더 길면 칸 안에서 스크롤
@@ -10,11 +11,14 @@ export function MemoBox({ value, onChange, label = "비고", placeholder = "설�
     const el = ref.current;
     if (!el) return;
     const top = el.scrollTop;
+    const was = el.offsetHeight;
     el.style.height = `${MEMO_MIN}px`; // 줄어들 때도 맞게 다시 재요
     const h = el.scrollHeight + 2; // 위아래 테두리
     el.style.height = `${Math.max(MEMO_MIN, Math.min(MEMO_MAX, h))}px`;
     el.style.overflowY = h > MEMO_MAX ? "auto" : "hidden";
     el.scrollTop = top;
+    // 쓰는 중에 늘어난 줄이 키보드 뒤로 들어가지 않게 (v1.20.114). 글자를 넣은 직후엔 브라우저가 커서를 맞추며 스크롤을 끊어서 다음 그리기 때
+    if (el.offsetHeight > was && document.activeElement === el) requestAnimationFrame(() => reveal(el));
   }, [value]);
   return (
     <div className="relative shrink-0">
