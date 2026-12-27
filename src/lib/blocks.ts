@@ -99,7 +99,7 @@ function startBed(blocks: Block[], now: number): Block[] {
   return blocks.map((b) => (b === bed ? { ...b, end: next === Infinity ? null : next } : b));
 }
 
-export const BED = "bed-";
+const BED = "bed-";
 export const isBed = (b: Block) => b.cat === SLEEP && b.id.startsWith(BED);
 
 /** 미리 정해둔 잘 시각을 빼요 (다시 정할 때). 그 시각에 맞춰 둔 지금 하는 일의 끝 예정도 같이 */
@@ -115,10 +115,18 @@ export function dropBed(blocks: Block[], now: number): Block[] {
     });
 }
 
-/** from부터 잘 거예요: 그날 24:00까지 적어두고, 시작하면 startBed가 수면 중으로 바꿔요 */
+/**
+ * from부터 잘 거예요: 그날 24:00까지 적어두고, 시작하면 startBed가 수면 중으로 바꿔요.
+ * 그 뒤에 미리 적어둔 기록이 있으면 거기까지만 (자정 뒤에 고르면 24:00까지가 거의 하루라, 낮 기록을 덮어쓰지 않게, v1.20.115)
+ */
 export function bedAt(blocks: Block[], from: number, now: number): Block[] {
-  return place(dropBed(blocks, now), [{ id: BED + newId(), start: from, end: endOfDay(from), cat: SLEEP, memo: "" }], now);
+  const bs = dropBed(blocks, now);
+  const end = bs.reduce((m, b) => (b.start > from && b.start < m ? b.start : m), endOfDay(from));
+  return place(bs, [{ id: BED + newId(), start: from, end, cat: SLEEP, memo: "" }], now);
 }
+
+/** 아직 안 온 잘 시각 (끝은 정해지지 않았어요. 24:00은 자리만 잡아둔 거라 화면에 안 보여요) */
+export const bedAhead = (b: Block, now: number) => isBed(b) && b.start > now && b.end === endOfDay(b.start);
 
 /** from ~ to에서 아무 기록도 없는 곳 (지금 뒤도, v0.10.65). 지금 하는 일은 끝 예정까지 채운 걸로 */
 export function freeIn(blocks: Block[], from: number, to: number, now: number): [number, number][] {

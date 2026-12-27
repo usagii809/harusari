@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, startDue, bedAt, dropBed, undoChange, WAKE_TO, wakeUp, wokeAt, isBed, WAKE_FROM } from "../lib/blocks";
+import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, startDue, bedAt, dropBed, undoChange, WAKE_TO, wakeUp, wokeAt, isBed, bedAhead, WAKE_FROM } from "../lib/blocks";
 import { ceilStep, floorStep, addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
 import type { LogTarget } from "../lib/logOpen";
@@ -195,7 +195,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         <div key="ring" data-view={view === "ring" ? "cur" : "next"} className={view === "ring" ? "" : "absolute inset-x-0 top-0"}>
         <Card className="px-3.5">
           <DayRing
-            items={timeline}
+            items={timeline.filter((it) => it.kind !== "block" || !bedAhead(it.block, now))}
             ds={ds}
             now={now}
             onPick={(it) => onLog(it.kind === "block" ? { kind: "edit", id: it.block.id, ...(past ? { day } : {}) } : { kind: "range", start: it.start, end: it.end })}
@@ -262,7 +262,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
               onClick={() => onLog({ kind: "edit", id: b.id, ...(past ? { day } : {}) })}
               className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
             >
-              <span className="w-[88px] shrink-0 text-[13px] text-sub">{time}</span>
+              <span className="w-[88px] shrink-0 text-[13px] text-sub">{bedAhead(b, now) ? `${hm(it.start)}부터` : time}</span>
               <span className={`w-1 self-stretch rounded-full ${later ? "opacity-50" : ""}`} style={{ background: cat(b.cat).color }} />
               <span className="min-w-0 flex-1">
                 <span className={`block text-[15px] font-medium ${later ? "text-[#77736B]" : ""}`}>{label(b.cat, b.sub)}</span>
@@ -280,10 +280,9 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
       {pickBed && (
         <BedPick
           onPick={(t) => {
-            // 지금이면 바로 수면, 오늘 안이면 타임라인에서 마저 정하기, 자정 뒤면 바로 적어두기
+            // 지금이면 바로 수면, 뒤면 적어두기 (그 시각이 되면 수면 중, 일어났어요까지. v1.20.115에 빠른 입력은 안 거치게)
             const n = Date.now();
             if (t <= n) change("수면 시작 되돌리기", (x) => switchTo(dropBed(x, n), SLEEP, n));
-            else if (t < endOfDay(n)) onLog({ kind: "sleep", start: t });
             else change("수면 기록 되돌리기", (x) => bedAt(x, t, n));
           }}
           onClose={() => setPickBed(false)}
@@ -347,7 +346,7 @@ function BedPick({ onPick, onClose }: { onPick: (t: number) => void; onClose: ()
           <Wheel label="잘 시각" items={times.map((x, i) => (i === 0 ? "지금" : hm(x)))} index={idx} onChange={(i) => setT(times[i])} />
         </div>
         <button onClick={() => { onPick(idx === 0 ? Date.now() : at); onClose(); }} className="mb-3 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">
-          {idx > 0 && at < endOfDay(now) ? "다음" : "저장"}
+          확인
         </button>
       </div>
     </div>

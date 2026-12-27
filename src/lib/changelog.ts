@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.115",
+    date: "12/28",
+    time: "00:35",
+    title: "잘 거예요를 간단하게",
+    items: [
+      { tag: "변경", text: "잘 시각을 고르고 확인을 누르면 바로 저장돼요" },
+      { tag: "수정", text: "자정이 지나 잘 시각을 고르면 수면이 하루를 다 채우던 문제를 고쳤어요" }
+    ]
+  },
+  {
     version: "v1.20.114",
     date: "12/27",
     time: "21:38",

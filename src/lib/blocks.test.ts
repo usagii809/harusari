@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
+import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, bedAhead, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
 import { selOf } from "./logOpen";
 import { hmEnd, lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
@@ -470,5 +470,21 @@ describe("잘 시각 정하기", () => {
     expect(bedAt(bed(), at(24, 23), at(24, 21))).toHaveLength(1);
     const [b] = startDue([{ ...bed()[0], end: at(24, 23, 50) }], at(24, 23, 40));
     expect(b.until).toBe(at(24, 23, 50));
+  });
+  it("자정 뒤에 고르면: 하던 일은 그때까지, 일어났어요를 누른 때 끝나요", () => {
+    const set = bedAt([blk("p", at(28, 0), null, "project")], at(28, 0, 40), at(28, 0, 33));
+    expect(bedAhead(set[1], at(28, 0, 33))).toBe(true);
+    const on = startDue(set, at(28, 7, 30));
+    expect(on.map((b) => [b.cat, b.end])).toEqual([["project", at(28, 0, 40)], ["sleep", null]]);
+    expect(sleepButton(on, at(28, 7, 30))).toBe("wake");
+    expect(wakeUp(on, at(28, 7, 30))[1].end).toBe(at(28, 7, 30));
+  });
+  it("자정 뒤에 골라도 낮에 미리 적어둔 기록은 안 지워요", () => {
+    const work = blk("w", at(28, 9), at(28, 18), "work");
+    const set = bedAt([work], at(28, 0, 40), at(28, 0, 33));
+    expect(set.map((b) => [b.cat, b.start, b.end])).toEqual([["sleep", at(28, 0, 40), at(28, 9)], ["work", at(28, 9), at(28, 18)]]);
+    const on = startDue(set, at(28, 7));
+    expect(sleepButton(on, at(28, 7))).toBe("wake");
+    expect(wakeUp(on, at(28, 7))[0].end).toBe(at(28, 7));
   });
 });

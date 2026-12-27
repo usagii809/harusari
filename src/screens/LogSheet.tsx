@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { BED, SLEEP, dropBed, catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, MIN, NEXT, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, hmEnd, startOfDay } from "../lib/time";
 import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
 import { canDrag, cutForPlan, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
@@ -58,11 +58,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const { blocks: stored, plans, cats: catList0, hiddenMemos } = useData();
   const now = useNow(30_000);
   // 끝 예정이 막 지난 일은 저절로 정리되기(20초마다) 전에도 끝난 걸로 봐요. 안 그러면 그 끝부터 새로 고를 수 없어요 (v0.12.78)
-  const blocks = useMemo(() => {
-    const bs = startDue(stored, now);
-    // 잘 시각을 다시 정할 땐 먼저 정해둔 건 없는 걸로 (그 위로 끌 수 있게)
-    return target.kind === "sleep" ? dropBed(bs, now) : bs;
-  }, [stored, now, target.kind]);
+  const blocks = useMemo(() => startDue(stored, now), [stored, now]);
   const [first] = useState(() => opening(target, blocks, plans, Date.now()));
   const [day, setDay] = useState(first.day);
   const [sel, setSel] = useState<Sel | null>(first.sel);
@@ -72,7 +68,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     // 끝 예정이 멀면 거기부터 (지금부터 다 그리면 너무 길어요)
     const s = first.sel;
     // 잘 시각 한 시간 앞부터 24:00까지 (끝 손잡이가 보이게)
-    if (target.kind === "sleep") return [Math.max(first.day, floorHour(target.start) - HOUR), endOfDay(first.day)];
     if (target.kind === "new" && target.next && s?.end && s.start - t > 2 * HOUR) return planWin({ start: s.start, end: s.end }, t);
     return o ? planWin(o, t) : initialWin(first.day, first.sel, t);
   });
@@ -482,12 +477,6 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     // 지웠던 추천도 다시 적어 저장하면 되살아나요
     const key = memoKey(sel.cat, memo);
     update((d) => (d.hiddenMemos?.includes(key) ? { ...d, hiddenMemos: d.hiddenMemos.filter((k) => k !== key) } : d));
-    const bed = target.kind === "sleep" && sel.cat === SLEEP && !sel.editId;
-    // 창을 열어둔 사이 잘 시각이 지났고 끝을 안 줄였으면, 자정에 끊기지 않게 끝 예정 없이 수면 중으로
-    if (bed && sel.end === de && sel.start <= Date.now()) {
-      setBlocks((bs) => startAt(dropBed(bs, Date.now()), SLEEP, sel.start, Date.now(), sel.sub, memo));
-      return finish(`${name} 시작했어요`);
-    }
     // 전날에서 넘어온 기록 (끝만 바꿨으면 한 기록 그대로, v1.20)
     const over = sel.overId;
     if (over) {
@@ -512,11 +501,11 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       return finish(editing?.end === null ? `${name} 저장했어요` : `${name} 시작했어요 · ${hmEnd(until, ds)}까지`);
     }
     const b = withSub(
-      { id: sel.editId ?? (bed ? BED + newId() : newId()), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(rating ? { rating } : {}) },
+      { id: sel.editId ?? newId(), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(rating ? { rating } : {}) },
       sel.sub
     );
     // 어제 화면에서 끝을 지금 뒤로 잡았으면 바로 지금 하는 일 + 끝 예정이 되게 startDue까지 (v1.20)
-    setBlocks((bs) => startDue(place(bed ? dropBed(bs, Date.now()) : bs, [b], Date.now()), Date.now()));
+    setBlocks((bs) => startDue(place(bs, [b], Date.now()), Date.now()));
     finish(`${range} ${name} 저장했어요`);
   };
   const remove = () => {
