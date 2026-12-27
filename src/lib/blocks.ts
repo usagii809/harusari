@@ -391,11 +391,13 @@ export function catMemos(blocks: Block[], catId: string, now: number, hidden: st
     .map(([m]) => m);
 }
 
-// ── 잘 거예요 · 일어났어요 (v0.9.56, 12/20 탱이) ──
+// ── 취침 · 기상 (v0.9.56, 12/20 탱이. v1.20.115까지 버튼 이름은 "잘 거예요 · 일어났어요") ──
 
 /** 아침(04~12시)에는 수면이 안 켜져 있어도 "일어났어요" (잘 거예요를 깜빡했을 때) */
 export const WAKE_FROM = 4;
 export const WAKE_TO = 12;
+/** 취침 버튼은 저녁 이 시각부터 새벽 04시까지만 (낮에는 안 보여요, v1.20.116) */
+export const BED_FROM = 20;
 export const SLEEP = "sleep";
 
 /** 오늘 새벽 04시 (밤 기록과 아침 기록을 나누는 시각) */
@@ -405,14 +407,15 @@ const dawn = (now: number) => startOfDay(now) + WAKE_FROM * 3_600_000;
  * 오늘 화면 맨 위 버튼 하나
  * - "wake": 수면이 지금 하는 일 → 누르면 지금 끝내요
  * - "pick": 아침인데 간밤 수면 기록이 없어요 → 잔 시각을 골라 수면으로
- * - "sleep": 그 밖 → 누르면 수면을 지금 하는 일로 시작
- * - null: 아침인데 오늘 끝난 수면이 있어요 = 이미 일어났어요. 저장된 기상 시각은 버튼으로 다시 안 바뀌어요 (v0.12.79)
+ * - "sleep": 저녁 20시 ~ 새벽 04시 → 누르면 잘 시각을 골라요
+ * - null: 낮 (12 ~ 20시), 또는 아침인데 오늘 끝난 수면이 있어요 = 이미 일어났어요. 저장된 기상 시각은 버튼으로 다시 안 바뀌어요 (v0.12.79)
  *   어제 저녁에 끝난 낮잠은 간밤 수면으로 안 쳐요 (0시 뒤에 끝난 것만)
  */
 export function sleepButton(blocks: Block[], now: number): "wake" | "pick" | "sleep" | null {
   if (running(blocks)?.cat === SLEEP) return "wake";
   const h = new Date(now).getHours();
-  if (h < WAKE_FROM || h >= WAKE_TO) return "sleep";
+  if (h < WAKE_FROM || h >= BED_FROM) return "sleep";
+  if (h >= WAKE_TO) return null;
   const today = startOfDay(now);
   return blocks.some((b) => b.cat === SLEEP && b.end !== null && b.end > today && b.start < now) ? null : "pick";
 }

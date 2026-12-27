@@ -227,11 +227,14 @@ describe("roomAt (빠른 입력이 기록을 넘지 않게, v0.7.30)", () => {
 });
 
 describe("잘 거예요 · 일어났어요", () => {
-  it("버튼: 수면 중이면 일어났어요, 밤 · 낮이면 잘 거예요", () => {
+  it("버튼: 수면 중이면 언제나 기상, 20시 ~ 04시면 취침, 낮에는 없어요", () => {
     expect(sleepButton([blk("s", at(23, 30, 20), null, "sleep")], at(7, 0, 21))).toBe("wake");
     expect(sleepButton([], at(22, 50))).toBe("sleep");
     expect(sleepButton([], at(1, 0))).toBe("sleep");
-    expect(sleepButton([], at(15, 0))).toBe("sleep");
+    expect(sleepButton([], at(20, 0))).toBe("sleep");
+    expect(sleepButton([], at(3, 59))).toBe("sleep");
+    for (const t of [at(12, 0), at(15, 0), at(19, 59)]) expect(sleepButton([], t)).toBeNull();
+    expect(sleepButton([blk("n", at(14, 0), null, "sleep")], at(15, 0))).toBe("wake");
   });
   it("버튼: 아침에 수면 기록이 없으면 잔 시각 고르기, 이미 일어났으면 안 보여요", () => {
     expect(sleepButton([blk("r", at(21, 0, 20), at(23, 0, 20), "rest")], at(7, 40, 21))).toBe("pick");
@@ -259,7 +262,8 @@ describe("잘 거예요 · 일어났어요", () => {
         expect(sleepButton(b, t)).toBeNull();
         expect(wakeUp(b, t)).toBe(b);
       }
-      expect(sleepButton(b, at(12, 0, 21))).toBe("sleep");
+      expect(sleepButton(b, at(12, 0, 21))).toBeNull();
+      expect(sleepButton(b, at(20, 0, 21))).toBe("sleep");
     }
   });
   it("어제 저녁 낮잠은 간밤 수면으로 안 쳐요", () => {

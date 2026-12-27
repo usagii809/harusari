@@ -134,8 +134,8 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
               오늘 남은 시간 <Left />
             </h1>
             {sleepBtn && (
-              <button onClick={onSleep} className="min-h-9 shrink-0 whitespace-nowrap rounded-lg bg-lav px-2 text-[13px] font-bold text-lavInk">
-                {sleepBtn === "sleep" ? "잘 거예요" : "일어났어요"}
+              <button onClick={onSleep} className="min-h-9 shrink-0 whitespace-nowrap rounded-lg bg-lav px-3.5 text-[13px] font-bold text-lavInk">
+                {sleepBtn === "sleep" ? "취침" : "기상"}
               </button>
             )}
           </div>

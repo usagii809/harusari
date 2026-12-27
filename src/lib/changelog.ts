@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.116",
+    date: "12/28",
+    time: "00:42",
+    title: "취침 · 기상 버튼",
+    items: [
+      { tag: "변경", text: "잘 거예요 · 일어났어요 버튼 이름을 취침 · 기상으로 바꿨어요" },
+      { tag: "변경", text: "취침 버튼은 저녁 8시부터 새벽 4시까지만 보여요" }
+    ]
+  },
+  {
     version: "v1.20.115",
     date: "12/28",
     time: "00:35",
