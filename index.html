@@ -17,7 +17,7 @@
     <style>
       .splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
         background: #F6F4EF; color: #2B2A33; font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
-        transition: opacity 0.35s ease, visibility 0.35s; padding-bottom: 8vh; }
+        transition: opacity 0.35s ease, visibility 0.35s; padding-bottom: 8vh; touch-action: none; }
       .splash.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
       .splash-icon { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 10px 30px rgba(142, 124, 195, 0.28); animation: splash-fly 1.8s ease-in-out infinite; }
       .splash-title { margin-top: 6px; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
@@ -42,6 +42,19 @@
         <div class="splash-ver">%APP_VERSION%</div>
       </div>
     </div>
+    <script>
+      // 업데이트로 새로 열렸으면 문구를 그대로 잇고(version.ts RESUMED), 움직임은 실제 시각에 맞춰 끊기지 않게 해요 (Login.tsx Splash와 같은 식)
+      (function () {
+        var box = document.querySelector(".splash");
+        try {
+          var u = JSON.parse(sessionStorage.getItem("harusari:justUpdated") || "null");
+          if (u && u.to === "%APP_VERSION%") box.querySelector(".splash-sub").textContent = "업데이트 중이에요";
+        } catch (e) { /* 괜찮아요 */ }
+        try {
+          box.getAnimations({ subtree: true }).forEach(function (a) { if (a instanceof CSSAnimation) a.startTime = -(performance.timeOrigin % 9000) - 9000; });
+        } catch (e) { /* 괜찮아요 */ }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

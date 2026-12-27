@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { settle } from "./lib/auto";
 import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
@@ -8,7 +8,7 @@ import { SAVE_FAILED, update, useData } from "./lib/store";
 import type { LogTarget } from "./lib/logOpen";
 import { type Tab, type TodayView } from "./lib/swipe";
 import { useSync } from "./lib/syncState";
-import { APP_VERSION, takeJustUpdated, updateToLatest, useUpdateAvailable, useUpdating } from "./lib/version";
+import { APP_VERSION, cancelUpdate, RESUMED, takeJustUpdated, useUpdateCheck, useUpdating } from "./lib/version";
 import Login, { Splash } from "./screens/Login";
 import Today from "./screens/Today";
 import Schedule from "./screens/Schedule";
@@ -35,18 +35,34 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "me", label: "나" }
 ];
 
+/** 지금 새로고침해도 되는지: 창이 열려 있거나, 글자를 쓰는 중이거나, 로그인 칸에 적은 게 있으면 안 돼요 */
+function canReload() {
+  const el = document.activeElement;
+  return !document.querySelector('[role="dialog"]')
+    && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)
+    && ![...document.querySelectorAll<HTMLInputElement>("form input")].some((i) => i.value);
+}
+
 /** 로그인해야 들어갈 수 있어요. 한 번 로그인하면 이 기기에서는 계속 유지되고, 인터넷이 없어도 열려요 */
 export default function App() {
   const sync = useSync();
-  // 로딩 화면은 너무 번쩍 지나가지 않게 1.5초는 보여줘요. 그 뒤 로그인 확인이 끝나면 사라져요
+  // 로딩 화면은 너무 번쩍 지나가지 않게 1.5초는 보여줘요. 그 뒤 로그인 확인과 새 버전 확인(최대 3초)이 둘 다 끝나면 사라져요.
+  // 새 버전을 받는 동안에도 같은 화면이에요 (열 때 · 다시 볼 때 · 지금 업데이트, v1.20.113)
   const [minDone, setMinDone] = useState(false);
   useEffect(() => { const t = setTimeout(() => setMinDone(true), 1500); return () => clearTimeout(t); }, []);
   const checking = sync.status === "loading" && !sync.email;
-  const body = sync.status !== "off" && !sync.email ? (checking ? null : <Login />) : <Main />;
+  const busy = useRef(false);
+  const { newer, checked, updateNow } = useUpdateCheck(() => !busy.current && canReload());
+  const updating = useUpdating();
+  const onBusy = useCallback((v: boolean) => { busy.current = v; if (v) cancelUpdate(); }, []);
+  const opened = minDone && !checking && checked && !updating;
+  const body = sync.status !== "off" && !sync.email
+    ? (checking ? null : <Login />)
+    : <Main opened={opened} newVersion={newer} onUpdate={updateNow} onBusy={onBusy} />;
   return (
     <>
       {body}
-      <Splash done={minDone && !checking} />
+      <Splash done={opened} updating={updating || RESUMED} />
     </>
   );
 }
@@ -83,19 +99,9 @@ function useAutoSettle() {
   }, [ready, plans]);
 }
 
-/** 새 버전을 받는 동안 (v1.20.110). role="dialog"가 아니어야 새로고침 전 "창이 열려 있나" 확인에 안 걸려요 */
-function Updating() {
-  return (
-    <div className="fixed inset-0 z-[60] flex touch-none items-center justify-center bg-ink/10 backdrop-blur-[2px]">
-      <div role="status" className="flex flex-col items-center gap-3 rounded-2xl bg-white px-8 py-6 shadow-lg">
-        <img src="./favicon.svg" alt="" className="h-14 w-14 rounded-2xl" />
-        <p className="text-[15px] font-bold">업데이트 중이에요</p>
-      </div>
-    </div>
-  );
-}
+interface MainProps { opened: boolean; newVersion: string | null; onUpdate: () => void; onBusy: (busy: boolean) => void }
 
-function Main() {
+function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
   const data = useData();
   useAutoSettle();
   /** 아침 8시 알림을 눌러 왔어요 (오늘 화면이 일어났어요를 대신 누르고 끄면 false) */
@@ -157,15 +163,8 @@ function Main() {
 
   // 새 버전: 열 때 · 다시 볼 때 바로 바꿔요. 창이 열려 있거나 글자를 쓰는 중이면 나 탭에 점만 (나 → 새 버전 받기)
   const busy = !!log || notes || find || care !== null || life !== NO_LIFE;
-  const canReload = () => {
-    const el = document.activeElement;
-    return !busy && !document.querySelector('[role="dialog"]') && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
-  };
-  const newVersion = useUpdateAvailable(canReload);
-  const updating = useUpdating();
-  // "새 버전 받기" 중에 알림을 눌러 창이 떠도 새로고침하지 않게, 늘 지금 상태를 봐요
-  const canReloadRef = useRef(canReload);
-  canReloadRef.current = canReload;
+  // 받는 중에 알림을 눌러 창이 뜨면 받기를 그만둬요 (App onBusy)
+  useLayoutEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
   const [toast, setToast] = useState("");
   const toastTimer = useRef(0);
   /** 아래에 잠깐 떴다 사라지는 알림 */
@@ -175,12 +174,12 @@ function Main() {
     toastTimer.current = window.setTimeout(() => setToast(""), ms);
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+  // 로딩 화면이 걷힌 뒤에 알려줘요 (가려진 채로 지나가지 않게)
   useEffect(() => {
+    if (!opened) return;
     const done = takeJustUpdated();
-    if (!done) return;
-    const show = setTimeout(() => flash(`${APP_VERSION}로 ${done.auto ? "자동 " : ""}업데이트됐어요`, 3500), 700);
-    return () => clearTimeout(show);
-  }, [flash]);
+    if (done) flash(`${APP_VERSION}로 ${done.auto ? "자동 " : ""}업데이트됐어요`, 3500);
+  }, [opened, flash]);
   useEffect(() => {
     const full = () => flash("기기 저장 공간이 부족해요. 백업한 뒤 공간을 비워 주세요", 8000);
     window.addEventListener(SAVE_FAILED, full);
@@ -217,7 +216,7 @@ function Main() {
                 {t === "schedule" && <Schedule key={planDate} initialDate={planDate} />}
                 {t === "life" && <Life picked={lifeYear} onPick={setLifeYear} onNav={setLife} />}
                 {t === "review" && <Review />}
-                {t === "me" && <Me onFind={() => setFind(true)} onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={() => void updateToLatest(newVersion ?? undefined, false, () => canReloadRef.current())} />}
+                {t === "me" && <Me onFind={() => setFind(true)} onNotes={() => setNotes(true)} onCare={() => setCare("")} hasNew={hasNew} newVersion={newVersion} onUpdate={onUpdate} />}
               </div>
             </div>
           );
@@ -248,7 +247,6 @@ function Main() {
       <LifeLayers nav={life} onNav={setLife} onPick={setLifeYear} flash={flash} />
       {notes && <Notes onClose={() => setNotes(false)} />}
       {care !== null && <Care key={care} focus={care || undefined} onClose={() => setCare(null)} />}
-      {updating && !busy && <Updating />}
     </div>
   );
 }

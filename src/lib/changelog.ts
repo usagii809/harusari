@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.113",
+    date: "12/27",
+    time: "16:26",
+    title: "업데이트를 첫 로딩 화면에서",
+    items: [
+      { tag: "변경", text: "새 버전 확인과 받기를 첫 로딩 화면에서 해요. 따로 뜨던 업데이트 카드는 없앴어요" },
+      { tag: "변경", text: "새 버전 확인은 3초까지만 기다려요. 늦으면 앱을 먼저 열고 나 탭에 점만 띄워요" },
+      { tag: "수정", text: "새 버전을 다 받았을 때만 새로고침해요. 못 받으면 쓰던 화면 그대로예요" }
+    ],
+  },
+  {
     version: "v1.20.110",
     date: "12/27",
     time: "08:46",

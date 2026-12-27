@@ -1,5 +1,5 @@
 import { APP_VERSION } from "../lib/version";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { resetPassword, signIn, useSync } from "../lib/syncState";
 
 const field = "h-12 rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-base outline-none focus:border-lavStrong";
@@ -62,13 +62,20 @@ export default function Login() {
   );
 }
 
-/** 로그인 상태를 확인하는 동안 잠깐 보이는 화면 */
 /**
  * 첫 로딩 화면 (v0.7.33, 부자와 같은 방식). 모양 · 스타일은 index.html에 있어요 (React가 뜨기 전부터 같은 화면이 보이게)
- * done이 되면 스르륵 사라지고, 다 사라지면 화면에서 빠져요
+ * done이 되면 스르륵 사라지고, 다 사라지면 화면에서 빠져요. updating이면 부제목만 "업데이트 중이에요" (v1.20.113)
  */
-export function Splash({ done = false }: { done?: boolean }) {
+export function Splash({ done = false, updating = false }: { done?: boolean; updating?: boolean }) {
   const [gone, setGone] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // 사라지는 동안엔 문구를 바꾸지 않아요
+  const shown = useRef(updating);
+  if (!done) shown.current = updating;
+  // index.html 화면에서 넘어올 때 · 새로고침할 때 움직임이 처음부터 다시 시작하지 않게 실제 시각에 맞춰요 (index.html과 같은 식)
+  useLayoutEffect(() => {
+    box.current?.getAnimations?.({ subtree: true }).forEach((a) => { if (a instanceof CSSAnimation) a.startTime = -(performance.timeOrigin % 9000) - 9000; });
+  }, [gone]);
   useEffect(() => {
     if (!done) { setGone(false); return; }
     const t = window.setTimeout(() => setGone(true), 400);
@@ -76,10 +83,10 @@ export function Splash({ done = false }: { done?: boolean }) {
   }, [done]);
   if (gone) return null;
   return (
-    <div className={`splash${done ? " is-done" : ""}`} role="status" aria-label="불러오는 중" aria-hidden={done}>
+    <div ref={box} className={`splash${done ? " is-done" : ""}`} role="status" aria-label={shown.current ? "업데이트 중" : "불러오는 중"} aria-hidden={done}>
       <img className="splash-icon" src="./icon-192.png" alt="" />
       <div className="splash-title">하루살이</div>
-      <div className="splash-sub">오늘 하루가 마지막인 것처럼, 모든 순간을 알차게</div>
+      <div className="splash-sub">{shown.current ? "업데이트 중이에요" : "오늘 하루가 마지막인 것처럼, 모든 순간을 알차게"}</div>
       <div className="splash-dots" aria-hidden="true"><i /><i /><i /></div>
       <div className="splash-ver">{APP_VERSION}</div>
     </div>
