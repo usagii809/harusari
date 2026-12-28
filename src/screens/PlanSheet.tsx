@@ -43,7 +43,7 @@ function PickRow({ label, value, children }: { label: string; value: string; chi
   );
 }
 
-function DateRow({ label, value, min, onChange }: { label: string; value: string; min?: string; onChange: (v: string) => void }) {
+export function DateRow({ label, value, min, onChange }: { label: string; value: string; min?: string; onChange: (v: string) => void }) {
   return (
     <PickRow label={label} value={dateKo(value)}>
       <input

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cat, label, ratingLabel } from "../lib/categories";
-import { dayTimeline, goalProgress, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, startDue, bedAt, dropBed, undoChange, WAKE_TO, wakeUp, wokeAt, isBed, bedAhead, WAKE_FROM } from "../lib/blocks";
+import { dayTimeline, SLEEP, sleepButton, sleepGuess, sleepRange, sleptFrom, switchTo, startDue, bedAt, dropBed, undoChange, WAKE_TO, wakeUp, wokeAt, isBed, bedAhead, WAKE_FROM } from "../lib/blocks";
 import { ceilStep, floorStep, addDays, dateKo, durKo, endOfDay, hm, startOfDay, STEP } from "../lib/time";
 import { getData, setBlocks, useData, useNow } from "../lib/store";
 import type { LogTarget } from "../lib/logOpen";
@@ -9,7 +9,7 @@ import PlanSheet from "./PlanSheet";
 import DayRing from "./DayRing";
 import { AllDayBand } from "./Schedule";
 import { Bar, Card } from "../ui/parts";
-import GoalSheet, { goalTitle } from "./GoalSheet";
+import { TodoCard } from "./TodoCard";
 import { Wheel } from "../ui/Wheel";
 import { useSync } from "../lib/syncState";
 import type { TodayView } from "../lib/swipe";
@@ -24,11 +24,9 @@ function Left() {
 }
 
 /** wake: 아침 8시 알림을 눌러 왔어요 (일어났어요를 대신 눌러줘요, v0.10 탱이 #32). 하고 나면 onWoke */
-export default function Today({ onLog, view, peekView, onView, wake = false, onWoke }: { onLog: (t: LogTarget) => void; view: TodayView; peekView?: TodayView; onView: (v: TodayView) => void; wake?: boolean; onWoke?: () => void }) {
-  const { blocks, goals, plans } = useData();
+export default function Today({ onLog, view, peekView, onView, onTodos, onStart, onDone, wake = false, onWoke }: { onLog: (t: LogTarget) => void; onTodos: () => void; onStart: (id: string) => void; onDone: (id: string) => void; view: TodayView; peekView?: TodayView; onView: (v: TodayView) => void; wake?: boolean; onWoke?: () => void }) {
+  const { blocks, plans } = useData();
   const [planId, setPlanId] = useState<string | null>(null);
-  /** 목표 창: null = 닫힘, "new" = 새 목표, 그 밖 = 고칠 목표 id */
-  const [goal, setGoal] = useState<string | null>(null);
   const [pickSleep, setPickSleep] = useState(false);
   const [pickBed, setPickBed] = useState(false);
   const now = useNow();
@@ -156,28 +154,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         )}
       </header>
 
-      {/* 목표: 누르면 고치기 · 지우기, +로 추가 (v0.16.99, 목표 탭 대신). 셋부터는 옆으로 넘겨 봐요 */}
-      {!past && (
-        <div data-hscroll className="chips -mx-5 flex shrink-0 gap-2 overflow-x-auto px-5" role="group" aria-label="목표">
-          {goals.map((g) => {
-            const p = goalProgress(g, blocks, now);
-            const [done, target] =
-              p.unit === "count" ? [`${p.done}`, `${p.target}일`]
-              : g.kind === "weekMinutes" ? [`${Math.floor(p.done / 60)}:${String(p.done % 60).padStart(2, "0")}`, `${Math.round(p.target / 60)}시간`]
-              : [`${p.done}`, `${p.target}분`];
-            return (
-              <button key={g.id} onClick={() => setGoal(g.id)} aria-label={`${goalTitle(g)}, ${done} / ${target}`} className="flex min-h-[52px] min-w-[128px] flex-1 flex-col justify-center gap-2 rounded-2xl bg-white px-3.5 text-left">
-                <span className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap">
-                  <span className="text-[13px] text-sub">{cat(g.cat).name}</span>
-                  <span className="text-[15px] font-bold">{done}<span className="text-xs font-normal text-sub"> / {target}</span></span>
-                </span>
-                <span className="block w-full"><Bar pct={(p.done / Math.max(1, p.target)) * 100} color={cat(g.cat).color} /></span>
-              </button>
-            );
-          })}
-          <button onClick={() => setGoal("new")} aria-label="새 목표" className={`min-h-[52px] shrink-0 rounded-2xl border border-dashed border-[#B9B3A6] text-sub ${goals.length ? "w-11 text-lg" : "flex-1 text-sm"}`}>{goals.length ? "+" : "+ 목표"}</button>
-        </div>
-      )}
+      {!past && <TodoCard onOpen={onTodos} onStart={onStart} onDone={onDone} />}
 
       <div className="flex items-baseline justify-between pt-1">
         <h2 className="text-[17px] font-bold">{!past ? "오늘 기록" : day === addDays(today, -1) ? "어제 기록" : "기록"}</h2>
@@ -289,7 +266,6 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
         />
       )}
       {planId && <PlanSheet target={{ kind: "edit", id: planId }} onClose={() => setPlanId(null)} />}
-      {goal !== null && <GoalSheet key={goal} goal={goals.find((g) => g.id === goal)} onClose={() => setGoal(null)} />}
     </div>
   );
 }

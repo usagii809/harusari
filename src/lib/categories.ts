@@ -42,7 +42,7 @@ export const WIDGET_SLOTS = 8;
 
 /** 지금 분류 목록 (숨긴 것 포함, 순서대로) */
 export const allCats = (): Category[] => getData().cats ?? DEFAULT_CATS;
-/** 빠른 입력 · 일정 · 목표에서 고를 수 있는 분류 (숨긴 것 빼고) */
+/** 빠른 입력 · 일정 · 할 일에서 고를 수 있는 분류 (숨긴 것 빼고) */
 export const visibleCats = (): Category[] => allCats().filter((c) => !c.hidden);
 
 let mapSrc: Category[] | null = null;

@@ -30,10 +30,13 @@ export interface SyncMeta {
   lifeCursor: number;
   eraDirty: Record<string, number>;
   eraCursor: number;
+  /** 할 일 (v1.22.121) */
+  todoDirty: Record<string, number>;
+  todoCursor: number;
 }
 
-export const EMPTY_META: SyncMeta = { dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0, lifeDirty: {}, lifeCursor: 0, eraDirty: {}, eraCursor: 0 };
-/** 아직 못 올린 개수 (기록 + 일정 + 챙기기 + 인생 + 목표) */
+export const EMPTY_META: SyncMeta = { dirty: {}, profileDirty: 0, cursor: 0, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0, lifeDirty: {}, lifeCursor: 0, eraDirty: {}, eraCursor: 0, todoDirty: {}, todoCursor: 0 };
+/** 아직 못 올린 개수 (기록 + 일정 + 챙기기 + 인생 + 할 일 + 프로필) */
 export const pendingOf = (m: SyncMeta) =>
   CHANNELS.reduce((n, c) => n + Object.keys(m[c.dirty]).length, m.profileDirty ? 1 : 0);
 
@@ -57,7 +60,9 @@ function loadMeta(): SyncMeta {
         lifeDirty: m.lifeDirty ?? {},
         lifeCursor: m.lifeCursor ?? 0,
         eraDirty: m.eraDirty ?? {},
-        eraCursor: m.eraCursor ?? 0
+        eraCursor: m.eraCursor ?? 0,
+        todoDirty: m.todoDirty ?? {},
+        todoCursor: m.todoCursor ?? 0
       };
     }
   } catch { /* 못 읽으면 새로 */ }

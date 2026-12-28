@@ -1,17 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cleanCats } from "./catsCore";
 import { cleanBirth, DEFAULT_BIRTH, readEntry, readEra } from "./life";
-import type { AppData, Block, CareItem, Goal, LifeEntry, LifeEra, Plan } from "./types";
+import { readTodo } from "./todos";
+import type { AppData, Block, CareItem, Goal, LifeEntry, LifeEra, Plan, Todo } from "./types";
 
 // 이 기기(localStorage)에 저장하고, 로그인하면 sync.ts가 Firestore와 맞춰요.
 // 화면은 늘 이 기기 데이터를 보여줘서, 인터넷이 없어도 바로 열리고 바로 기록돼요.
 const KEY = "harusari:v1";
-
-export const DEFAULT_GOALS: Goal[] = [
-  { id: "g-read", cat: "read", kind: "day", minutes: 30 },
-  { id: "g-exercise", cat: "exercise", kind: "weekCount", count: 3 },
-  { id: "g-study", cat: "study", kind: "weekMinutes", minutes: 300 }
-];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object";
 const okBlock = (b: unknown) => isObj(b) && typeof b.id === "string" && typeof b.start === "number" && (b.end === null || typeof b.end === "number") && typeof b.cat === "string";
@@ -23,7 +18,7 @@ function normalize(d: AppData): AppData {
     ...d,
     v: 1,
     blocks: d.blocks.filter(okBlock).map((b) => (typeof b.memo === "string" ? b : { ...b, memo: "" })),
-    goals: Array.isArray(d.goals) ? listOf<Goal>(d.goals) : DEFAULT_GOALS,
+    goals: listOf<Goal>(d.goals),
     plans: listOf<Plan>(d.plans),
     care: listOf<CareItem>(d.care)
   };
@@ -34,6 +29,7 @@ function normalize(d: AppData): AppData {
   // 인생 (v0.16.99): 없던 데이터에는 칸을 안 만들어요
   if (d.lifeEntries) out.lifeEntries = listOf<LifeEntry>(d.lifeEntries).flatMap((e) => readEntry(e.id, { ...e }) ?? []);
   if (d.lifeEras) out.lifeEras = listOf<LifeEra>(d.lifeEras).flatMap((e) => readEra(e.id, { ...e }) ?? []);
+  if (d.todos) out.todos = listOf<Todo>(d.todos).flatMap((t) => readTodo(t.id, { ...t }) ?? []);
   const birth = cleanBirth(d.birth);
   if (birth) out.birth = birth;
   else delete out.birth;
@@ -50,7 +46,7 @@ function load(): AppData | null {
   } catch { /* 못 읽으면 새로 시작 */ }
   return null;
 }
-const fresh = (): AppData => ({ v: 1, blocks: [], goals: DEFAULT_GOALS, plans: [], care: [] });
+const fresh = (): AppData => ({ v: 1, blocks: [], goals: [], plans: [], care: [] });
 
 const saved = load();
 /** 앱을 열 때 이 기기 기록을 읽었는지 (못 읽었으면 동기화가 서버 것을 처음부터 받아요) */
@@ -103,8 +99,12 @@ export const setBlocks = (fn: (b: Block[]) => Block[]) => update((d) => ({ ...d,
 export const setPlans = (fn: (p: Plan[]) => Plan[]) => update((d) => ({ ...d, plans: fn(d.plans) }));
 export const setCare = (fn: (c: CareItem[]) => CareItem[]) => update((d) => ({ ...d, care: fn(d.care) }));
 
+export const setTodos = (fn: (t: Todo[]) => Todo[]) => update((d) => ({ ...d, todos: fn(d.todos ?? []) }));
+
 // ---- 인생 (v0.16.99) ----
 const NONE: never[] = [];
+/** 할 일 (옛 데이터에는 없어요) */
+export const todosOf = (d: AppData): Todo[] => d.todos ?? NONE;
 /** 인생 화면이 읽는 것 (옛 데이터에는 없는 칸을 채워서) */
 export const lifeOf = (d: AppData): { entries: LifeEntry[]; eras: LifeEra[]; birth: number } => ({ entries: d.lifeEntries ?? NONE, eras: d.lifeEras ?? NONE, birth: d.birth ?? DEFAULT_BIRTH });
 export const useLife = () => lifeOf(useData());
@@ -133,8 +133,8 @@ export function importJson(text: string): boolean {
   try {
     const d = JSON.parse(text) as AppData;
     if (!d || !Array.isArray(d.blocks)) return false;
-    // 인생 탭이 생기기 전(v0.16.99 전) 백업이면 지금 인생 기록은 그대로 둬요
-    update((now) => normalize({ ...d, lifeEntries: d.lifeEntries ?? now.lifeEntries, lifeEras: d.lifeEras ?? now.lifeEras, birth: d.birth ?? now.birth }));
+    // 인생 탭(v0.16.99) · 할 일(v1.22.121)이 생기기 전 백업이면 지금 것은 그대로 둬요
+    update((now) => normalize({ ...d, todos: d.todos ?? now.todos, lifeEntries: d.lifeEntries ?? now.lifeEntries, lifeEras: d.lifeEras ?? now.lifeEras, birth: d.birth ?? now.birth }));
     return true;
   } catch { return false; }
 }

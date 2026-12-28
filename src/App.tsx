@@ -4,7 +4,7 @@ import { cat } from "./lib/categories";
 import { LATEST } from "./lib/changelog";
 import { isKey, keyOf } from "./lib/plans";
 import { keepPushAlive } from "./lib/push";
-import { SAVE_FAILED, update, useData } from "./lib/store";
+import { getData, SAVE_FAILED, todosOf, update, useData } from "./lib/store";
 import type { LogTarget } from "./lib/logOpen";
 import { type Tab, type TodayView } from "./lib/swipe";
 import { useSync } from "./lib/syncState";
@@ -20,6 +20,8 @@ import LogSheet from "./screens/LogSheet";
 import Find from "./screens/Find";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
+import Todos, { StartPick } from "./screens/Todos";
+import { finishTodo, startTodo } from "./lib/todos";
 import { cancelAsk, ConfirmHost } from "./ui/Confirm";
 import { usePager } from "./ui/usePager";
 import { Gap } from "./ui/useReveal";
@@ -131,6 +133,9 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
   const [planDate, setPlanDate] = useState<string | undefined>();
   /** 챙기기 창: null = 닫힘, "" = 그냥 열기, 항목 id · "plant" = 알림에서 와서 그 칸으로 */
   const [care, setCare] = useState<string | null>(null);
+  /** 할 일 화면 · 분류를 고르고 시작할 할 일 id (v1.22.121) */
+  const [todos, setTodos] = useState(false);
+  const [startId, setStartId] = useState<string | null>(null);
 
   // 알림을 누르면 주소에 할 일이 붙어서 열려요 (앱이 이미 열려 있으면 서비스 워커가 메시지로 알려줘요)
   // ?log=1 빠른 입력 (&cat=분류면 그 분류가 골라져 있어요, 12시 점심 알림) · ?plan=날짜 일정 탭에서 그날
@@ -142,7 +147,7 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
       const plan = q.get("plan");
       const wakeKey = q.get("wake") ?? q.get("sleep");
       // 열려 있던 창이 새 화면을 가리지 않게 먼저 닫아요 (v0.12.91. 챙기기를 열어둔 채 정각 알림을 누르면 빠른 입력이 뒤에 숨었어요)
-      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { cancelAsk(); setNotes(false); setFind(false); setCare(null); setLife(NO_LIFE); }
+      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { cancelAsk(); setNotes(false); setFind(false); setCare(null); setLife(NO_LIFE); setTodos(false); setStartId(null); }
       if (q.has("care")) { setTab("me"); setLog(null); setCare(q.get("care") ?? ""); }
       else if (q.has("log")) setLog((l) => l ?? { kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) }); // 적던 게 있으면 그대로
       else if (isKey(plan)) { setLog(null); setPlanDate(plan); setTab("schedule"); }
@@ -165,7 +170,7 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
   const hasNew = data.seenVersion !== LATEST;
 
   // 새 버전: 열 때 · 다시 볼 때 바로 바꿔요. 창이 열려 있거나 글자를 쓰는 중이면 나 탭에 점만 (나 → 새 버전 받기)
-  const busy = !!log || notes || find || care !== null || life !== NO_LIFE;
+  const busy = !!log || notes || find || care !== null || life !== NO_LIFE || todos || startId !== null;
   // 받는 중에 알림을 눌러 창이 뜨면 받기를 그만둬요 (App onBusy)
   useLayoutEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
   const [toast, setToast] = useState("");
@@ -188,6 +193,16 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
     window.addEventListener(SAVE_FAILED, full);
     return () => window.removeEventListener(SAVE_FAILED, full);
   }, [flash]);
+  /** 할 일 시작: 분류가 없으면 먼저 골라요. 시작하면 오늘 화면으로 */
+  const start = (id: string) => {
+    if (!todosOf(getData()).find((t) => t.id === id)?.cat) { setToast(""); setStartId(id); return; }
+    update((d) => startTodo(d, id, Date.now()));
+    setStartId(null);
+    setTodos(false);
+    setTab("today");
+    flash("시작했어요");
+  };
+  const finish = (id: string) => { update((d) => finishTodo(d, id, Date.now())); flash("완료했어요"); };
   /** 빠른 입력이 저장 · 지우기로 닫히면 오늘 화면으로 돌아와서 알려줘요 (v0.10.58, 탱이 #19) */
   const closeLog = (msg?: string) => {
     setLog(null);
@@ -212,6 +227,9 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
                     view={cur ? view : pager.peek?.view ?? view}
                     peekView={cur && pager.peek?.tab === "today" ? pager.peek.view : undefined}
                     onView={pickView}
+                    onTodos={() => setTodos(true)}
+                    onStart={start}
+                    onDone={finish}
                     wake={wake}
                     onWoke={() => setWake(false)}
                   />
@@ -247,6 +265,8 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
         </div>
       )}
       {find && <Find onOpen={setLog} onClose={() => setFind(false)} />}
+      {todos && <Todos onStart={start} onDone={finish} onClose={() => setTodos(false)} />}
+      {startId && <StartPick id={startId} onStart={start} onClose={() => setStartId(null)} />}
       {log && <LogSheet target={log} onClose={closeLog} />}
       <LifeLayers nav={life} onNav={setLife} onPick={setLifeYear} flash={flash} />
       {notes && <Notes onClose={() => setNotes(false)} />}

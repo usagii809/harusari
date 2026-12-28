@@ -314,4 +314,27 @@ describe("동기화", () => {
     expect(store.lifeOf(store.getData()).entries).toHaveLength(1);
     expect(local()).toEqual([["a", ""]]);
   });
+
+  it("할 일도 올리고 받고, 지우면 지운 표시로. 옛 백업을 불러와도 남아요 (v1.22.121)", async () => {
+    const goals: AppData["goals"] = [{ id: "g", cat: "read", kind: "day", minutes: 30 }];
+    seed({ blocks: [blk("a", 1, 2, "폰")], goals });
+    put(`${U}/blocks/a`, bdoc(1, 2, "폰"));
+    put(`${U}/meta/profile`, { goals, name: null, cats: null, photo: null, hiddenMemos: [] });
+    put(`${U}/todos/n`, { title: "노트북에서", memo: "", at: 1, today: true, deleted: false });
+    // v1.21.120의 동기화 표시 (할 일 칸이 없어요)
+    disk.set("harusari:sync", JSON.stringify({ uid: "me", dirty: {}, profileDirty: 0, cursor: 2000, planDirty: {}, planCursor: 0, careDirty: {}, careCursor: 0, lifeDirty: {}, lifeCursor: 0, eraDirty: {}, eraCursor: 0 }));
+    const before = fake.clock;
+    await open();
+    expect(local()).toEqual([["a", "폰"]]);
+    expect(store.getData().goals).toEqual(goals); // 화면에서만 뺐어요
+    expect(store.todosOf(store.getData())).toEqual([{ id: "n", title: "노트북에서", memo: "", at: 1, today: true }]);
+    expect(fake.clock).toBe(before);
+    store.setTodos((ts) => [...ts.filter((t) => t.id !== "n"), { id: "m", title: "폰에서", memo: "", at: 2 }]);
+    await settle();
+    expect(fake.server.get(`${U}/todos/m`)).toMatchObject({ title: "폰에서", deleted: false });
+    expect(fake.server.get(`${U}/todos/n`)).toMatchObject({ deleted: true });
+    expect(state.pendingOf(view())).toBe(0);
+    expect(store.importJson(JSON.stringify({ v: 1, blocks: [], goals: [], plans: [], care: [] }))).toBe(true);
+    expect(store.todosOf(store.getData()).map((t) => t.id)).toEqual(["m"]);
+  });
 });

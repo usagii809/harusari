@@ -14,6 +14,7 @@
 import { cleanCats } from "./catsCore";
 import { cleanBirth, readEntry, readEra } from "./life";
 import { isKey, isTime } from "./plans";
+import { readTodo, sameTodo, todoToDoc } from "./todos";
 import type { AppData, Block, CareItem, Category, Goal, LifeEntry, LifeEra, Pill, Plan, Rating, Repeat } from "./types";
 
 const RATINGS: Rating[] = ["best", "good", "meh", "worst"];
@@ -339,10 +340,10 @@ const NONE: never[] = [];
 
 export interface Channel {
   /** Firestore 모음 이름 (users/{uid}/…) */
-  name: "blocks" | "plans" | "care" | "lifeEntries" | "lifeEras";
+  name: "blocks" | "plans" | "care" | "lifeEntries" | "lifeEras" | "todos";
   /** SyncMeta에서 "아직 못 올린 것" · "마지막으로 받은 시각"을 두는 칸 */
-  dirty: "dirty" | "planDirty" | "careDirty" | "lifeDirty" | "eraDirty";
-  cursor: "cursor" | "planCursor" | "careCursor" | "lifeCursor" | "eraCursor";
+  dirty: "dirty" | "planDirty" | "careDirty" | "lifeDirty" | "eraDirty" | "todoDirty";
+  cursor: "cursor" | "planCursor" | "careCursor" | "lifeCursor" | "eraCursor" | "todoCursor";
   ids: (d: AppData) => string[];
   changed: (prev: AppData, next: AppData) => string[];
   /** 서버 문서 반영. 바뀐 게 없으면 같은 객체 */
@@ -386,5 +387,12 @@ export const CHANNELS: Channel[] = [
     changed: (a, b) => diffIds(a.lifeEras ?? NONE, b.lifeEras ?? NONE, sameEra),
     merge: (d, docs, dirty) => { const cur = d.lifeEras ?? NONE; const lifeEras = mergeDocs(cur, docs, dirty, readEra, sameEra); return lifeEras === cur ? d : { ...d, lifeEras }; },
     docs: (d) => new Map((d.lifeEras ?? NONE).map((e) => [e.id, eraToDoc(e)]))
+  },
+  {
+    name: "todos", dirty: "todoDirty", cursor: "todoCursor",
+    ids: (d) => (d.todos ?? NONE).map((t) => t.id),
+    changed: (a, b) => diffIds(a.todos ?? NONE, b.todos ?? NONE, sameTodo),
+    merge: (d, docs, dirty) => { const cur = d.todos ?? NONE; const todos = mergeDocs(cur, docs, dirty, readTodo, sameTodo); return todos === cur ? d : { ...d, todos }; },
+    docs: (d) => new Map((d.todos ?? NONE).map((t) => [t.id, todoToDoc(t)]))
   }
 ];

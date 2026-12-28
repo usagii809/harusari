@@ -44,7 +44,7 @@ export interface Sub {
   hidden?: boolean;
 }
 
-/** 목표: 기록한 분류에서 자동으로 채워져요 */
+/** 목표: 화면은 v1.22.121에 뺐어요. 계정에 저장된 값만 그대로 둬요 (profile 문서를 통째로 써서) */
 export interface Goal {
   id: string;
   cat: string;
@@ -140,6 +140,30 @@ export interface LifeEntry {
   wish?: boolean;
 }
 
+/**
+ * 할 일 하나 (v1.22.121). 시간을 안 정한 일이에요 (시각이 있으면 일정)
+ * 오늘(today) · 나중에 다시 보기(later, 그날부터 수집함) · 둘 다 없으면 수집함
+ */
+export interface Todo {
+  id: string;
+  title: string;
+  memo: string;
+  /** 적은 시각 (ms) */
+  at: number;
+  /** 오늘 할 일. 못 끝내면 다음 날에도 오늘에 남아요 */
+  today?: boolean;
+  /** 제일 중요 (오늘 할 일 중 하나만) */
+  top?: boolean;
+  /** 이 날짜 "YYYY-MM-DD"까지 숨겨요 */
+  later?: string;
+  cat?: string;
+  sub?: string;
+  /** 끝낸 시각 (ms) */
+  done?: number;
+  /** 시작해서 만든 기록 (지금 하는 일이면 "하는 중") */
+  run?: { id: string; cat: string };
+}
+
 /** 인생 시기 (예: 학교 · 회사). 해 단위예요. to가 null이면 지금도 이어지는 중 */
 export interface LifeEra {
   id: string;
@@ -169,6 +193,8 @@ export interface AppData {
   /** 인생 기록 · 시기 (v0.16.99. 옛 데이터 · 백업에는 없어요) */
   lifeEntries?: LifeEntry[];
   lifeEras?: LifeEra[];
+  /** 할 일 (v1.22.121. 옛 데이터 · 백업에는 없어요) */
+  todos?: Todo[];
   /** 태어난 해 (세는나이로 1살인 해, 계정 meta/profile에 같이 저장). 없으면 life.ts DEFAULT_BIRTH */
   birth?: number;
 }

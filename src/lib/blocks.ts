@@ -1,5 +1,5 @@
-import type { Block, Goal } from "./types";
-import { addDays, ceilStep, endOfDay, floorStep, HOUR, NEXT, roundStep, startOfDay, startOfWeek, STEP } from "./time";
+import type { Block } from "./types";
+import { ceilStep, endOfDay, floorStep, HOUR, NEXT, roundStep, startOfDay, STEP } from "./time";
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -333,30 +333,6 @@ export function ratingTotals(blocks: Block[], from: number, to: number, now: num
     m.set(b.rating, (m.get(b.rating) ?? 0) + Math.max(0, e - b.start));
   }
   return m;
-}
-
-export interface GoalProgress { done: number; target: number; unit: "min" | "count"; days: boolean[] }
-
-/** 목표 진행: 오늘(하루 목표) 또는 이번 주(주 목표) */
-export function goalProgress(g: Goal, blocks: Block[], now: number): GoalProgress {
-  const ws = startOfWeek(now);
-  const days: boolean[] = [];
-  const dayMin: number[] = [];
-  for (let i = 0; i < 7; i++) {
-    const s = addDays(ws, i);
-    const ms = totals(blocks, s, addDays(s, 1), now).get(g.cat) ?? 0;
-    dayMin.push(ms / 60_000);
-    days.push(g.kind === "day" ? ms / 60_000 >= (g.minutes ?? 0) : ms > 0);
-  }
-  if (g.kind === "day") {
-    let idx = 0;
-    while (idx < 6 && addDays(ws, idx + 1) <= startOfDay(now)) idx++;
-    return { done: Math.round(dayMin[idx]), target: g.minutes ?? 0, unit: "min", days };
-  }
-  if (g.kind === "weekMinutes") {
-    return { done: Math.round(dayMin.reduce((a, b) => a + b, 0)), target: g.minutes ?? 0, unit: "min", days };
-  }
-  return { done: days.filter(Boolean).length, target: g.count ?? 0, unit: "count", days };
 }
 
 /** 최근에 자주 쓴 분류 순서 (지난 14일 시간 합) */

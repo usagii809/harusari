@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.22.121",
+    date: "12/28",
+    time: "13:08",
+    title: "할 일",
+    items: [
+      { tag: "신규", text: "오늘 → 할 일: 생각난 일을 수집함에 모으고, 오늘 할 일과 제일 중요한 일을 정해요" },
+      { tag: "신규", text: "할 일을 시작하면 기록이 시작되고, 완료하면 기록도 같이 끝나요" },
+      { tag: "신규", text: "나중에 다시 보기: 고른 날까지 숨겼다가 수집함 맨 위에 다시 나와요" },
+      { tag: "변경", text: "오늘 화면의 목표를 뺐어요" }
+    ]
+  },
+  {
     version: "v1.21.120",
     date: "12/28",
     time: "12:58",

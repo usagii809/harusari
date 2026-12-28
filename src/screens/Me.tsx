@@ -203,7 +203,7 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
 
   const restore = async (f?: File) => {
     if (!f) return;
-    if (!(await askReplace("지금 기록을 백업 파일로 바꿀까요?", "지금 있는 기록 · 일정 · 목표는 사라지고, 되돌릴 수 없어요"))) return;
+    if (!(await askReplace("지금 기록을 백업 파일로 바꿀까요?", "지금 있는 기록 · 일정 · 할 일은 사라지고, 되돌릴 수 없어요"))) return;
     setMsg(importJson(await f.text()) ? "불러왔어요" : "이 파일은 읽을 수 없어요");
   };
 

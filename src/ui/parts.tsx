@@ -37,7 +37,7 @@ export function Layer({ label, onBack, children }: { label: string; onBack: () =
   );
 }
 
-/** 닫기 버튼이 있는 창 (빠른 입력 · 일정 · 목표 · 업데이트 내역) */
+/** 닫기 버튼이 있는 창 (빠른 입력 · 일정 · 할 일 · 업데이트 내역) */
 export function Sheet({ title, onClose, children, right, heading, back = "닫기" }: { title: string; onClose: () => void; children: ReactNode; right?: ReactNode; heading?: string; back?: string }) {
   return (
     <Layer label={title} onBack={onClose}>
@@ -67,7 +67,7 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   );
 }
 
-/** 몇 개 중 하나 고르기 (일정 · 목표) */
+/** 몇 개 중 하나 고르기 (인생 · 할 일) */
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
     <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-[12px] bg-[#ECE8E0] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>

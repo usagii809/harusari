@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, freePart, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, bedAhead, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
+import { catMemos, freePart, memoKey, dayTimeline, fillGaps, gapsIn, place, ratingTotals, replaceDay, roomAt, bedAhead, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
 import { selOf } from "./logOpen";
 import { hmEnd, lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
@@ -93,7 +93,7 @@ describe("switchTo: 지금 하는 일 바꾸기", () => {
   });
 });
 
-describe("타임라인 · 합계 · 목표", () => {
+describe("타임라인 · 합계", () => {
   const blocks = [
     blk("s", at(0, 0), at(8), "sleep"),
     blk("m", at(8), at(9), "meal"),
@@ -125,16 +125,6 @@ describe("타임라인 · 합계 · 목표", () => {
     const t = totals(blocks, at(0), at(24), at(11, 10));
     expect(t.get("read")).toBe(30 * 60_000);
     expect(t.get("sleep")).toBe(8 * 3_600_000);
-  });
-  it("독서 하루 30분", () => {
-    const p = goalProgress({ id: "g", cat: "read", kind: "day", minutes: 30 }, blocks, at(11, 22));
-    expect(p).toMatchObject({ done: 42, target: 30, unit: "min" });
-    expect(p.days[6]).toBe(true);
-  });
-  it("운동 주 3회는 기록한 날 수", () => {
-    const ex = [blk("a", at(7, 0, 16), at(8, 0, 16), "exercise"), blk("b", at(7, 0, 16), at(7, 30, 16), "exercise"), blk("c", at(19, 0, 18), at(20, 0, 18), "exercise")];
-    const p = goalProgress({ id: "g", cat: "exercise", kind: "weekCount", count: 3 }, place([], ex, at(11)), at(11));
-    expect(p.done).toBe(2);
   });
 });
 
@@ -379,7 +369,7 @@ describe("지금 뒤에 미리 적은 기록 (v0.10.65)", () => {
   const rows = (bs: Block[]) => bs.map((b) => [b.cat, b.start, b.end, b.until ?? null]);
   const now = at(14, 2);
 
-  it("합계 · 평가 · 세부 · 목표는 지금까지만 세요", () => {
+  it("합계 · 평가 · 세부는 지금까지만 세요", () => {
     const bs: Block[] = [
       { ...blk("a", at(13), at(13, 30), "read"), rating: "good", sub: "x" },
       { ...blk("b", at(14), at(15), "read"), rating: "good", sub: "x" },
@@ -389,8 +379,6 @@ describe("지금 뒤에 미리 적은 기록 (v0.10.65)", () => {
     expect([...totals(bs, at(0), to, now)]).toEqual([["read", 32 * 60_000]]);
     expect([...ratingTotals(bs, at(0), to, now)]).toEqual([["good", 32 * 60_000]]);
     expect([...subTotals(bs, at(0), to, now).keys()]).toEqual(["read"]);
-    expect(goalProgress({ id: "g", cat: "read", kind: "day", minutes: 30 }, bs, now).done).toBe(32);
-    expect(goalProgress({ id: "g", cat: "exercise", kind: "weekCount", count: 3 }, bs, now).done).toBe(0);
   });
   it("타임라인에는 나오고, 그 앞은 빈 시간으로 안 채워요", () => {
     const items = dayTimeline([blk("a", at(0), at(14)), blk("c", at(20), at(21))], now, now);
