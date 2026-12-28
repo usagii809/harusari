@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { SWATCHES, WIDGET_SLOTS, allCats, newCatId, setCats } from "../lib/categories";
+import { rowsOf } from "../lib/diff";
 import { useData } from "../lib/store";
 import type { Category, Sub } from "../lib/types";
+import { ask, askEdit, askRemove } from "../ui/Confirm";
 import { Layer } from "../ui/parts";
 import { useReveal } from "../ui/useReveal";
 
 // 분류 · 세부 관리 (v0.7.0, 시안 "하루살이 화면 시안" → Categories.dc.html)
 // - 목록: 손잡이를 끌어 순서 바꾸기 · 위에서 8개가 위젯 버튼 · + 분류 추가 · 숨긴 분류 다시 보이기
 // - 고치기: 이름 · 색 · 세부(추가 · 이름 · 지우기=숨기기) · 이 분류 숨기기
+// - 이미 있던 이름 · 색은 저장을 눌러야 바뀌어요 (v1.21.119, 확인 창 "전 → 후"). 방금 추가한 분류 · 세부는 적는 대로 바로
 // 지우기는 늘 숨기기예요. 이미 적은 기록이 이름 없이 남지 않게, id는 한 번 정하면 안 바꿔요
 
 const ROW = 54;
@@ -185,6 +188,11 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
   const patch = (p: Partial<Category>) => setCats((cs) => cs.map((x) => (x.id === c.id ? { ...x, ...p } : x)));
   const setSubs = (fn: (s: Sub[]) => Sub[]) => setCats((cs) => cs.map((x) => (x.id === c.id ? { ...x, subs: fn(x.subs) } : x)));
   const [name, setName] = useState(c.name);
+  const [color, setColor] = useState(c.color);
+  /** 이름을 고친 세부 (id → 새 이름, 저장 전) · 방금 추가한 세부 */
+  const [subNames, setSubNames] = useState<Record<string, string>>({});
+  const [made, setMade] = useState<string[]>([]);
+  const newName = name.trim() || c.name;
   /** 다른 분류가 이미 쓰는 색 (고르는 칸에 작은 점으로 표시) */
   const usedBy = new Set(allCats().filter((x) => x.id !== c.id && !x.hidden).map((x) => x.color));
   const [focusSub, setFocusSub] = useState<string | null>(null);
@@ -203,11 +211,20 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
   const addSub = () => {
     const id = newCatId(c.subs.map((s) => s.id), "s");
     setSubs((s) => [...s, { id, name: "새 세부" }]);
+    setMade((m) => [...m, id]);
     setFocusSub(id);
     addBox.show();
   };
-  const hideSub = (id: string) => {
-    if (!confirm(`${c.subs.find((s) => s.id === id)?.name ?? "이"} 세부를 지울까요? 이미 적은 기록은 그대로 남아요`)) return;
+  const save = async () => {
+    const renamed = subs.flatMap((s) => (subNames[s.id] ? [{ id: s.id, from: s.name, to: subNames[s.id] }] : []));
+    if (!(await askEdit(rowsOf([["이름", c.name, newName], ["색", c.color, color, true], ...renamed.map((s): [string, string, string] => ["세부", s.from, s.to])])))) return;
+    if (newName !== c.name || color !== c.color) patch({ name: newName, color });
+    if (renamed.length) setSubs((list) => list.map((x) => (subNames[x.id] && !x.hidden ? { ...x, name: subNames[x.id] } : x)));
+    onBack();
+  };
+  const hideSub = async (id: string) => {
+    if (!(await askRemove(`${c.subs.find((s) => s.id === id)?.name ?? "이"} 세부를 지울까요?`, "이미 적은 기록은 그대로 남고, 아래에서 되살릴 수 있어요"))) return;
+    setSubNames(({ [id]: _drop, ...rest }) => rest);
     setSubs((s) => s.map((x) => (x.id === id ? { ...x, hidden: true } : x)));
     goneBox.show();
   };
@@ -218,9 +235,9 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
     const rest = s.filter((x) => x.id !== id);
     return [...rest.filter((x) => !x.hidden), back, ...rest.filter((x) => x.hidden)];
   });
-  const hide = () => {
+  const hide = async () => {
     if (visibleCount <= 1) return;
-    if (!confirm(`${c.name} 분류를 숨길까요? 빠른 입력에는 안 나오고, 이미 적은 기록은 그대로 보여요. 숨긴 분류에서 다시 보이게 할 수 있어요.`)) return;
+    if (!(await ask({ title: `${c.name} 분류를 숨길까요?`, note: "이미 적은 기록은 그대로 남고, 숨긴 분류에서 다시 보이게 할 수 있어요", yes: "숨기기" }))) return;
     patch({ hidden: true });
     onBack();
   };
@@ -229,11 +246,11 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
     <>
       <div className="flex min-h-11 items-center justify-between">
         <button onClick={onBack} className="min-h-11 pr-4 text-[15px] text-accent">‹ 분류 관리</button>
-        <button onClick={onBack} className="min-h-11 pl-4 text-[15px] font-bold text-accent">완료</button>
+        <button onClick={autoFocus ? onBack : () => void save()} className="min-h-11 pl-4 text-[15px] font-bold text-accent">{autoFocus ? "완료" : "저장"}</button>
       </div>
       <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
-        <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: c.color }} />
-        <span className="truncate">{c.name}</span>
+        <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: color }} />
+        <span className="truncate">{newName}</span>
       </h1>
 
       <div className="flex flex-col gap-3.5 rounded-2xl bg-white p-3.5">
@@ -248,9 +265,9 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
             onChange={(e) => {
               setName(e.target.value);
               const v = e.target.value.trim();
-              if (v) patch({ name: v });
+              if (v && autoFocus) patch({ name: v });
             }}
-            onBlur={() => setName(c.name)}
+            onBlur={() => setName(newName)}
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             className="h-11 rounded-[10px] border border-[#D9D4C9] bg-white px-3 text-[15px]"
           />
@@ -261,13 +278,13 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
             {SWATCHES.map((col, i) => (
               <button
                 key={col}
-                onClick={() => patch({ color: col })}
+                onClick={() => { setColor(col); if (autoFocus) patch({ color: col }); }}
                 aria-label={`색 ${i + 1}${usedBy.has(col) ? " (다른 분류가 쓰는 중)" : ""}`}
-                aria-pressed={c.color === col}
+                aria-pressed={color === col}
                 className="flex aspect-square min-h-9 items-center justify-center rounded-full"
-                style={{ background: col, boxShadow: c.color === col ? "0 0 0 2px #FFFFFF, 0 0 0 4px #8E7CC3" : "none" }}
+                style={{ background: col, boxShadow: color === col ? "0 0 0 2px #FFFFFF, 0 0 0 4px #8E7CC3" : "none" }}
               >
-                {usedBy.has(col) && c.color !== col && <span className="h-2 w-2 rounded-full bg-white/90" />}
+                {usedBy.has(col) && color !== col && <span className="h-2 w-2 rounded-full bg-white/90" />}
               </button>
             ))}
           </div>
@@ -286,8 +303,12 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
               s={s}
               last={i === subs.length - 1}
               autoFocus={focusSub === s.id}
-              onRename={(v) => setSubs((list) => list.map((x) => (x.id === s.id ? { ...x, name: v } : x)))}
-              onRemove={() => hideSub(s.id)}
+              name={subNames[s.id] ?? s.name}
+              onRename={(v) => {
+                if (autoFocus || made.includes(s.id)) setSubs((list) => list.map((x) => (x.id === s.id ? { ...x, name: v } : x)));
+                else setSubNames((m) => ({ ...m, [s.id]: v }));
+              }}
+              onRemove={() => void hideSub(s.id)}
             />
           ))}
         </div>
@@ -315,7 +336,7 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
   );
 }
 
-function SubRow({ s, last, autoFocus, onRename, onRemove }: { s: Sub; last: boolean; autoFocus: boolean; onRename: (v: string) => void; onRemove: () => void }) {
+function SubRow({ s, name, last, autoFocus, onRename, onRemove }: { s: Sub; name: string; last: boolean; autoFocus: boolean; onRename: (v: string) => void; onRemove: () => void }) {
   const [v, setV] = useState(s.name);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -334,7 +355,7 @@ function SubRow({ s, last, autoFocus, onRename, onRemove }: { s: Sub; last: bool
           const t = e.target.value.trim();
           if (t) onRename(t);
         }}
-        onBlur={() => setV(s.name)}
+        onBlur={() => setV(name)}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         className="h-10 min-w-0 flex-1 bg-transparent text-[15px]"
       />

@@ -71,6 +71,9 @@ export function whenLabel(date: string): string {
   return s === "year" ? "1년" : s === "month" ? `${monthOf(date)}월` : `${monthOf(date)}월 ${dayOf(date)}일`;
 }
 
+/** 해까지 다 쓴 때: "2020년" · "2020년 3월" · "2020년 3월 14일" */
+export const dateText = (date: string): string => `${yearOf(date)}년${scaleOf(date) === "year" ? "" : ` ${whenLabel(date)}`}`;
+
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // ---- 서버 · 백업에서 온 것 읽기 (지운 것이거나 모양이 이상하면 null) ----

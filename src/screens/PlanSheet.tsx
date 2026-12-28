@@ -1,11 +1,13 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { subsOf, visibleCats } from "../lib/categories";
+import { label, subsOf, visibleCats } from "../lib/categories";
+import { rowsOf } from "../lib/diff";
 import { frequentCats, newId } from "../lib/blocks";
 import { REPEATS, diffDays, hitsBlock, isKey, isTime, parseKey, startedAfterEdit } from "../lib/plans";
 import { setPlans, useData, useNow } from "../lib/store";
 import { dateShort } from "../lib/time";
 import type { Plan, Repeat } from "../lib/types";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
+import { askEdit, askRemove } from "../ui/Confirm";
 import { Card, Sheet, Switch } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { useReveal } from "../ui/useReveal";
@@ -57,6 +59,27 @@ function DateRow({ label, value, min, onChange }: { label: string; value: string
     </PickRow>
   );
 }
+
+/** 확인 창의 "전 → 후"에 쓰는 글자 */
+const daysOf = (p: Plan) => (p.allDay && p.endDate && p.endDate > p.date ? `${dateKo(p.date)} ~ ${dateKo(p.endDate)}` : dateKo(p.date));
+const timeOf = (p: Plan) => {
+  if (p.allDay) return "종일";
+  const m = toMin(p.time ?? "00:00") + (p.minutes ?? 60);
+  const e = m % DAY_MIN;
+  return `${p.time}–${m > DAY_MIN ? "다음 날 " : ""}${m === DAY_MIN ? "24:00" : `${pad(Math.floor(e / 60))}:${pad(e % 60)}`}`;
+};
+const onOff = (v?: boolean) => (v ? "켜짐" : "꺼짐");
+const repeatOf = (p: Plan) => REPEATS.find((r) => r.id === p.repeat)?.label ?? "";
+const changes = (a: Plan, b: Plan) =>
+  rowsOf([
+    ["제목", a.title, b.title],
+    ["날짜", daysOf(a), daysOf(b)],
+    ["시간", timeOf(a), timeOf(b)],
+    ["반복", repeatOf(a), repeatOf(b)],
+    ["10분 전 알림", onOff(a.remind), onOff(b.remind)],
+    ["분류", a.cat ? label(a.cat, a.sub) : "", b.cat ? label(b.cat, b.sub) : ""],
+    ["메모", (a.memo ?? "").trim(), b.memo]
+  ]);
 
 /** 일정 추가 · 고치기 */
 export default function PlanSheet({ target, onClose }: { target: PlanTarget; onClose: () => void }) {
@@ -145,7 +168,7 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
             ? "이미 기록이 있는 시간이에요"
             : "";
 
-  const save = () => {
+  const save = async () => {
     if (problem) return;
     const base: Plan = {
       id: editing?.id ?? newId(),
@@ -158,6 +181,10 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         ? span > 1 ? { endDate: end } : {}
         : { time, minutes, ...(remind ? { remind: true } : {}), ...(cat ? { cat, ...(sub ? { sub } : {}) } : {}) })
     };
+    if (editing) {
+      const rows = changes(editing, base);
+      if (!(await askEdit(rows, rows.length && editing.repeat !== "none" ? "반복되는 일정이 모두 바뀌어요" : undefined))) return;
+    }
     // 자동 시작한 회차는 그대로 (고쳐도 다시 채워지지 않게). 지금 뒤로 미뤘을 때만 풀어요
     const started = startedAfterEdit(base, editing?.started, Date.now());
     const p: Plan = started ? { ...base, started } : base;
@@ -165,10 +192,10 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
     onClose();
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!editing) return;
-    const ask = editing.repeat === "none" ? "이 일정을 지울까요?" : "반복되는 일정이 모두 지워져요. 지울까요?";
-    if (!confirm(ask)) return;
+    const all = editing.repeat !== "none";
+    if (!(await askRemove(`${editing.title} 일정을 지울까요?`, all ? `${repeatOf(editing)} 반복되는 일정이 모두 사라지고, 되돌릴 수 없어요` : undefined))) return;
     setPlans((ps) => ps.filter((x) => x.id !== editing.id));
     onClose();
   };

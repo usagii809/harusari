@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ateOn,
   eatAll,
+  everyKo,
   newCareId,
   pillCount,
   pillsOf,
@@ -13,10 +14,13 @@ import {
   togglePill,
   type PlantRule
 } from "../lib/care";
+import { eulReul } from "../lib/categories";
+import { rowsOf } from "../lib/diff";
 import { isTime, keyOf } from "../lib/plans";
 import { setCare, useData, useNow } from "../lib/store";
 import { hm } from "../lib/time";
 import type { CareItem, Pill } from "../lib/types";
+import { askEdit, askRemove } from "../ui/Confirm";
 import { Card, Layer } from "../ui/parts";
 import { useReveal } from "../ui/useReveal";
 import { PlantDetail, Plants, RuleFields, RuleSheet, WaterSheet, type WaterTarget } from "./Plants";
@@ -205,8 +209,14 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
     addBox.show();
   };
 
-  const save = () => {
+  const names = (ps: Pill[]) => ps.map((p) => p.name).join(" · ");
+  const save = async () => {
     if (problem) return;
+    if (item && !(await askEdit(rowsOf([
+      ["이름", item.name, name.trim()],
+      ...(isPill ? [["영양제", names(pillsOf(item)), names(named)] as [string, string, string]] : [["물 주는 주기", everyKo(ruleOf(item).every), everyKo(rule.every)] as [string, string, string]]),
+      ["알림 시각", item.time, time]
+    ])))) return;
     const base: CareItem = item ?? {
       id: newCareId(care.map((c) => c.id)),
       kind: type,
@@ -224,9 +234,9 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
     onBack();
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!item) return;
-    if (!confirm(`${item.name}을(를) 지울까요? ${isPill ? "먹은" : "물 준"} 기록도 같이 지워져요`)) return;
+    if (!(await askRemove(`${item.name}${eulReul(item.name)} 지울까요?`, `${isPill ? "먹은" : "물 준"} 기록도 모두 사라지고, 되돌릴 수 없어요`))) return;
     setCare((cs) => cs.filter((x) => x.id !== item.id));
     onBack();
   };
@@ -255,8 +265,8 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
                   last={i === pills.length - 1}
                   autoFocus={focusPill === p.id}
                   onRename={(v) => setPillRows((ps) => ps.map((x) => (x.id === p.id ? { ...x, name: v } : x)))}
-                  onRemove={() => {
-                    if (p.name.trim() && !confirm(`${p.name.trim()} 영양제를 지울까요?`)) return;
+                  onRemove={async () => {
+                    if (p.name.trim() && !(await askRemove(`${p.name.trim()} 영양제를 지울까요?`, "저장을 눌러야 정말 지워져요"))) return;
                     setPillRows((ps) => ps.filter((x) => x.id !== p.id));
                   }}
                 />

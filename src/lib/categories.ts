@@ -99,6 +99,12 @@ export function eunNeun(word: string): string {
   return "는";
 }
 
+/** 받침이 있으면 "을", 없으면 "를" (팔팔이를 · 바질을). 한글이 아니면 "을(를)" */
+export function eulReul(word: string): string {
+  const c = word.charCodeAt(word.length - 1);
+  return c >= 0xac00 && c <= 0xd7a3 ? ((c - 0xac00) % 28 ? "을" : "를") : "을(를)";
+}
+
 export const RATINGS: { id: Rating; label: string }[] = [
   { id: "best", label: "최고예요" },
   { id: "good", label: "좋아요" },

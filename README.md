@@ -46,6 +46,7 @@
 | `src/lib/categories.ts` | 기본 분류 13개 · 세부 기본값 · 지금 분류 목록 읽기(`cat` · `subsOf` · `visibleCats`) · 평가 4단계 |
 | `src/lib/catsCore.ts` | 서버 · 백업에서 온 분류 목록 다듬기 (`cleanCats`). 테스트 있음 |
 | `src/lib/logOpen.ts` | 빠른 입력을 열 때 고를 날 · 칸 · 보여줄 범위 계산 |
+| `src/ui/Confirm.tsx` | 지우기 · 수정 · 바꾸기 확인 창 (`askRemove` · `askEdit` · `askReplace`). "전 → 후" 계산은 `src/lib/diff.ts`, 테스트 있음 |
 | `src/ui/entry.tsx` | 빠른 입력 · 일정 고치기가 같이 쓰는 칸 (시작 · 끝, 5분 · 1시간 버튼, 휠, 분류 4칸, 세부). 여기만 고치면 두 화면이 같이 바뀌어요 |
 | `src/lib/find.ts` | 기록 찾기 (비고 · 분류 · 세부 이름). 테스트 있음 |
 | `src/lib/changelog.ts` | 앱 안 업데이트 내역 |

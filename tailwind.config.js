@@ -19,7 +19,8 @@ export default {
         accent: "#A9502F",
         peach: "#F4B39A",
         peachInk: "#3A2A22",
-        cream: "#FFF1E6"
+        cream: "#FFF1E6",
+        danger: "#C8403A"
       }
     }
   },

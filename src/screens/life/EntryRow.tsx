@@ -1,11 +1,17 @@
+import { rowsOf } from "../../lib/diff";
 import { whenIs } from "../../lib/life";
 import { markDone } from "../../lib/store";
 import type { LifeEntry } from "../../lib/types";
+import { askEdit } from "../../ui/Confirm";
 
 /** 한 일은 채운 점, 하고 싶은 일은 빈 점 */
 export const Mark = ({ wish }: { wish?: boolean }) => (
   <span role="img" aria-label={wish ? "하고 싶은 일" : "한 일"} className={`inline-block h-2 w-2 shrink-0 rounded-full ${wish ? "border-[1.5px] border-lavStrong bg-white" : "bg-lavStrong"}`} />
 );
+
+const done = async (e: LifeEntry) => {
+  if (await askEdit(rowsOf([[e.title, "하고 싶어요", "했어요"]]))) markDone(e.id);
+};
 
 /** 기록 한 줄. 누르면 고치기. 때가 된 하고 싶은 일에는 "했어요" */
 export function EntryRow({ e, today, when, onEdit }: { e: LifeEntry; today: string; when?: string; onEdit: (id: string) => void }) {
@@ -20,7 +26,7 @@ export function EntryRow({ e, today, when, onEdit }: { e: LifeEntry; today: stri
         {when && <span className="shrink-0 text-[13px] leading-[22px] text-sub">{when}</span>}
       </button>
       {e.wish && whenIs(e.date, today) !== "future" && (
-        <button onClick={() => markDone(e.id)} aria-label={`${e.title} 했어요`} className="min-h-9 shrink-0 rounded-[10px] bg-lav px-3 text-[13px] font-medium">했어요</button>
+        <button onClick={() => void done(e)} aria-label={`${e.title} 했어요`} className="min-h-9 shrink-0 rounded-[10px] bg-lav px-3 text-[13px] font-medium">했어요</button>
       )}
     </div>
   );

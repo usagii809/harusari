@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { rowsOf } from "../../lib/diff";
 import { ageIn, ERA_COLORS, LAST_AGE, newId, yearAt } from "../../lib/life";
 import { removeEra, saveEra, useLife } from "../../lib/store";
 import type { LifeEra } from "../../lib/types";
+import { askEdit, askRemove } from "../../ui/Confirm";
 import { Sheet } from "../../ui/parts";
 import { field, Pick } from "./lifeUi";
 
@@ -16,13 +18,15 @@ export default function EraSheet({ era, year, onClose }: { era?: LifeEra; year: 
   const years = [...new Set([from, ...(to === null ? [] : [to]), ...Array.from({ length: LAST_AGE }, (_, i) => yearAt(i + 1, birth))])].sort((a, b) => a - b);
   const opt = (v: number) => <option key={v} value={v}>{v}년 · {ageIn(v, birth)}살</option>;
   const ok = !!name.trim();
-  const save = () => {
+  const span = (a: number, b: number | null) => `${a}년 ~ ${b === null ? "지금도" : `${b}년`}`;
+  const save = async () => {
     if (!ok) return;
+    if (era && !(await askEdit(rowsOf([["이름", era.name, name.trim()], ["기간", span(era.from, era.to), span(from, to)], ["색", era.color, color, true]])))) return;
     saveEra({ id: era?.id ?? newId("s"), name: name.trim(), color, from, to });
     onClose("저장했어요");
   };
-  const remove = () => {
-    if (!era || !confirm(`"${era.name}" 시기를 지울까요? 기록은 그대로 남아요`)) return;
+  const remove = async () => {
+    if (!era || !(await askRemove(`"${era.name}" 시기를 지울까요?`, "인생 기록은 남고, 시기는 되돌릴 수 없어요"))) return;
     removeEra(era.id);
     onClose("지웠어요");
   };

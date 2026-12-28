@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { rowsOf } from "../../lib/diff";
 import { ageIn, byFrom, eraAt, eraEnd, LAST_AGE, monthOf, whenLabel, within, yearAt, yearOf } from "../../lib/life";
 import { update, useLife } from "../../lib/store";
 import { Mark } from "./EntryRow";
+import { askEdit } from "../../ui/Confirm";
 import { Card, tint } from "../../ui/parts";
 import { useReveal } from "../../ui/useReveal";
 import type { LifeNav } from "./LifeLayers";
@@ -27,6 +29,10 @@ export default function Life({ picked: chosen, onPick, onNav }: { picked: number
     try { localStorage.setItem(LABEL_KEY, byYear ? "age" : "year"); } catch { /* 기억 못 해도 괜찮아요 */ }
   };
 
+  const changeBirth = async (v: number) => {
+    if (await askEdit(rowsOf([["태어난 해", `${birth}년`, `${v}년`]]))) update((d) => ({ ...d, birth: v }));
+  };
+
   const done = new Set<number>();
   const wish = new Set<number>();
   for (const e of entries) (e.wish ? wish : done).add(yearOf(e.date));
@@ -46,7 +52,7 @@ export default function Life({ picked: chosen, onPick, onNav }: { picked: number
           {/* 태어난 해: 거의 안 바꿔서 인생 탭 구석에 작게 (v1.19.107) */}
           <label className="relative flex min-h-11 items-center text-[13px] text-sub">
             <span>{birth}년생 ›</span>
-            <select aria-label="태어난 해" value={birth} onChange={(e) => { const v = Number(e.target.value); update((d) => ({ ...d, birth: v })); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+            <select aria-label="태어난 해" value={birth} onChange={(e) => void changeBirth(Number(e.target.value))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
               {Array.from({ length: 100 }, (_, i) => thisYear - i).map((y) => <option key={y} value={y}>{y}년</option>)}
             </select>
           </label>

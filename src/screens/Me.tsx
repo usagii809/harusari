@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { downloadBackup } from "../lib/backup";
 import { pillCount, plantWaitingOn } from "../lib/care";
 import { visibleCats } from "../lib/categories";
+import { rowsOf } from "../lib/diff";
 import { keyOf } from "../lib/plans";
 import { disablePush, enablePush, isPushOn, pushReady, pushStatus, pushSupport, testPush, type PushStatus } from "../lib/push";
 import { importJson, update, useData } from "../lib/store";
 import { signOutSync, useSync, type SyncView } from "../lib/syncState";
 import type { CareItem } from "../lib/types";
+import { ask, askEdit, askRemove, askReplace } from "../ui/Confirm";
 import { Card, Sheet, Switch } from "../ui/parts";
 import Categories from "./Categories";
 
@@ -31,11 +33,11 @@ function SyncCard() {
   const v = useSync();
   if (v.status === "off" || !v.email) return null;
   const st = statusText(v);
-  const out = () => {
-    const ask = v.pending
-      ? `아직 서버에 올리지 못한 기록이 ${v.pending}개 있어요. 그래도 로그아웃할까요? (이 기기에는 남아 있어요)`
-      : "로그아웃할까요? 다시 들어오려면 이메일과 비밀번호가 필요해요.";
-    if (!confirm(ask)) return;
+  const out = async () => {
+    const note = v.pending
+      ? `아직 서버에 올리지 못한 기록이 ${v.pending}개 있어요. 이 기기에는 남아 있어요`
+      : "다시 들어오려면 이메일과 비밀번호가 필요해요";
+    if (!(await ask({ title: "로그아웃할까요?", note, yes: "로그아웃" }))) return;
     void signOutSync();
   };
   return (
@@ -168,13 +170,28 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
   const [picMenu, setPicMenu] = useState(false);
   const pickPhoto = async (f?: File) => {
     if (!f) return;
+    setPicMenu(false);
+    let v: string;
     try {
-      const v = await squarePhoto(f);
-      update((d) => ({ ...d, photo: v }));
+      v = await squarePhoto(f);
     } catch {
       alert("이 사진은 열 수 없어요");
+      return;
     }
+    if (photo && !(await askReplace("프로필 사진을 바꿀까요?"))) return;
+    update((d) => ({ ...d, photo: v }));
+  };
+  const removePhoto = async () => {
     setPicMenu(false);
+    if (!(await askRemove("프로필 사진을 지울까요?"))) return;
+    update((d) => { const n = { ...d }; delete n.photo; return n; });
+  };
+  const rename = async () => {
+    const v = prompt("뭐라고 불러드릴까요?", name || "")?.trim();
+    if (v === undefined) return;
+    // 처음 정하는 이름은 고치는 게 아니라서 안 물어요
+    if (name && !(await askEdit(rowsOf([["이름", name, v]])))) return;
+    update((d) => ({ ...d, name: v || undefined }));
   };
   const [catsOpen, setCatsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -186,7 +203,7 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
 
   const restore = async (f?: File) => {
     if (!f) return;
-    if (!confirm("지금 있는 기록이 모두 백업 파일 내용으로 바뀌어요. 불러올까요?")) return;
+    if (!(await askReplace("지금 기록을 백업 파일로 바꿀까요?", "지금 있는 기록 · 일정 · 목표는 사라지고, 되돌릴 수 없어요"))) return;
     setMsg(importJson(await f.text()) ? "불러왔어요" : "이 파일은 읽을 수 없어요");
   };
 
@@ -207,7 +224,7 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
           {picMenu && (
             <div className="absolute left-0 top-[62px] z-10 flex w-28 flex-col overflow-hidden rounded-xl bg-white text-[14px] shadow-lg">
               <button onClick={() => pic.current?.click()} className="min-h-11 border-b border-[#EFECE5] px-3 text-left">사진 바꾸기</button>
-              <button onClick={() => { if (!confirm("프로필 사진을 지울까요?")) return; update((d) => { const n = { ...d }; delete n.photo; return n; }); setPicMenu(false); }} className="min-h-11 px-3 text-left text-accent">사진 지우기</button>
+              <button onClick={() => void removePhoto()} className="min-h-11 px-3 text-left text-accent">사진 지우기</button>
             </div>
           )}
           <input ref={pic} type="file" accept="image/*" className="hidden" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
@@ -215,10 +232,7 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
         <div className="flex min-w-0 flex-col gap-0.5">
           <button
             className="text-left text-lg font-bold"
-            onClick={() => {
-              const v = prompt("뭐라고 불러드릴까요?", name || "");
-              if (v !== null) update((d) => ({ ...d, name: v.trim() || undefined }));
-            }}
+            onClick={() => void rename()}
           >
             {shown}
           </button>

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { cat, visibleCats } from "../lib/categories";
 import { goalProgress } from "../lib/blocks";
+import { rowsOf } from "../lib/diff";
 import { update, useData, useNow } from "../lib/store";
 import type { Goal } from "../lib/types";
+import { askEdit, askRemove } from "../ui/Confirm";
 import { Dot, Seg, Sheet } from "../ui/parts";
 
 export const goalRule = (g: Goal) =>
@@ -72,13 +74,14 @@ export default function GoalSheet({ goal, onClose }: { goal?: Goal; onClose: () 
     if (kind === "weekMinutes") return { id, cat: catId, kind, minutes: val * 60 };
     return { id, cat: catId, kind, count: val };
   };
-  const save = () => {
+  const save = async () => {
     const g = built();
+    if (goal && !(await askEdit(rowsOf([["분류", cat(goal.cat).name, cat(g.cat).name], ["목표", goalRule(goal), goalRule(g)]])))) return;
     update((d) => ({ ...d, goals: goal ? d.goals.map((x) => (x.id === g.id ? g : x)) : [...d.goals, g] }));
     onClose();
   };
-  const remove = () => {
-    if (!goal || !confirm(`${goalTitle(goal)} 목표를 지울까요?`)) return;
+  const remove = async () => {
+    if (!goal || !(await askRemove(`${goalTitle(goal)} 목표를 지울까요?`))) return;
     update((d) => ({ ...d, goals: d.goals.filter((x) => x.id !== goal.id) }));
     onClose();
   };

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { ageIn, dayOf, daysIn, LAST_AGE, makeDate, monthOf, newId, scaleOf, whenIs, yearAt, yearOf, type Scale } from "../../lib/life";
+import { rowsOf } from "../../lib/diff";
+import { ageIn, dateText, dayOf, daysIn, LAST_AGE, makeDate, monthOf, newId, scaleOf, whenIs, yearAt, yearOf, type Scale } from "../../lib/life";
 import { removeEntry, saveEntry, useLife } from "../../lib/store";
 import type { LifeEntry } from "../../lib/types";
+import { askEdit, askRemove } from "../../ui/Confirm";
 import { Seg, Sheet } from "../../ui/parts";
 import { field, Pick, useToday } from "./lifeUi";
 
@@ -32,15 +34,17 @@ export default function EntrySheet({ entry, date, onClose }: { entry?: LifeEntry
   // 태어난 해를 바꿔서 100칸 밖이 된 기록도 고칠 수 있게
   const years = [...new Set([yearOf(from), ...range(birth, yearAt(LAST_AGE, birth))])].sort((a, b) => a - b);
   const name = title.trim();
-  const save = () => {
+  const save = async () => {
     if (!name) return;
     const e: LifeEntry = { id: entry?.id ?? newId("e"), date: at, title: name, memo: memo.trim() };
     if (isWish) e.wish = true;
+    const kind = (w?: boolean) => (w ? "하고 싶어요" : "했어요");
+    if (entry && !(await askEdit(rowsOf([["언제", dateText(entry.date), dateText(at)], ["한 일인지", kind(entry.wish), kind(isWish)], ["제목", entry.title, name], ["메모", entry.memo.trim(), e.memo]])))) return;
     saveEntry(e);
     onClose("저장했어요", at);
   };
-  const remove = () => {
-    if (!entry || !confirm(`"${entry.title}" 기록을 지울까요?`)) return;
+  const remove = async () => {
+    if (!entry || !(await askRemove(`"${entry.title}" 기록을 지울까요?`, entry.memo ? "메모도 같이 사라지고, 되돌릴 수 없어요" : undefined))) return;
     removeEntry(entry.id);
     onClose("지웠어요");
   };

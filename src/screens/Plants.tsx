@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { agoKo, daysSince, DOW_KO, doneOn, everyKo, lastDone, markDone, moveDone, plantEvery, plantRule, plantWaitingOn, removeDone, ruleOf, setRule, snoozeToTomorrow, unsnooze, type PlantRule } from "../lib/care";
+import { rowsOf } from "../lib/diff";
 import { diffDays, isKey, isTime, keyKo, keyOf, monthGrid, parseKey, addKey } from "../lib/plans";
 import { setCare, useNow } from "../lib/store";
 import { dateShort, hm, HOUR, MIN } from "../lib/time";
 import type { CareItem } from "../lib/types";
 import { Colon, WheelBox } from "../ui/entry";
+import { askEdit, askRemove } from "../ui/Confirm";
 import { Card, Layer, Sheet } from "../ui/parts";
 import { Wheel } from "../ui/Wheel";
 
@@ -146,13 +148,14 @@ export function WaterSheet({ target, plants, onClose }: { target: WaterTarget; p
   const all = ids.length === plants.length;
   const name = plants.find((c) => c.id === target.ids[0])?.name;
 
-  const save = () => {
+  const save = async () => {
     if (problem) return;
+    if (editing !== undefined && !(await askEdit(rowsOf([[`${name} 물 준 때`, when(editing), when(at)]])))) return;
     change(ids, (x) => (editing === undefined ? markDone(x, at) : moveDone(x, editing, at)));
     onClose();
   };
-  const remove = () => {
-    if (editing === undefined || !confirm(`${when(editing)}에 물 준 기록을 지울까요?`)) return;
+  const remove = async () => {
+    if (editing === undefined || !(await askRemove(`${name} ${when(editing)} 물 준 기록을 지울까요?`))) return;
     change(ids, (x) => removeDone(x, editing));
     onClose();
   };
@@ -356,7 +359,9 @@ export function RuleSheet({ plants, onClose }: { plants: CareItem[]; onClose: ()
   const all = plants.map((c) => c.id);
   const list = Object.values(rules);
   const same = <K extends keyof PlantRule>(k: K): PlantRule[K] | null => (list.every((r) => r[k] === list[0][k]) ? list[0][k] : null);
-  const save = () => {
+  const save = async () => {
+    const text = (r: PlantRule) => `${everyKo(r.every)} ${r.time}`;
+    if (!(await askEdit(rowsOf(plants.filter((c) => rules[c.id]).map((c) => [c.name, text(ruleOf(c)), text(rules[c.id])]))))) return;
     // 바꾼 식물만 (안 바꾼 건 다시 올리지 않게)
     setCare((cs) => cs.map((x) => { const r = rules[x.id]; const was = ruleOf(x); return r && (r.every !== was.every || r.time !== was.time) ? setRule(x, r) : x; }));
     onClose();

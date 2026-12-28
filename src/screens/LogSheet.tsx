@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
+import { RATINGS, ratingLabel, visibleCats, cat, label, subsOf } from "../lib/categories";
+import { hitsOf, rowsOf, type Hit } from "../lib/diff";
 import { catMemos, clip, endOf, freePart, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, MIN, NEXT, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, hmEnd, startOfDay } from "../lib/time";
 import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
 import { canDrag, cutAtSpots, cutForPlan, dragEdge, dragRoom, keyOf, planSpots, plansOn, retime } from "../lib/plans";
-import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
+import { getData, setBlocks, setPlans, update, useData, useNow } from "../lib/store";
 import { isFresh, whenFresh } from "../lib/syncState";
 import type { Block } from "../lib/types";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
+import { askEdit, askRemove, askReplace } from "../ui/Confirm";
 import { Card, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { useReveal } from "../ui/useReveal";
@@ -396,19 +398,26 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     // 끝 손잡이까지 보이게 늘려요 (한 시간 더 여유 있게)
     setWin(([a, b]) => [a, Math.max(b, Math.min(de, ceilHour(o.end) + HOUR))]);
   };
+  /** 확인 창에 쓰는 기록 시간 · 같이 바뀌는 기록 */
+  const spanOf = (b: { start: number; end: number | null }) => `${hm(b.start)}–${b.end === null ? "지금" : hmEnd(b.end, ds)}`;
+  const hitRows = (hits: Hit[]): [string, string, string][] => hits.map(({ before, after }) => [`${label(before.cat, before.sub)} 기록`, spanOf(before), after ? spanOf(after) : "사라져요"]);
   /** 저장을 눌러야만 옮긴 시각이 저장돼요 (v0.12.83). 닫거나 다른 곳을 누르면 그대로 */
-  const savePlan = () => {
+  const savePlan = async () => {
     if (!picked || !pv) return;
     const id = picked.plan.id;
+    const cut = (bs: Block[]) => (picked.plan.cat ? cutForPlan(bs, pv.start, picked.start, Date.now()) : bs);
+    const base = startDue(getData().blocks, Date.now());
+    const time = (o: { start: number; end: number }) => `${hm(o.start)}–${hm(o.end, ds)}`;
+    if (!(await askEdit(rowsOf([[picked.plan.title, time(picked), time(pv)], ...hitRows(hitsOf(base, cut(base), undefined, floorStep(Date.now())))])))) return;
     // 앞으로 당겨서 앞 기록에 걸치면 그 기록을 먼저 줄여요. 시작이 지났으면 저절로 기록돼요 (App useAutoSettle)
-    if (picked.plan.cat) setBlocks((bs) => cutForPlan(bs, pv.start, picked.start, Date.now()));
+    if (picked.plan.cat) setBlocks(cut);
     setPlans((ps) => ps.map((p) => (p.id === id ? retime(p, pv.start, pv.end) : p)));
     onClose(`${hm(pv.start)}–${hm(pv.end, ds)} ${picked.plan.title} 저장했어요`);
   };
-  const removePlan = () => {
+  const removePlan = async () => {
     if (!picked) return;
     const { id, title } = picked.plan;
-    if (!confirm(`${hm(picked.start)}–${hm(picked.end, ds)} ${title} 일정을 지울까요? 지우면 되돌릴 수 없어요`)) return;
+    if (!(await askRemove(`${hm(picked.start)}–${hm(picked.end, ds)} ${title} 일정을 지울까요?`))) return;
     setPlans((ps) => ps.filter((p) => p.id !== id));
     onClose(`${title} 일정을 지웠어요`);
   };
@@ -546,49 +555,68 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const isCross = !!sel && crossLo !== null && sel.end !== null && sel.start < planFrom && sel.end > recEnd;
   /** 시작한 일이면 진행 중이어도 평가할 수 있어요 (v0.12). 아직 안 온 시간이면 안 물어요 */
   const showRating = !!sel && !(isToday && sel.start >= planFrom);
-  const save = () => {
+  const save = async () => {
     if (!sel?.cat || taken) return;
     const name = label(sel.cat, sel.sub);
     const memo = sel.memo.trim();
     const rating = showRating ? sel.rating : undefined;
+    const over = sel.overId;
+    const until = sel.end;
+    const id = sel.editId ?? newId();
+    const rated = rating ? { rating } : {};
+    /** 저장하면 기록 목록이 이렇게 돼요 (확인 창도 이걸로 미리 계산해요) */
+    const apply = (bs: Block[]): Block[] => {
+      const t = Date.now();
+      // 전날에서 넘어온 기록 (끝만 바꿨으면 한 기록 그대로, v1.20)
+      if (over) return editDay(bs, over, ds, de, withSub({ id, start: sel.start, end: sel.end, cat: sel.cat, memo, ...rated }, sel.sub), t);
+      if (isCross && until !== null) {
+        // 고치던 기록을 늘린 거면 그 칸(같은 id)을 시작부터 지금 하는 일로 (v0.9.47)
+        if (sel.editId) return place(bs.filter((b) => b.id !== id), [withSub({ id, start: sel.start, end: null, until, cat: sel.cat, memo, ...rated }, sel.sub)], t);
+        return startAt(bs, sel.cat, sel.start, t, sel.sub, memo).map((b) => (b.end === null ? { ...b, until, ...rated } : b));
+      }
+      // 어제 화면에서 끝을 지금 뒤로 잡았으면 바로 지금 하는 일 + 끝 예정이 되게 startDue까지 (v1.20)
+      return startDue(place(bs, [withSub({ id, start: sel.start, end: sel.end, cat: sel.cat, memo, ...rated }, sel.sub)], t), t);
+    };
+
+    // ---- 물어볼 것: 고친 기록의 전 → 후 · 같이 줄거나 사라지는 다른 기록 (v1.21.119) ----
+    const own = sel.editId ?? over;
+    const look = () => {
+      const t = Date.now();
+      const base = startDue(getData().blocks, t);
+      const hits = hitsOf(base, apply(base), own, floorStep(t));
+      const o = own ? cutAtSpots(base, spots).find((b) => b.id === own) : undefined;
+      const was = o && selOf(o, ds);
+      const rows = rowsOf([
+        ...(was
+          ? ([["시간", spanOf(was), range], ["분류", label(was.cat, was.sub), name], ["비고", was.memo.trim(), memo], ["평가", ratingLabel(was.rating), ratingLabel(rating)]] as [string, string, string][])
+          : []),
+        ...hitRows(hits)
+      ]);
+      return { rows, whole: !own && hits.length === 1 && !hits[0].after ? hits[0].before : null };
+    };
+    // 묻는 사이 다른 기기 기록이 들어와서 달라졌으면 다시 물어요
+    for (let q = look(); q.rows.length; ) {
+      const ok = q.whole ? await askReplace(`${spanOf(q.whole)} ${label(q.whole.cat, q.whole.sub)} 기록을 바꿀까요?`) : await askEdit(q.rows);
+      if (!ok) return;
+      const again = look();
+      if (JSON.stringify(again.rows) === JSON.stringify(q.rows)) break;
+      q = again;
+    }
+
     // 지웠던 추천도 다시 적어 저장하면 되살아나요
     const key = memoKey(sel.cat, memo);
     update((d) => (d.hiddenMemos?.includes(key) ? { ...d, hiddenMemos: d.hiddenMemos.filter((k) => k !== key) } : d));
-    // 전날에서 넘어온 기록 (끝만 바꿨으면 한 기록 그대로, v1.20)
-    const over = sel.overId;
-    if (over) {
-      const nb = withSub({ id: newId(), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(rating ? { rating } : {}) }, sel.sub);
-      setBlocks((bs) => editDay(bs, over, ds, de, nb, Date.now()));
-      return finish(`${range} ${name} 저장했어요`);
-    }
-    if (isCross && sel.end !== null) {
-      const until = sel.end;
-      if (sel.editId) {
-        // 고치던 기록을 늘린 거면 그 칸(같은 id)을 시작부터 지금 하는 일로 (v0.9.47)
-        const id = sel.editId;
-        const nb = withSub({ id, start: sel.start, end: null, until, cat: sel.cat, memo, ...(rating ? { rating } : {}) }, sel.sub);
-        setBlocks((bs) => place(bs.filter((b) => b.id !== id), [nb], Date.now()));
-      } else {
-        setBlocks((bs) => {
-          const next = startAt(bs, sel.cat, sel.start, Date.now(), sel.sub, memo);
-          return next.map((b) => (b.end === null ? { ...b, until, ...(rating ? { rating } : {}) } : b));
-        });
-      }
-      // 이미 하고 있던 일을 고친 거면 (평가 · 비고) "시작했어요"가 아니라 "저장했어요"
-      return finish(editing?.end === null ? `${name} 저장했어요` : `${name} 시작했어요 · ${hmEnd(until, ds)}까지`);
-    }
-    const b = withSub(
-      { id: sel.editId ?? newId(), start: sel.start, end: sel.end, cat: sel.cat, memo, ...(rating ? { rating } : {}) },
-      sel.sub
-    );
-    // 어제 화면에서 끝을 지금 뒤로 잡았으면 바로 지금 하는 일 + 끝 예정이 되게 startDue까지 (v1.20)
-    setBlocks((bs) => startDue(place(bs, [b], Date.now()), Date.now()));
+    setBlocks(apply);
+    // 이미 하고 있던 일을 고친 거면 (평가 · 비고) "시작했어요"가 아니라 "저장했어요"
+    if (!over && isCross && until !== null) return finish(editing?.end === null ? `${name} 저장했어요` : `${name} 시작했어요 · ${hmEnd(until, ds)}까지`);
     finish(`${range} ${name} 저장했어요`);
   };
-  const remove = () => {
+  const remove = async () => {
     if (!sel?.editId) return;
-    if (!confirm(`${range} ${label(editing?.cat ?? sel.cat, editing ? editing.sub : sel.sub)} 기록을 지울까요? 지우면 되돌릴 수 없어요`)) return;
     const id = sel.editId;
+    const extra = [editing?.memo && "비고", editing?.rating && "평가"].filter(Boolean).join(" · ");
+    const text = `${spanOf(editing ?? sel)} ${label(editing?.cat ?? sel.cat, editing ? editing.sub : sel.sub)} 기록을 지울까요?`;
+    if (!(await askRemove(text, extra ? `${extra}도 같이 사라지고, 되돌릴 수 없어요` : undefined))) return;
     setBlocks((bs) => bs.filter((x) => x.id !== id));
     finish(`${range} 기록을 지웠어요`);
   };

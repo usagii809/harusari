@@ -14,6 +14,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.21.119",
+    date: "12/28",
+    time: "11:38",
+    title: "지우기 · 수정 전에 확인",
+    items: [
+      { tag: "신규", text: "수정하면 바뀐 것만 전 → 후로 보여주고 물어봐요" },
+      { tag: "신규", text: "프로필 사진 · 백업 파일을 바꾸기 전에 물어봐요" },
+      { tag: "신규", text: "새 기록이 지금 하는 일의 지난 시간을 덮으면 물어봐요" },
+      { tag: "변경", text: "지우기 확인 창이 앱 디자인으로 바뀌었어요. 바깥을 누르거나 뒤로 가면 취소돼요" },
+      { tag: "변경", text: "분류 · 세부의 이름과 색은 저장을 눌러야 바뀌어요" }
+    ]
+  },
+  {
     version: "v1.20.118",
     date: "12/28",
     time: "11:12",

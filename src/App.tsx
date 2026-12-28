@@ -20,6 +20,7 @@ import LogSheet from "./screens/LogSheet";
 import Find from "./screens/Find";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
+import { cancelAsk, ConfirmHost } from "./ui/Confirm";
 import { usePager } from "./ui/usePager";
 import { Gap } from "./ui/useReveal";
 
@@ -63,6 +64,7 @@ export default function App() {
   return (
     <>
       {body}
+      <ConfirmHost />
       <Splash done={opened} updating={updating || RESUMED} />
     </>
   );
@@ -140,7 +142,7 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
       const plan = q.get("plan");
       const wakeKey = q.get("wake") ?? q.get("sleep");
       // 열려 있던 창이 새 화면을 가리지 않게 먼저 닫아요 (v0.12.91. 챙기기를 열어둔 채 정각 알림을 누르면 빠른 입력이 뒤에 숨었어요)
-      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { setNotes(false); setFind(false); setCare(null); setLife(NO_LIFE); }
+      if (["care", "log", "plan", "wake", "sleep"].some((k) => q.has(k))) { cancelAsk(); setNotes(false); setFind(false); setCare(null); setLife(NO_LIFE); }
       if (q.has("care")) { setTab("me"); setLog(null); setCare(q.get("care") ?? ""); }
       else if (q.has("log")) setLog((l) => l ?? { kind: "new", ...(q.get("cat") ? { cat: q.get("cat")! } : {}) }); // 적던 게 있으면 그대로
       else if (isKey(plan)) { setLog(null); setPlanDate(plan); setTab("schedule"); }
