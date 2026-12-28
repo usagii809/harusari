@@ -399,7 +399,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     setWin(([a, b]) => [a, Math.max(b, Math.min(de, ceilHour(o.end) + HOUR))]);
   };
   /** 확인 창에 쓰는 기록 시간 · 같이 바뀌는 기록 */
-  const spanOf = (b: { start: number; end: number | null }) => `${hm(b.start)}–${b.end === null ? "지금" : hmEnd(b.end, ds)}`;
+  const spanOf = (b: { start: number; end: number | null }) => `${hm(b.start)} – ${b.end === null ? "지금" : hmEnd(b.end, ds)}`;
   const hitRows = (hits: Hit[]): [string, string, string][] => hits.map(({ before, after }) => [`${label(before.cat, before.sub)} 기록`, spanOf(before), after ? spanOf(after) : "사라져요"]);
   /** 저장을 눌러야만 옮긴 시각이 저장돼요 (v0.12.83). 닫거나 다른 곳을 누르면 그대로 */
   const savePlan = async () => {
@@ -407,17 +407,17 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const id = picked.plan.id;
     const cut = (bs: Block[]) => (picked.plan.cat ? cutForPlan(bs, pv.start, picked.start, Date.now()) : bs);
     const base = startDue(getData().blocks, Date.now());
-    const time = (o: { start: number; end: number }) => `${hm(o.start)}–${hm(o.end, ds)}`;
+    const time = (o: { start: number; end: number }) => `${hm(o.start)} – ${hm(o.end, ds)}`;
     if (!(await askEdit(rowsOf([[picked.plan.title, time(picked), time(pv)], ...hitRows(hitsOf(base, cut(base), undefined, floorStep(Date.now())))])))) return;
     // 앞으로 당겨서 앞 기록에 걸치면 그 기록을 먼저 줄여요. 시작이 지났으면 저절로 기록돼요 (App useAutoSettle)
     if (picked.plan.cat) setBlocks(cut);
     setPlans((ps) => ps.map((p) => (p.id === id ? retime(p, pv.start, pv.end) : p)));
-    onClose(`${hm(pv.start)}–${hm(pv.end, ds)} ${picked.plan.title} 저장했어요`);
+    onClose(`${hm(pv.start)} – ${hm(pv.end, ds)} ${picked.plan.title} 저장했어요`);
   };
   const removePlan = async () => {
     if (!picked) return;
     const { id, title } = picked.plan;
-    if (!(await askRemove(`${hm(picked.start)}–${hm(picked.end, ds)} ${title} 일정을 지울까요?`))) return;
+    if (!(await askRemove(`${hm(picked.start)} – ${hm(picked.end, ds)} ${title} 일정을 지울까요?`))) return;
     setPlans((ps) => ps.filter((p) => p.id !== id));
     onClose(`${title} 일정을 지웠어요`);
   };
@@ -550,7 +550,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   /** 저장 · 지우기가 끝나면 창을 닫고 오늘 화면에서 한마디 알려줘요 (v0.10.58, 탱이 #19) */
   const finish = (msg: string) => onClose(msg);
-  const range = sel ? `${hm(sel.start)}–${sel.end === null ? "지금" : hmEnd(sel.end, ds)}` : "";
+  const range = sel ? `${hm(sel.start)} – ${sel.end === null ? "지금" : hmEnd(sel.end, ds)}` : "";
   /** 지금을 걸친 칸이면 지금 하는 일로 시작 + 끝 예정 */
   const isCross = !!sel && crossLo !== null && sel.end !== null && sel.start < planFrom && sel.end > recEnd;
   /** 시작한 일이면 진행 중이어도 평가할 수 있어요 (v0.12). 아직 안 온 시간이면 안 물어요 */

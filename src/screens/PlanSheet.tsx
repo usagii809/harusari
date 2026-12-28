@@ -66,7 +66,7 @@ const timeOf = (p: Plan) => {
   if (p.allDay) return "종일";
   const m = toMin(p.time ?? "00:00") + (p.minutes ?? 60);
   const e = m % DAY_MIN;
-  return `${p.time}–${m > DAY_MIN ? "다음 날 " : ""}${m === DAY_MIN ? "24:00" : `${pad(Math.floor(e / 60))}:${pad(e % 60)}`}`;
+  return `${p.time} – ${m > DAY_MIN ? "다음 날 " : ""}${m === DAY_MIN ? "24:00" : `${pad(Math.floor(e / 60))}:${pad(e % 60)}`}`;
 };
 const onOff = (v?: boolean) => (v ? "켜짐" : "꺼짐");
 const repeatOf = (p: Plan) => REPEATS.find((r) => r.id === p.repeat)?.label ?? "";

@@ -14,6 +14,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.21.120",
+    date: "12/28",
+    time: "12:58",
+    title: "시간 범위 띄어 쓰기",
+    items: [{ tag: "변경", text: "12:10 – 12:50처럼 사이를 띄워서 보여요" }]
+  },
+  {
     version: "v1.21.119",
     date: "12/28",
     time: "11:38",

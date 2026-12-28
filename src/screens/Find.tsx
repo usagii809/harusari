@@ -126,7 +126,7 @@ export default function Find({ onOpen, onClose }: { onOpen: (t: LogTarget) => vo
                       <span className="shrink-0 text-xs text-sub">{ratingLabel(b.rating)}</span>
                     </span>
                     {b.memo && <span className="block break-words text-[13px]">{b.memo}</span>}
-                    <span className="block text-xs text-sub">{hm(b.start)}–{end}</span>
+                    <span className="block text-xs text-sub">{hm(b.start)} – {end}</span>
                   </span>
                 </span>
               </button>

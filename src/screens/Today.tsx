@@ -222,7 +222,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
                 onClick={() => (canDrag(o, ceilStep(Date.now()), endOfDay(ds)) ? onLog({ kind: "plan", id: o.plan.id }) : setPlanId(o.plan.id))}
                 className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
               >
-                <span className="w-[88px] shrink-0 text-[13px] text-sub">{hm(o.start)}–{hm(o.end, ds)}</span>
+                <span className="w-[96px] shrink-0 text-[13px] text-sub">{hm(o.start)} – {hm(o.end, ds)}</span>
                 {c ? (
                   <span className="w-1 self-stretch rounded-full opacity-50" style={{ background: cat(c).color }} />
                 ) : (
@@ -237,7 +237,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
           }
           const run = it.kind === "block" && it.block.end === null && !past;
           // 끝 예정이 있는 지금 하는 일은 그 시각까지 (v0.10)
-          const time = `${hm(it.start)}–${run ? (it.block.until ? hm(it.block.until, ds) : "지금") : hm(it.end, ds)}`;
+          const time = `${hm(it.start)} – ${run ? (it.block.until ? hm(it.block.until, ds) : "지금") : hm(it.end, ds)}`;
           if (it.kind === "gap") {
             return (
               <button
@@ -246,7 +246,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
                 onClick={() => onLog({ kind: "range", start: it.start, end: it.end })}
                 className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
               >
-                <span className="w-[88px] shrink-0 text-[13px] text-sub">{time}</span>
+                <span className="w-[96px] shrink-0 text-[13px] text-sub">{time}</span>
                 <span className="w-1 self-stretch rounded-full border border-dashed border-line" />
                 <span className="flex-1 text-[15px] text-sub">빈 시간</span>
                 <span className="text-[13px] font-medium text-accent">채우기</span>
@@ -262,7 +262,7 @@ export default function Today({ onLog, view, peekView, onView, wake = false, onW
               onClick={() => onLog({ kind: "edit", id: b.id, ...(past ? { day } : {}) })}
               className={`flex w-full items-center gap-3 py-2.5 text-left ${last ? "" : "border-b border-[#EFECE5]"}`}
             >
-              <span className="w-[88px] shrink-0 text-[13px] text-sub">{bedAhead(b, now) ? `${hm(it.start)}부터` : time}</span>
+              <span className="w-[96px] shrink-0 text-[13px] text-sub">{bedAhead(b, now) ? `${hm(it.start)}부터` : time}</span>
               <span className={`w-1 self-stretch rounded-full ${later ? "opacity-50" : ""}`} style={{ background: cat(b.cat).color }} />
               <span className="min-w-0 flex-1">
                 <span className={`block text-[15px] font-medium ${later ? "text-[#77736B]" : ""}`}>{label(b.cat, b.sub)}</span>

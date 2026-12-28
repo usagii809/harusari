@@ -50,11 +50,11 @@ export default function DayRing({ items, ds, now, onPick }: { items: Item[]; ds:
           const d = arc(angle(it.start, ds), angle(it.end, ds) - 0.004);
           return it.kind === "block" ? (
             <path key={`b${it.block.id}${it.start}`} d={d} fill={it.start > now ? tint(cat(it.block.cat).color) : cat(it.block.cat).color} onClick={() => onPick(it)} className="cursor-pointer">
-              <title>{`${hm(it.start)}–${hm(it.end, ds)} ${label(it.block.cat, it.block.sub)}`}</title>
+              <title>{`${hm(it.start)} – ${hm(it.end, ds)} ${label(it.block.cat, it.block.sub)}`}</title>
             </path>
           ) : (
             <path key={`g${it.start}`} d={d} fill="#FFFFFF" stroke="#D9D4C9" strokeDasharray="3 3" onClick={() => onPick(it)} className="cursor-pointer">
-              <title>{`${hm(it.start)}–${hm(it.end, ds)} 빈 시간`}</title>
+              <title>{`${hm(it.start)} – ${hm(it.end, ds)} 빈 시간`}</title>
             </path>
           );
         })}
