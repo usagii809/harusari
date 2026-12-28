@@ -5,7 +5,7 @@ import { rowsOf } from "../lib/diff";
 import { addKey, isKey, keyOf, parseKey } from "../lib/plans";
 import { getData, setTodos, todosOf, useData, useNow } from "../lib/store";
 import { dateShort } from "../lib/time";
-import { isDoing, LEVELS, listsOf, placeOf, putTodo, toToday, type Place } from "../lib/todos";
+import { dayNo, isDoing, LEVELS, listsOf, placeOf, putTodo, toToday, type Place } from "../lib/todos";
 import type { Level, Todo } from "../lib/types";
 import { askEdit, askRemove } from "../ui/Confirm";
 import { CatGrid, SubChips } from "../ui/entry";
@@ -33,7 +33,7 @@ export default function Todos({ onStart, onDone, onUndo, onClose }: Acts & { onC
     e.preventDefault();
     const title = text.trim();
     if (!title) return;
-    setTodos((ts) => putTodo(ts, { id: newId(), title, memo: "", at: Date.now(), ...(place === "today" ? { today: true } : {}) }));
+    setTodos((ts) => putTodo(ts, { id: newId(), title, memo: "", at: Date.now(), ...(place === "today" ? { today: true, from: keyOf(Date.now()) } : {}) }));
     setText("");
   };
   const row = (t: Todo) => (
@@ -90,10 +90,12 @@ const againKo = (key: string) => { const d = new Date(parseKey(key)); return `${
 /** 한 줄: 동그라미(완료) · 제목(수정) · 중요도 · 나중에 할 일이면 오늘로 이동, 완료한 일이면 완료 취소 */
 function Row({ t, todayKey, doing, onOpen, onDone, onUndo }: { t: Todo; todayKey: string; doing: boolean; onOpen: () => void; onDone: () => void; onUndo: () => void }) {
   const done = t.done !== undefined;
-  const again = placeOf(t) === "later" ? t.later : undefined;
+  const place = placeOf(t, todayKey);
+  const again = place === "later" ? t.later : undefined;
+  const days = done ? 1 : dayNo(t, todayKey);
   const info = [t.cat ? label(t.cat, t.sub) : "", t.memo.split("\n")[0]].filter(Boolean).join(" · ");
-  // 앞에 붙는 상태: 하는 중 · 다시 볼 날 (그날이 됐으면 진하게)
-  const state = doing ? "하는 중" : again ? againKo(again) : "";
+  // 앞에 붙는 상태: 하는 중 · 며칠째 · 다시 볼 날
+  const state = [doing ? "하는 중" : "", days > 1 ? `${days}일째` : "", again ? againKo(again) : ""].filter(Boolean).join(" · ");
   const textBtn = "min-h-11 whitespace-nowrap text-[13px] font-medium text-accent";
   return (
     <div className="flex min-h-[52px] items-center border-b border-[#EFECE5] last:border-0">
@@ -102,7 +104,7 @@ function Row({ t, todayKey, doing, onOpen, onDone, onUndo }: { t: Todo; todayKey
         <span className={`block break-words text-[15px] ${done ? "text-sub line-through" : "font-medium"}`}>{t.title}</span>
         {!done && (state || info) && (
           <span className="block truncate text-xs text-sub">
-            {state && <span className={doing || again! <= todayKey ? "font-bold text-accent" : ""}>{state}</span>}
+            {state && <span className={doing ? "font-bold text-accent" : ""}>{state}</span>}
             {state && info && " · "}
             {info}
           </span>
@@ -110,7 +112,7 @@ function Row({ t, todayKey, doing, onOpen, onDone, onUndo }: { t: Todo; todayKey
       </button>
       <span className="flex shrink-0 items-center gap-2.5 pl-2.5">
         {done ? <button onClick={onUndo} aria-label={`${t.title} 완료 취소`} className={textBtn}>완료 취소</button> : t.level && <LevelDot level={t.level} />}
-        {!done && !t.today && !doing && <button onClick={() => setTodos((ts) => putTodo(ts, toToday(t)))} aria-label={`${t.title} 오늘로 이동`} className={textBtn}>오늘로 이동</button>}
+        {!done && place === "later" && !doing && <button onClick={() => setTodos((ts) => putTodo(ts, toToday(t, todayKey)))} aria-label={`${t.title} 오늘로 이동`} className={textBtn}>오늘로 이동</button>}
       </span>
     </div>
   );
@@ -161,11 +163,13 @@ const placeKo = (p: Place) => PLACES.find((x) => x.id === p)!.label;
 function TodoSheet({ todo, onStart, onClose }: { todo: Todo; onStart: (id: string) => void; onClose: () => void }) {
   const todayKey = keyOf(useNow(60_000));
   const { blocks } = useData();
-  const was = placeOf(todo);
+  const was = placeOf(todo, todayKey);
+  /** 지금 나중에 할 일일 때만 남은 날짜가 있어요 (된 날짜는 오늘 할 일이라 없는 것으로) */
+  const wasLater = was === "later" ? (todo.later ?? "") : "";
   const [title, setTitle] = useState(todo.title);
   const [place, setPlace] = useState<Place>(was);
   /** 다시 볼 날. "" = 없음 */
-  const [later, setLater] = useState(todo.later ?? "");
+  const [later, setLater] = useState(wasLater);
   const [level, setLevel] = useState(todo.level);
   const [cat, setCat] = useState(todo.cat ?? "");
   const [sub, setSub] = useState(todo.sub ?? "");
@@ -175,8 +179,7 @@ function TodoSheet({ todo, onStart, onClose }: { todo: Todo; onStart: (id: strin
 
   const name = title.trim();
   const again = place === "later" ? later : "";
-  // 이미 된 날짜는 그대로 둘 수 있어요 (다른 칸만 고칠 때)
-  const problem = !name ? "제목을 적어주세요" : again && again !== todo.later && (!isKey(again) || again <= todayKey) ? "내일부터 고를 수 있어요" : "";
+  const problem = !name ? "제목을 적어주세요" : again && (!isKey(again) || again <= todayKey) ? "내일부터 고를 수 있어요" : "";
 
   /** 바뀐 게 있으면 물어보고 저장. 취소하면 false */
   const save = async (): Promise<boolean> => {
@@ -184,7 +187,7 @@ function TodoSheet({ todo, onStart, onClose }: { todo: Todo; onStart: (id: strin
     const rows = rowsOf([
       ["제목", todo.title, name],
       ["언제", placeKo(was), placeKo(place)],
-      ["다시 볼 날", dayKo(todo.later), dayKo(again)],
+      ["다시 볼 날", dayKo(wasLater), dayKo(again)],
       ["중요도", levelName(todo.level), levelName(level)],
       ["분류", todo.cat ? label(todo.cat, todo.sub) : "", cat ? label(cat, sub) : ""],
       ["메모", todo.memo.trim(), memo.trim()]
@@ -194,12 +197,13 @@ function TodoSheet({ todo, onStart, onClose }: { todo: Todo; onStart: (id: strin
     setTodos((ts) => {
       const cur = ts.find((x) => x.id === todo.id);
       if (!cur) return ts; // 묻는 사이 다른 기기에서 지웠어요
-      const { today: _t, level: _l, later: _d, cat: _c, sub: _s, ...rest } = cur;
+      const { today: _t, from: _f, level: _l, later: _d, cat: _c, sub: _s, ...rest } = cur;
+      const moved = place === "today" ? toToday(cur, todayKey) : null;
       return putTodo(ts, {
         ...rest,
         title: name,
         memo: memo.trim(),
-        ...(place === "today" ? { today: true } : again ? { later: again } : {}),
+        ...(moved ? { today: true, from: moved.from } : again ? { later: again } : {}),
         ...(level ? { level } : {}),
         ...(cat ? { cat, ...(sub ? { sub } : {}) } : {})
       });

@@ -3,7 +3,7 @@ import { keyOf } from "../lib/plans";
 import { todosOf, useData, useNow } from "../lib/store";
 import { durKo } from "../lib/time";
 import { running } from "../lib/blocks";
-import { doingOf, LEVELS, listsOf } from "../lib/todos";
+import { dayNo, doingOf, LEVELS, listsOf } from "../lib/todos";
 import type { Level } from "../lib/types";
 import { Card } from "../ui/parts";
 
@@ -49,6 +49,8 @@ export function TodoCard({ onOpen, onStart, onDone }: { onOpen: () => void; onSt
   const t = doing ?? today[0];
   const total = today.length + done.length;
   const run = doing && running(d.blocks);
+  const days = t ? dayNo(t, keyOf(now)) : 1;
+  const info = t ? [days > 1 ? `${days}일째` : "", t.cat ? label(t.cat, t.sub) : ""].filter(Boolean).join(" · ") : "";
   return (
     <Card className="shrink-0 divide-y divide-[#EFECE5] px-3.5">
       {t && (
@@ -58,7 +60,7 @@ export function TodoCard({ onOpen, onStart, onDone }: { onOpen: () => void; onSt
             <span className="block truncate text-[15px] font-medium">{t.title}</span>
             {run
               ? <span className="block truncate text-xs text-sub"><b className="text-accent">하는 중</b> · {durKo(Math.max(0, now - run.start))}째</span>
-              : t.cat && <span className="block truncate text-xs text-sub">{label(t.cat, t.sub)}</span>}
+              : info && <span className="block truncate text-xs text-sub">{info}</span>}
           </button>
           <span className="flex shrink-0 items-center gap-2.5 pl-2.5">
             {t.level && <LevelDot level={t.level} />}

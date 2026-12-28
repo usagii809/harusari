@@ -1,24 +1,34 @@
-import { ceilStep, HOUR, roundStep, startOfDay, STEP } from "./time";
+import { ceilStep, DAY, HOUR, roundStep, startOfDay, STEP } from "./time";
 import { close, running, startAt, startBase, startDue } from "./blocks";
-import { isKey } from "./plans";
+import { isKey, keyOf, parseKey } from "./plans";
 import type { AppData, Block, Level, Todo } from "./types";
 
 // 할 일 계산 (v1.22.121, 12/28 탱이). 화면은 screens/Todos.tsx · 오늘 화면의 TodoCard
 // 시간을 안 정한 일이에요. 시각이 있는 건 일정(plans), 한 일은 기록(blocks)
 
 export type Place = "today" | "later";
-export const placeOf = (t: Todo): Place => (t.today ? "today" : "later");
+/** 다시 볼 날이 된 할 일은 따로 저장하지 않아도 오늘 할 일이에요 (v1.23.123) */
+export const placeOf = (t: Todo, todayKey: string): Place => (t.today || (t.later && t.later <= todayKey) ? "today" : "later");
+
+/** 오늘 할 일에 들어온 날: 다시 볼 날이 돼서 왔으면 그날, 아니면 옮긴 날 (없으면 적은 날) */
+const sinceOf = (t: Todo): string | undefined => (t.today ? (t.from ?? (t.at ? keyOf(t.at) : undefined)) : t.later);
+
+/** 오늘 할 일에 며칠째인지. 들어온 날이 1일째 */
+export function dayNo(t: Todo, todayKey: string): number {
+  const since = placeOf(t, todayKey) === "today" ? sinceOf(t) : undefined;
+  return since ? Math.max(1, Math.round((parseKey(todayKey) - parseKey(since)) / DAY) + 1) : 1;
+}
 
 /** 중요도: 상 → 중 → 하 → 표시 없음 */
 export const LEVELS: { id: Level; label: string }[] = [{ id: "high", label: "상" }, { id: "mid", label: "중" }, { id: "low", label: "하" }];
 const rank = (t: Todo) => (t.level ? LEVELS.findIndex((l) => l.id === t.level) : LEVELS.length);
 
 export interface Lists {
-  /** 오늘 남은 일: 중요도, 그다음 먼저 적은 것부터 */
+  /** 오늘 남은 일 (다시 볼 날이 된 것 포함): 중요도, 그다음 먼저 적은 것부터 */
   today: Todo[];
   /** 오늘 끝낸 일 (어디 있었든), 늦게 끝낸 것부터 */
   done: Todo[];
-  /** 나중에 할 일: 다시 볼 날이 된 것 → 날짜 없는 것 → 아직 안 된 것(가까운 날부터). 그 안에서 중요도, 새로 적은 것부터 */
+  /** 나중에 할 일: 날짜 없는 것 → 다시 볼 날이 아직인 것(가까운 날부터). 그 안에서 중요도, 새로 적은 것부터 */
   later: Todo[];
 }
 
@@ -28,14 +38,11 @@ export function listsOf(todos: Todo[], now: number, todayKey: string): Lists {
   const day = startOfDay(now);
   for (const t of todos) {
     if (t.done !== undefined) { if (t.done >= day) out.done.push(t); }
-    else out[placeOf(t)].push(t);
+    else out[placeOf(t, todayKey)].push(t);
   }
-  const part = (t: Todo) => (!t.later ? 1 : t.later <= todayKey ? 0 : 2);
-  /** 아직 안 된 날짜끼리만 견줘요 */
-  const date = (t: Todo) => (part(t) === 2 ? t.later! : "");
   out.today.sort((a, b) => rank(a) - rank(b) || a.at - b.at);
   out.done.sort((a, b) => (b.done ?? 0) - (a.done ?? 0));
-  out.later.sort((a, b) => part(a) - part(b) || date(a).localeCompare(date(b)) || rank(a) - rank(b) || b.at - a.at);
+  out.later.sort((a, b) => (a.later ?? "").localeCompare(b.later ?? "") || rank(a) - rank(b) || b.at - a.at);
   return out;
 }
 
@@ -52,13 +59,14 @@ export const doingOf = (todos: Todo[], blocks: Block[]): Todo | undefined => tod
 
 export const putTodo = (todos: Todo[], t: Todo): Todo[] => (todos.some((y) => y.id === t.id) ? todos.map((y) => (y.id === t.id ? t : y)) : [...todos, t]);
 
-function without(t: Todo, ...keys: ("later" | "done" | "run")[]): Todo {
+function without(t: Todo, ...keys: ("later" | "done" | "run" | "from")[]): Todo {
   const x = { ...t };
   for (const k of keys) delete x[k];
   return x;
 }
 
-export const toToday = (t: Todo): Todo => ({ ...without(t, "later"), today: true });
+/** 이미 오늘 할 일이면 며칠째인지는 그대로 이어요 */
+export const toToday = (t: Todo, todayKey: string): Todo => ({ ...without(t, "later"), today: true, from: (placeOf(t, todayKey) === "today" && sinceOf(t)) || todayKey });
 
 /** 완료: 하던 기록이 이 할 일이면 같이 끝나요. 완료 취소 때 이어 쓰게 어떤 기록을 언제 끝냈는지 적어둬요 */
 export function finishTodo(d: AppData, id: string, now: number): AppData {
@@ -118,7 +126,7 @@ export function startTodo(d: AppData, id: string, now: number): AppData {
   });
   const run = running(blocks);
   if (!run) return d;
-  const todos = d.todos!.map((x) => (x.id === id ? { ...toToday(x), run: { id: run.id, cat: run.cat } } : x.run ? without(x, "run") : x));
+  const todos = d.todos!.map((x) => (x.id === id ? { ...toToday(x, keyOf(now)), run: { id: run.id, cat: run.cat } } : x.run ? without(x, "run") : x));
   return { ...d, blocks, todos };
 }
 
@@ -129,6 +137,7 @@ export function readTodo(id: string, d: Record<string, unknown>): Todo | null {
   if (d.deleted === true || typeof d.title !== "string" || !d.title) return null;
   const t: Todo = { id, title: d.title, memo: typeof d.memo === "string" ? d.memo : "", at: typeof d.at === "number" ? d.at : 0 };
   if (d.today === true) t.today = true;
+  if (t.today && isKey(d.from)) t.from = d.from;
   if (isLevel(d.level)) t.level = d.level;
   else if (d.top === true && t.today) t.level = "high"; // v1.22.121의 "제일 중요"
   if (!t.today && isKey(d.later)) t.later = d.later;
@@ -151,6 +160,7 @@ export const todoToDoc = (t: Todo) => ({
   memo: t.memo,
   at: t.at,
   today: !!t.today,
+  from: t.from ?? null,
   level: t.level ?? null,
   later: t.later ?? null,
   cat: t.cat ?? null,

@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.23.123",
+    date: "12/28",
+    time: "15:02",
+    title: "오늘 할 일로 저절로",
+    items: [
+      { tag: "변경", text: "다시 볼 날이 되면 오늘 할 일로 저절로 올라와요" },
+      { tag: "신규", text: "오늘 할 일에서 밀린 일은 2일째 · 3일째처럼 보여요" }
+    ]
+  },
+  {
     version: "v1.23.122",
     date: "12/28",
     time: "13:27",

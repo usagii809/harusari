@@ -152,9 +152,11 @@ export interface Todo {
   at: number;
   /** 오늘 할 일. 못 끝내면 다음 날에도 오늘에 남아요 */
   today?: boolean;
+  /** 오늘 할 일에 들어온 날 "YYYY-MM-DD" (며칠째 표시, v1.23.123). 없으면 적은 날 */
+  from?: string;
   /** 중요도 상 · 중 · 하. 없으면 표시 없음 (v1.23.122, 예전 "제일 중요" top은 상으로 읽어요) */
   level?: Level;
-  /** 나중에 할 일: 다시 볼 날 "YYYY-MM-DD". 그날부터 맨 위로 */
+  /** 나중에 할 일: 다시 볼 날 "YYYY-MM-DD". 그날부터 오늘 할 일 */
   later?: string;
   cat?: string;
   sub?: string;

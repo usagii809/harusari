@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { switchTo } from "./blocks";
-import { doingOf, finishTodo, listsOf, placeOf, putTodo, readTodo, reopenTodo, sameTodo, startTodo, todoToDoc, toToday } from "./todos";
+import { dayNo, doingOf, finishTodo, listsOf, placeOf, putTodo, readTodo, reopenTodo, sameTodo, startTodo, todoToDoc, toToday } from "./todos";
 import type { AppData, Block, Todo } from "./types";
 
 const at = (h: number, m = 0, d = 28) => new Date(2026, 11, d, h, m).getTime();
@@ -11,14 +11,25 @@ const KEY = "2026-12-28";
 const run = (d: AppData) => d.blocks.find((b) => b.end === null);
 
 describe("목록", () => {
-  it("나중에 할 일: 다시 볼 날이 되면 맨 위, 아직이면 맨 아래 가까운 날부터", () => {
+  it("다시 볼 날이 되면 오늘 할 일로, 아직이면 나중에 할 일 맨 아래 가까운 날부터", () => {
     const ts = [todo("먼날", { later: "2027-01-11", level: "high" }), todo("새것", { at: at(12) }), todo("옛것"), todo("내일", { later: "2026-12-29" }), todo("오늘 됨", { later: KEY }), todo("상", { level: "high" })];
-    expect(placeOf(ts[0])).toBe("later");
-    expect(listsOf(ts, at(13), KEY).later.map((t) => t.id)).toEqual(["오늘 됨", "상", "새것", "옛것", "내일", "먼날"]);
-    expect(listsOf(ts, at(13), "2026-12-29").later.map((t) => t.id).slice(0, 2).sort()).toEqual(["내일", "오늘 됨"]);
+    expect(placeOf(ts[0], KEY)).toBe("later");
+    expect(listsOf(ts, at(13), KEY).today.map((t) => t.id)).toEqual(["오늘 됨"]);
+    expect(listsOf(ts, at(13), KEY).later.map((t) => t.id)).toEqual(["상", "새것", "옛것", "내일", "먼날"]);
+    expect(listsOf(ts, at(13), "2026-12-29").today.map((t) => t.id).sort()).toEqual(["내일", "오늘 됨"]);
+  });
+  it("며칠째: 오늘 할 일에 들어온 날이 1일째", () => {
+    expect(dayNo(todo("a", { today: true, from: KEY }), KEY)).toBe(1);
+    expect(dayNo(todo("a", { today: true, from: "2026-12-26" }), KEY)).toBe(3);
+    expect(dayNo(todo("a", { today: true }), "2026-12-30")).toBe(3);
+    expect(dayNo(todo("a", { today: true, at: 0 }), KEY)).toBe(1);
+    expect(dayNo(todo("a", { later: "2026-12-31" }), "2027-01-01")).toBe(2);
+    expect(dayNo(todo("a"), "2027-01-05")).toBe(1);
+    expect(dayNo(toToday(todo("a"), "2027-01-05"), "2027-01-05")).toBe(1);
+    expect(dayNo(toToday(todo("a", { later: "2026-12-26" }), KEY), KEY)).toBe(3);
   });
   it("오늘 할 일은 상 → 중 → 하 → 없음, 같으면 먼저 적은 것부터", () => {
-    const ts = [todo("없음", { at: 1 }), todo("하", { level: "low" }), todo("상2", { level: "high", at: 9 }), todo("중", { level: "mid" }), todo("상1", { level: "high", at: 2 })].map(toToday);
+    const ts = [todo("없음", { at: 1 }), todo("하", { level: "low" }), todo("상2", { level: "high", at: 9 }), todo("중", { level: "mid" }), todo("상1", { level: "high", at: 2 })].map((t) => toToday(t, KEY));
     expect(listsOf(ts, at(13), KEY).today.map((t) => t.id)).toEqual(["상1", "상2", "중", "하", "없음"]);
   });
   it("못 끝낸 오늘 일은 다음 날에도 오늘, 어제 끝낸 건 안 보여요", () => {
@@ -27,7 +38,7 @@ describe("목록", () => {
     expect(l.done.map((t) => t.id)).toEqual(["d"]);
   });
   it("오늘로 이동하면 다시 볼 날은 없어지고 중요도는 남아요", () => {
-    expect(toToday(todo("d", { later: KEY, level: "mid" }))).toEqual(todo("d", { today: true, level: "mid" }));
+    expect(toToday(todo("d", { later: "2027-01-11", level: "mid" }), KEY)).toEqual(todo("d", { today: true, from: KEY, level: "mid" }));
     expect(putTodo([todo("a"), todo("b")], todo("a", { memo: "x" })).map((t) => t.memo)).toEqual(["x", ""]);
   });
 });
@@ -121,7 +132,7 @@ describe("완료 취소", () => {
       const r = reopenTodo(d, "a", now);
       expect(r.resumed).toBe(false);
       expect(r.data.blocks).toBe(d.blocks);
-      expect(r.data.todos![0]).toEqual(todo("a", { cat: "work", today: true }));
+      expect(r.data.todos![0]).toEqual(todo("a", { cat: "work", today: true, from: KEY }));
     }
   });
   it("미리 적은 뒤 기록은 안 덮어요", () => {
@@ -139,7 +150,7 @@ describe("완료 취소", () => {
 
 describe("저장 모양", () => {
   it("올렸다 받아도 그대로", () => {
-    for (const t of [todo("a"), todo("b", { today: true, level: "mid", cat: "work", sub: "x", run: { id: "r", cat: "work" } }), todo("e", { done: 5, run: { id: "r", cat: "work", end: 5, until: 9 } }), todo("c", { later: KEY, memo: "메모" }), todo("d", { done: 5 })])
+    for (const t of [todo("a"), todo("b", { today: true, from: KEY, level: "mid", cat: "work", sub: "x", run: { id: "r", cat: "work" } }), todo("e", { done: 5, run: { id: "r", cat: "work", end: 5, until: 9 } }), todo("c", { later: KEY, memo: "메모" }), todo("d", { done: 5 })])
       expect(readTodo(t.id, { ...todoToDoc(t) })).toEqual(t);
     // 예전 "제일 중요"는 상으로 (오늘 할 일만). 새로 저장한 건 중요도만 봐요
     expect(readTodo("x", { title: "x", at: 1, today: true, top: true })?.level).toBe("high");
