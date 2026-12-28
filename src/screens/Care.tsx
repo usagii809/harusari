@@ -111,7 +111,7 @@ function Empty({ onAdd }: { onAdd: (type: CareItem["kind"]) => void }) {
       <p className="text-[13px] leading-relaxed text-sub">
         영양제 08:40 · 13:00 · 20:30, 식물 7개(팔팔이 · 보람이 · 바질 · 막내 · 투투 · 박쥐 · 플로리다, 7일마다 13:00)를 한 번에 넣을 수 있어요.
       </p>
-      <button onClick={fill} className="h-12 rounded-[14px] bg-peach text-[15px] font-bold text-peachInk">이대로 넣기</button>
+      <button onClick={fill} className="h-12 rounded-[14px] bg-peach text-[15px] font-bold text-peachInk">기본 목록 추가</button>
       <div className="grid grid-cols-2 gap-2">
         <button onClick={() => onAdd("pill")} className="h-11 rounded-[12px] border border-line text-sm">+ 영양제 시간</button>
         <button onClick={() => onAdd("plant")} className="h-11 rounded-[12px] border border-line text-sm">+ 식물</button>
@@ -160,7 +160,7 @@ function Pills({ list, focus, editMode, onOpen }: { list: CareItem[]; focus?: st
               <span className={`text-[13px] font-bold tabular-nums ${late ? "text-accent" : "text-sub"}`}>{c.time}</span>
               <span className="min-w-0 flex-1 truncate text-[13px] text-sub">{c.name}</span>
               {left > 1 && (
-                <button onClick={() => change(c.id, (x) => eatAll(x, today))} className="h-9 shrink-0 rounded-[10px] border border-line bg-white px-3 text-xs font-bold">모두 먹었어요</button>
+                <button onClick={() => change(c.id, (x) => eatAll(x, today))} className="h-9 shrink-0 rounded-[10px] border border-line bg-white px-3 text-xs font-bold">모두 복용</button>
               )}
             </div>
             {pills.map((p) => {
@@ -290,7 +290,7 @@ function EditItem({ item, type, back, onBack }: { item?: CareItem; type: CareIte
         <button onClick={save} disabled={!!problem} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
           {problem || "저장"}
         </button>
-        {item && <button onClick={remove} className="min-h-11 text-sm text-sub">{isPill ? "이 영양제 시간 지우기" : "이 식물 지우기"}</button>}
+        {item && <button onClick={remove} className="min-h-11 text-sm text-sub">삭제</button>}
       </div>
     </>
   );
@@ -311,7 +311,7 @@ function PillRow({ p, last, autoFocus, onRename, onRemove }: { p: Pill; last: bo
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
       />
-      <button onClick={onRemove} aria-label={`${p.name || "빈 칸"} 지우기`} className="flex h-11 w-11 items-center justify-center">
+      <button onClick={onRemove} aria-label={`${p.name || "빈 칸"} 삭제`} className="flex h-11 w-11 items-center justify-center">
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M2 2l10 10M12 2L2 12" stroke="#6B675F" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>
     </div>

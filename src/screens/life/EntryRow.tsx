@@ -10,10 +10,10 @@ export const Mark = ({ wish }: { wish?: boolean }) => (
 );
 
 const done = async (e: LifeEntry) => {
-  if (await askEdit(rowsOf([[e.title, "하고 싶어요", "했어요"]]))) markDone(e.id);
+  if (await askEdit(rowsOf([[e.title, "하고 싶은 일", "한 일"]]))) markDone(e.id);
 };
 
-/** 기록 한 줄. 누르면 고치기. 때가 된 하고 싶은 일에는 "했어요" */
+/** 기록 한 줄. 누르면 고치기. 때가 된 하고 싶은 일에는 "완료" */
 export function EntryRow({ e, today, when, onEdit }: { e: LifeEntry; today: string; when?: string; onEdit: (id: string) => void }) {
   return (
     <div className="flex items-center gap-2 border-t border-[#EFECE5] first:border-t-0">
@@ -26,7 +26,7 @@ export function EntryRow({ e, today, when, onEdit }: { e: LifeEntry; today: stri
         {when && <span className="shrink-0 text-[13px] leading-[22px] text-sub">{when}</span>}
       </button>
       {e.wish && whenIs(e.date, today) !== "future" && (
-        <button onClick={() => void done(e)} aria-label={`${e.title} 했어요`} className="min-h-9 shrink-0 rounded-[10px] bg-lav px-3 text-[13px] font-medium">했어요</button>
+        <button onClick={() => void done(e)} aria-label={`${e.title} 완료`} className="min-h-9 shrink-0 rounded-[10px] bg-lav px-3 text-[13px] font-medium">완료</button>
       )}
     </div>
   );

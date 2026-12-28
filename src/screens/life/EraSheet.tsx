@@ -48,8 +48,8 @@ export default function EraSheet({ era, year, onClose }: { era?: LifeEra; year: 
         ))}
       </div>
       <div className="flex flex-col gap-2 pb-2 pt-1">
-        <button onClick={save} disabled={!ok} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-40">저장하기</button>
-        {era && <button onClick={remove} className="min-h-11 text-sm text-sub">이 시기 지우기</button>}
+        <button onClick={save} disabled={!ok} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-40">저장</button>
+        {era && <button onClick={remove} className="min-h-11 text-sm text-sub">삭제</button>}
       </div>
     </Sheet>
   );

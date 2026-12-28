@@ -223,8 +223,8 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
           </button>
           {picMenu && (
             <div className="absolute left-0 top-[62px] z-10 flex w-28 flex-col overflow-hidden rounded-xl bg-white text-[14px] shadow-lg">
-              <button onClick={() => pic.current?.click()} className="min-h-11 border-b border-[#EFECE5] px-3 text-left">사진 바꾸기</button>
-              <button onClick={() => void removePhoto()} className="min-h-11 px-3 text-left text-accent">사진 지우기</button>
+              <button onClick={() => pic.current?.click()} className="min-h-11 border-b border-[#EFECE5] px-3 text-left">사진 변경</button>
+              <button onClick={() => void removePhoto()} className="min-h-11 px-3 text-left text-accent">사진 삭제</button>
             </div>
           )}
           <input ref={pic} type="file" accept="image/*" className="hidden" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
@@ -268,8 +268,8 @@ export default function Me({ onFind, onNotes, onCare, hasNew, newVersion, onUpda
       {newVersion && (
         <Card className="overflow-hidden">
           <button onClick={onUpdate} className="flex min-h-[52px] w-full items-center justify-between bg-cream px-4 text-[15px]">
-            <span className="font-bold">새 버전 {newVersion} 받기</span>
-            <span className="text-sm text-accent">지금 업데이트 ›</span>
+            <span className="font-bold">새 버전 {newVersion}</span>
+            <span className="text-sm text-accent">업데이트 ›</span>
           </button>
         </Card>
       )}

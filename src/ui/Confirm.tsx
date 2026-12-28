@@ -54,11 +54,11 @@ export function ask(a: Ask): Promise<boolean> {
 export const cancelAsk = () => finish(false);
 
 /** 지우기. note = 사라지는 것 한 줄. 정말 되돌릴 수 있으면 "되돌릴 수 없어요"를 쓰지 않아요 */
-export const askRemove = (title: string, note = "지우면 되돌릴 수 없어요", yes = "지우기") => ask({ title, note, yes, danger: true });
+export const askRemove = (title: string, note = "지우면 되돌릴 수 없어요", yes = "삭제") => ask({ title, note, yes, danger: true });
 /** 수정. 바뀐 게 없으면 묻지 않고 true */
-export const askEdit = (rows: Row[], note?: string) => (rows.length ? ask({ title: "이렇게 수정할까요?", rows, note, yes: "수정하기" }) : Promise.resolve(true));
+export const askEdit = (rows: Row[], note?: string) => (rows.length ? ask({ title: "이렇게 수정할까요?", rows, note, yes: "수정" }) : Promise.resolve(true));
 /** 사진 · 파일 바꾸기 */
-export const askReplace = (title: string, note = "지금 것은 사라져요") => ask({ title, note, yes: "바꾸기" });
+export const askReplace = (title: string, note = "지금 것은 사라져요") => ask({ title, note, yes: "변경" });
 
 const Value = ({ v, color, now }: { v: string; color?: boolean; now?: boolean }) =>
   color ? (

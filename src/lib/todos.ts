@@ -1,39 +1,41 @@
-import { ceilStep, roundStep, startOfDay, STEP } from "./time";
+import { ceilStep, HOUR, roundStep, startOfDay, STEP } from "./time";
 import { close, running, startAt, startBase, startDue } from "./blocks";
 import { isKey } from "./plans";
-import type { AppData, Block, Todo } from "./types";
+import type { AppData, Block, Level, Todo } from "./types";
 
 // 할 일 계산 (v1.22.121, 12/28 탱이). 화면은 screens/Todos.tsx · 오늘 화면의 TodoCard
 // 시간을 안 정한 일이에요. 시각이 있는 건 일정(plans), 한 일은 기록(blocks)
 
-export type Place = "today" | "inbox" | "later";
+export type Place = "today" | "later";
+export const placeOf = (t: Todo): Place => (t.today ? "today" : "later");
 
-/** 어디에 보이는지. 다시 볼 날이 되면 저절로 수집함이에요 */
-export const placeOf = (t: Todo, todayKey: string): Place => (t.today ? "today" : t.later && t.later > todayKey ? "later" : "inbox");
+/** 중요도: 상 → 중 → 하 → 표시 없음 */
+export const LEVELS: { id: Level; label: string }[] = [{ id: "high", label: "상" }, { id: "mid", label: "중" }, { id: "low", label: "하" }];
+const rank = (t: Todo) => (t.level ? LEVELS.findIndex((l) => l.id === t.level) : LEVELS.length);
 
 export interface Lists {
-  /** 오늘 남은 일: 제일 중요한 것 먼저 */
+  /** 오늘 남은 일: 중요도, 그다음 먼저 적은 것부터 */
   today: Todo[];
   /** 오늘 끝낸 일 (어디 있었든), 늦게 끝낸 것부터 */
   done: Todo[];
-  /** 수집함: 다시 볼 날이 된 것 먼저, 그다음 새로 적은 것부터 */
-  inbox: Todo[];
-  /** 나중에 다시 보기: 가까운 날부터 */
+  /** 나중에 할 일: 다시 볼 날이 된 것 → 날짜 없는 것 → 아직 안 된 것(가까운 날부터). 그 안에서 중요도, 새로 적은 것부터 */
   later: Todo[];
 }
 
 /** 화면에 보일 목록. 지난 날에 끝낸 건 안 보여요 (데이터에는 남아요) */
 export function listsOf(todos: Todo[], now: number, todayKey: string): Lists {
-  const out: Lists = { today: [], done: [], inbox: [], later: [] };
+  const out: Lists = { today: [], done: [], later: [] };
   const day = startOfDay(now);
   for (const t of todos) {
     if (t.done !== undefined) { if (t.done >= day) out.done.push(t); }
-    else out[placeOf(t, todayKey)].push(t);
+    else out[placeOf(t)].push(t);
   }
-  out.today.sort((a, b) => Number(!!b.top) - Number(!!a.top) || a.at - b.at);
+  const part = (t: Todo) => (!t.later ? 1 : t.later <= todayKey ? 0 : 2);
+  /** 아직 안 된 날짜끼리만 견줘요 */
+  const date = (t: Todo) => (part(t) === 2 ? t.later! : "");
+  out.today.sort((a, b) => rank(a) - rank(b) || a.at - b.at);
   out.done.sort((a, b) => (b.done ?? 0) - (a.done ?? 0));
-  out.inbox.sort((a, b) => Number(!!b.later) - Number(!!a.later) || b.at - a.at);
-  out.later.sort((a, b) => (a.later! < b.later! ? -1 : a.later! > b.later! ? 1 : a.at - b.at));
+  out.later.sort((a, b) => part(a) - part(b) || date(a).localeCompare(date(b)) || rank(a) - rank(b) || b.at - a.at);
   return out;
 }
 
@@ -48,14 +50,9 @@ export function isDoing(t: Todo, blocks: Block[]): boolean {
 }
 export const doingOf = (todos: Todo[], blocks: Block[]): Todo | undefined => todos.find((t) => isDoing(t, blocks));
 
-/** 저장: "제일 중요"는 오늘 할 일 중 하나만 */
-export function putTodo(todos: Todo[], t: Todo): Todo[] {
-  const x = t.top && !t.today ? without(t, "top") : t;
-  const rest = x.top ? todos.map((y) => (y.top && y.id !== x.id ? without(y, "top") : y)) : todos;
-  return rest.some((y) => y.id === x.id) ? rest.map((y) => (y.id === x.id ? x : y)) : [...rest, x];
-}
+export const putTodo = (todos: Todo[], t: Todo): Todo[] => (todos.some((y) => y.id === t.id) ? todos.map((y) => (y.id === t.id ? t : y)) : [...todos, t]);
 
-function without(t: Todo, ...keys: ("top" | "later" | "done" | "run" | "today")[]): Todo {
+function without(t: Todo, ...keys: ("later" | "done" | "run")[]): Todo {
   const x = { ...t };
   for (const k of keys) delete x[k];
   return x;
@@ -63,12 +60,16 @@ function without(t: Todo, ...keys: ("top" | "later" | "done" | "run" | "today")[
 
 export const toToday = (t: Todo): Todo => ({ ...without(t, "later"), today: true });
 
-/** 수집함의 동그라미 · 완료: 하던 기록이 이 할 일이면 같이 끝나요 */
+/** 완료: 하던 기록이 이 할 일이면 같이 끝나요. 완료 취소 때 이어 쓰게 어떤 기록을 언제 끝냈는지 적어둬요 */
 export function finishTodo(d: AppData, id: string, now: number): AppData {
   const t = d.todos?.find((x) => x.id === id);
   if (!t || t.done !== undefined) return d;
-  const blocks = isDoing(t, d.blocks) ? stopNow(d.blocks, now) : d.blocks;
-  return { ...d, blocks, todos: d.todos!.map((x) => (x.id === id ? { ...without(x, "run", "top"), done: now } : x)) };
+  const cur = isDoing(t, d.blocks) ? running(d.blocks) : undefined;
+  const blocks = cur ? stopNow(d.blocks, now) : d.blocks;
+  const end = cur && blocks.find((b) => b.id === cur.id)?.end;
+  const x: Todo = { ...without(t, "run"), done: now };
+  if (cur && end) x.run = { id: cur.id, cat: cur.cat, end, ...(cur.until !== undefined ? { until: cur.until } : {}) };
+  return { ...d, blocks, todos: putTodo(d.todos!, x) };
 }
 
 /** 지금 하는 일 끝내기 (5분 반올림, 적어도 5분). 바로 뒤에 미리 적은 기록이 있으면 그 시작까지만 */
@@ -79,8 +80,25 @@ function stopNow(blocks: Block[], now: number): Block[] {
   return blocks.map((b) => (b === cur ? close(b, Math.min(next, Math.max(b.start + STEP, roundStep(now)))) : b));
 }
 
-/** 잘못 눌렀을 때: 다시 할 일로. 끝낸 기록은 그대로예요 */
-export const reopenTodo = (d: AppData, id: string): AppData => ({ ...d, todos: (d.todos ?? []).map((x) => (x.id === id ? without(x, "done") : x)) });
+/** 완료 취소로 기록까지 이어지는 시간. 더 지났으면 그 사이를 이 일로 채우지 않게 할 일만 돌아와요 */
+const RESUME = HOUR;
+
+/**
+ * 완료 취소: 다시 할 일로. 같이 끝난 기록은 다시 지금 하는 일로 이어져요 (resumed = 이어졌는지).
+ * 그 사이 다른 기록이 생겼거나, 그 기록을 고치거나 지웠거나, 한 시간이 지났으면 기록은 그대로 둬요
+ */
+export function reopenTodo(d: AppData, id: string, now: number): { data: AppData; resumed: boolean } {
+  const t = d.todos?.find((x) => x.id === id);
+  if (!t || t.done === undefined) return { data: d, resumed: false };
+  const r = t.run;
+  const b = r?.end === undefined ? undefined : d.blocks.find((x) => x.id === r.id && x.cat === r.cat && x.end === r.end);
+  const free = !!b && now - t.done <= RESUME && !running(d.blocks) && !d.blocks.some((x) => x !== b && x.start >= b.start && x.start <= now);
+  if (!r || !b || !free) return { data: { ...d, todos: putTodo(d.todos!, without(t, "done", "run")) }, resumed: false };
+  // 끝 예정이 그새 지났으면 startDue가 그 시각에 끝내요
+  const blocks = startDue(d.blocks.map((x) => (x === b ? { ...x, end: null, ...(r.until !== undefined ? { until: r.until } : {}) } : x)), now);
+  const todos = putTodo(d.todos!, { ...without(t, "done"), run: { id: r.id, cat: r.cat } });
+  return { data: { ...d, blocks, todos }, resumed: running(blocks)?.id === r.id };
+}
 
 /**
  * 지금 시작: 하던 일은 끝나고, 할 일의 분류로 지금 하는 일을 켜요 (비고 = 제목). 할 일은 오늘로 옮겨져요.
@@ -104,20 +122,27 @@ export function startTodo(d: AppData, id: string, now: number): AppData {
   return { ...d, blocks, todos };
 }
 
+const isLevel = (v: unknown): v is Level => LEVELS.some((l) => l.id === v);
+
 /** 서버 문서 · 기기 데이터 → 할 일. 지운 것이거나 모양이 이상하면 null */
 export function readTodo(id: string, d: Record<string, unknown>): Todo | null {
   if (d.deleted === true || typeof d.title !== "string" || !d.title) return null;
   const t: Todo = { id, title: d.title, memo: typeof d.memo === "string" ? d.memo : "", at: typeof d.at === "number" ? d.at : 0 };
   if (d.today === true) t.today = true;
-  if (d.top === true && t.today) t.top = true;
+  if (isLevel(d.level)) t.level = d.level;
+  else if (d.top === true && t.today) t.level = "high"; // v1.22.121의 "제일 중요"
   if (!t.today && isKey(d.later)) t.later = d.later;
   if (typeof d.cat === "string" && d.cat) {
     t.cat = d.cat;
     if (typeof d.sub === "string" && d.sub) t.sub = d.sub;
   }
   if (typeof d.done === "number") t.done = d.done;
-  const run = d.run as { id?: unknown; cat?: unknown } | null | undefined;
-  if (run && typeof run.id === "string" && typeof run.cat === "string") t.run = { id: run.id, cat: run.cat };
+  const run = d.run as { id?: unknown; cat?: unknown; end?: unknown; until?: unknown } | null | undefined;
+  if (run && typeof run.id === "string" && typeof run.cat === "string") {
+    t.run = { id: run.id, cat: run.cat };
+    if (typeof run.end === "number") t.run.end = run.end;
+    if (typeof run.until === "number") t.run.until = run.until;
+  }
   return t;
 }
 
@@ -126,12 +151,12 @@ export const todoToDoc = (t: Todo) => ({
   memo: t.memo,
   at: t.at,
   today: !!t.today,
-  top: !!t.top,
+  level: t.level ?? null,
   later: t.later ?? null,
   cat: t.cat ?? null,
   sub: t.sub ?? null,
   done: t.done ?? null,
-  run: t.run ? { cat: t.run.cat, id: t.run.id } : null,
+  run: t.run ? { cat: t.run.cat, id: t.run.id, end: t.run.end ?? null, until: t.run.until ?? null } : null,
   deleted: false
 });
 // 서버가 run 안의 칸 순서를 바꿔 돌려줘도 같은 걸로 (readTodo · todoToDoc이 늘 같은 순서로 다시 만들어요)

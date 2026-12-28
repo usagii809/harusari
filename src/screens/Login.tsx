@@ -54,10 +54,10 @@ export default function Login() {
         </label>
         {shown && <p ref={note.ref} role="status" className="rounded-[10px] bg-cream px-3 py-2.5 text-sm text-peachInk">{shown}</p>}
         <button type="submit" disabled={busy} className="mt-1 h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-          {busy ? "로그인하는 중…" : "로그인"}
+          {busy ? "로그인 중…" : "로그인"}
         </button>
       </form>
-      <button onClick={forgot} className="min-h-11 text-sm text-sub underline underline-offset-2">비밀번호를 잊었어요</button>
+      <button onClick={forgot} className="min-h-11 text-sm text-sub underline underline-offset-2">비밀번호 재설정</button>
 
       <p className="mt-auto pb-2 text-center text-xs leading-relaxed text-sub">
         한 번 로그인하면 계속 유지돼요. 폰과 노트북 기록이 같이 맞춰지고,<br />

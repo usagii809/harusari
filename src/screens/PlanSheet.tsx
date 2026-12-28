@@ -23,7 +23,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => pad(i));
 const MINS = Array.from({ length: 60 }, (_, i) => pad(i));
 const DAY_MIN = 24 * 60;
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-const dateKo = (key: string) => (isKey(key) ? dateShort(parseKey(key)) : "고르기");
+const dateKo = (key: string) => (isKey(key) ? dateShort(parseKey(key)) : "선택");
 
 const row = "relative flex min-h-[52px] items-center justify-between gap-3 px-4 text-[15px]";
 /**
@@ -269,9 +269,9 @@ export default function PlanSheet({ target, onClose }: { target: PlanTarget; onC
         )}
         <MemoBox label="메모" placeholder="메모" value={memo} onChange={setMemo} />
         <button onClick={save} disabled={!!problem} className="h-[52px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-          {problem || "저장하기"}
+          {problem || "저장"}
         </button>
-        {editing && <button onClick={remove} className="min-h-11 text-sm text-sub">이 일정 지우기</button>}
+        {editing && <button onClick={remove} className="min-h-11 text-sm text-sub">삭제</button>}
       </Card>
     </Sheet>
   );

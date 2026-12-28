@@ -23,7 +23,7 @@ export default function Month({ month, onMonth, onClose, onAdd, onEdit }: {
       {big.length > 0 ? (
         <Card className="px-4 py-1">{big.map((e) => <EntryRow key={e.id} e={e} today={today} onEdit={onEdit} />)}</Card>
       ) : (
-        <button onClick={() => onAdd(month)} className="min-h-12 rounded-2xl border border-dashed border-[#B9B3A6] text-sm text-sub">+ {m}월을 한 줄로</button>
+        <button onClick={() => onAdd(month)} className="min-h-12 rounded-2xl border border-dashed border-[#B9B3A6] text-sm text-sub">+ {m}월 한 줄 기록</button>
       )}
       {days.length > 0 && <Card className="px-4 py-1">{days.map((e) => <EntryRow key={e.id} e={e} today={today} when={`${dayOf(e.date)}일`} onEdit={onEdit} />)}</Card>}
       <button onClick={() => onAdd(`${month}-${today.startsWith(month) ? today.slice(8) : "01"}`)} className="min-h-12 rounded-2xl border border-dashed border-[#B9B3A6] text-sm text-sub">+ 하루 기록</button>

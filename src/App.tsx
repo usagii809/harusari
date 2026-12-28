@@ -21,7 +21,7 @@ import Find from "./screens/Find";
 import Notes from "./screens/Notes";
 import Care from "./screens/Care";
 import Todos, { StartPick } from "./screens/Todos";
-import { finishTodo, startTodo } from "./lib/todos";
+import { finishTodo, reopenTodo, startTodo } from "./lib/todos";
 import { cancelAsk, ConfirmHost } from "./ui/Confirm";
 import { usePager } from "./ui/usePager";
 import { Gap } from "./ui/useReveal";
@@ -173,13 +173,13 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
   const busy = !!log || notes || find || care !== null || life !== NO_LIFE || todos || startId !== null;
   // 받는 중에 알림을 눌러 창이 뜨면 받기를 그만둬요 (App onBusy)
   useLayoutEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<{ msg: string; act?: { label: string; run: () => void } } | null>(null);
   const toastTimer = useRef(0);
-  /** 아래에 잠깐 떴다 사라지는 알림 */
-  const flash = useCallback((msg: string, ms = 3500) => {
+  /** 아래에 잠깐 떴다 사라지는 알림. act = 오른쪽 버튼 (완료 취소) */
+  const flash = useCallback((msg: string, ms = 3500, act?: { label: string; run: () => void }) => {
     clearTimeout(toastTimer.current);
-    setToast(msg);
-    toastTimer.current = window.setTimeout(() => setToast(""), ms);
+    setToast({ msg, act });
+    toastTimer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   // 로딩 화면이 걷힌 뒤에 알려줘요 (가려진 채로 지나가지 않게)
@@ -195,14 +195,23 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
   }, [flash]);
   /** 할 일 시작: 분류가 없으면 먼저 골라요. 시작하면 오늘 화면으로 */
   const start = (id: string) => {
-    if (!todosOf(getData()).find((t) => t.id === id)?.cat) { setToast(""); setStartId(id); return; }
+    if (!todosOf(getData()).find((t) => t.id === id)?.cat) { setToast(null); setStartId(id); return; }
     update((d) => startTodo(d, id, Date.now()));
     setStartId(null);
     setTodos(false);
     setTab("today");
     flash("시작했어요");
   };
-  const finish = (id: string) => { update((d) => finishTodo(d, id, Date.now())); flash("완료했어요"); };
+  /** 완료 취소: 같이 끝난 기록이 있으면 기록도 다시 이어져요 (v1.23.122) */
+  const undo = (id: string) => {
+    let resumed = false;
+    update((d) => { const r = reopenTodo(d, id, Date.now()); resumed = r.resumed; return r.data; });
+    flash(resumed ? "완료를 취소하고 기록을 이어가요" : "완료를 취소했어요");
+  };
+  const finish = (id: string) => {
+    update((d) => finishTodo(d, id, Date.now()));
+    flash("완료했어요", 6000, { label: "완료 취소", run: () => undo(id) });
+  };
   /** 빠른 입력이 저장 · 지우기로 닫히면 오늘 화면으로 돌아와서 알려줘요 (v0.10.58, 탱이 #19) */
   const closeLog = (msg?: string) => {
     setLog(null);
@@ -260,12 +269,13 @@ function Main({ opened, newVersion, onUpdate, onBusy }: MainProps) {
         </div>
       </nav>
       {toast && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 mx-auto w-fit max-w-[90%] rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg">
-          {toast}
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 mx-auto flex w-fit max-w-[90%] items-center rounded-xl bg-ink px-4 text-sm text-white shadow-lg">
+          <span className="py-3">{toast.msg}</span>
+          {toast.act && <button onClick={toast.act.run} className="pointer-events-auto -mr-4 min-h-11 shrink-0 whitespace-nowrap px-4 font-bold text-peach">{toast.act.label}</button>}
         </div>
       )}
       {find && <Find onOpen={setLog} onClose={() => setFind(false)} />}
-      {todos && <Todos onStart={start} onDone={finish} onClose={() => setTodos(false)} />}
+      {todos && <Todos onStart={start} onDone={finish} onUndo={undo} onClose={() => setTodos(false)} />}
       {startId && <StartPick id={startId} onStart={start} onClose={() => setStartId(null)} />}
       {log && <LogSheet target={log} onClose={closeLog} />}
       <LifeLayers nav={life} onNav={setLife} onPick={setLifeYear} flash={flash} />

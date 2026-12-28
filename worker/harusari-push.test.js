@@ -353,7 +353,7 @@ describe("챙기기", () => {
     await tick(env, at("2026-12-20", "13:00")); // 일요일
     const msgs = await Promise.all(pushes.map((p) => open(dev, p.body)));
     const n = msgs.find((m) => m.tag === "care-plant");
-    expect(n).toEqual({ title: "식물 물 줄 시간이에요", body: "팔팔이 · 바질. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요", tag: "care-plant", url: "./?care=plant" });
+    expect(n).toEqual({ title: "식물 물 줄 시간이에요", body: "팔팔이 · 바질. 흙을 만져보고 물 주기 · 내일 다시를 눌러 주세요", tag: "care-plant", url: "./?care=plant" });
   });
 
   it("식물: 5개 넘으면 \"외 n개\" · 주기가 안 찼으면 안 울려요", async () => {
@@ -364,7 +364,7 @@ describe("챙기기", () => {
     pushes = [];
     await tick(env, at("2026-12-27", "13:00"));
     const n = (await Promise.all(pushes.map((p) => open(dev, p.body)))).find((m) => m.tag === "care-plant");
-    expect(n.body).toBe("팔팔이 · 보람이 · 바질 외 4개. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요");
+    expect(n.body).toBe("팔팔이 · 보람이 · 바질 외 4개. 흙을 만져보고 물 주기 · 내일 다시를 눌러 주세요");
   });
 
   it("식물: 내일 다시를 누르면 다음 날 같은 시각에, 미리 미뤘으면 일요일엔 쉬어요", async () => {

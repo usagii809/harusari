@@ -86,7 +86,7 @@ export default function Today({ onLog, view, peekView, onView, onTodos, onStart,
     clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndo(null), 8000);
   }, []);
-  const wakeNow = useCallback(() => change("기상 되돌리기", (b) => wakeUp(startDue(b, Date.now()), Date.now())), [change]);
+  const wakeNow = useCallback(() => change("기상 취소", (b) => wakeUp(startDue(b, Date.now()), Date.now())), [change]);
   const onSleep = () => {
     // 화면이 잠깐 옛 상태일 수 있어서 누른 순간 기준으로 다시 봐요 (밤새 켜둔 화면 · 두 번 누르기)
     const b = sleepButton(startDue(getData().blocks, Date.now()), Date.now());
@@ -226,7 +226,7 @@ export default function Today({ onLog, view, peekView, onView, onTodos, onStart,
                 <span className="w-[96px] shrink-0 text-[13px] text-sub">{time}</span>
                 <span className="w-1 self-stretch rounded-full border border-dashed border-line" />
                 <span className="flex-1 text-[15px] text-sub">빈 시간</span>
-                <span className="text-[13px] font-medium text-accent">채우기</span>
+                <span className="text-[13px] font-medium text-accent">추가</span>
               </button>
             );
           }
@@ -253,14 +253,14 @@ export default function Today({ onLog, view, peekView, onView, onTodos, onStart,
       </div>
       )}
       </div>
-      {pickSleep && <SleepPick onSave={(from) => change("수면 기록 되돌리기", (b) => sleptFrom(b, from, Date.now()))} onClose={() => setPickSleep(false)} />}
+      {pickSleep && <SleepPick onSave={(from) => change("수면 기록 취소", (b) => sleptFrom(b, from, Date.now()))} onClose={() => setPickSleep(false)} />}
       {pickBed && (
         <BedPick
           onPick={(t) => {
             // 지금이면 바로 수면, 뒤면 적어두기 (그 시각이 되면 수면 중, 일어났어요까지. v1.20.115에 빠른 입력은 안 거치게)
             const n = Date.now();
-            if (t <= n) change("수면 시작 되돌리기", (x) => switchTo(dropBed(x, n), SLEEP, n));
-            else change("수면 기록 되돌리기", (x) => bedAt(x, t, n));
+            if (t <= n) change("수면 시작 취소", (x) => switchTo(dropBed(x, n), SLEEP, n));
+            else change("수면 기록 취소", (x) => bedAt(x, t, n));
           }}
           onClose={() => setPickBed(false)}
         />

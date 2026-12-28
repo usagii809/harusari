@@ -36,7 +36,7 @@ const OWNER_UID = "ffVlumE0wdeaW7LaD2sD7mW6wTJ3";
 const APP_URL = "https://usagii809.github.io/harusari/";
 const ALLOWED_ORIGINS = ["https://usagii809.github.io"];
 
-const VERSION = "2026-12-25b";
+const VERSION = "2026-12-28a";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const KST = 9 * HOUR; // 한국은 서머타임이 없어서 늘 +9시간
@@ -268,7 +268,7 @@ function careMsgs(t, care) {
     const names = plants.length > 4 ? `${plants.slice(0, 3).join(" · ")} 외 ${plants.length - 3}개` : plants.join(" · ");
     out.push({
       title: "식물 물 줄 시간이에요",
-      body: `${names}. 흙을 만져보고 물 줬어요 · 내일 다시를 눌러 주세요`,
+      body: `${names}. 흙을 만져보고 물 주기 · 내일 다시를 눌러 주세요`,
       tag: "care-plant",
       url: "./?care=plant",
       ttl: 6 * 3600

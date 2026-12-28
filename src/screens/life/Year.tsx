@@ -17,7 +17,7 @@ function YearBody({ year, onMonth, onAdd, onEdit }: Go & { year: number }) {
       {big.length > 0 ? (
         <Card className="px-4 py-1">{big.map((e) => <EntryRow key={e.id} e={e} today={today} onEdit={onEdit} />)}</Card>
       ) : (
-        <button onClick={() => onAdd(String(year))} className="min-h-12 rounded-2xl border border-dashed border-[#B9B3A6] text-sm text-sub">+ {year}년을 한 줄로</button>
+        <button onClick={() => onAdd(String(year))} className="min-h-12 rounded-2xl border border-dashed border-[#B9B3A6] text-sm text-sub">+ {year}년 한 줄 기록</button>
       )}
       <Card className="overflow-hidden px-4">
         {Array.from({ length: 12 }, (_, i) => {

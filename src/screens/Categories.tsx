@@ -8,7 +8,7 @@ import { Layer } from "../ui/parts";
 import { useReveal } from "../ui/useReveal";
 
 // 분류 · 세부 관리 (v0.7.0, 시안 "하루살이 화면 시안" → Categories.dc.html)
-// - 목록: 손잡이를 끌어 순서 바꾸기 · 위에서 8개가 위젯 버튼 · + 분류 추가 · 숨긴 분류 다시 보이기
+// - 목록: 손잡이를 끌어 순서 바꾸기 · 위에서 8개가 위젯 버튼 · + 분류 추가 · 숨긴 분류는 숨김 해제
 // - 고치기: 이름 · 색 · 세부(추가 · 이름 · 지우기=숨기기) · 이 분류 숨기기
 // - 이미 있던 이름 · 색은 저장을 눌러야 바뀌어요 (v1.21.119, 확인 창 "전 → 후"). 방금 추가한 분류 · 세부는 적는 대로 바로
 // 지우기는 늘 숨기기예요. 이미 적은 기록이 이름 없이 남지 않게, id는 한 번 정하면 안 바꿔요
@@ -128,8 +128,8 @@ function List({ list, onClose, onOpen, onAdd }: { list: Category[]; onClose: () 
               </span>
             </button>
             <button
-              aria-label={`${c.name} 순서 바꾸기`}
-              title="끌어서 순서 바꾸기"
+              aria-label={`${c.name} 순서 변경`}
+              title="끌어서 순서 변경"
               onPointerDown={(e) => grab(e, c.id)}
               onPointerMove={move}
               onPointerUp={drop}
@@ -167,7 +167,7 @@ function List({ list, onClose, onOpen, onAdd }: { list: Category[]; onClose: () 
                   })}
                   className="min-h-9 rounded-lg border border-line bg-white px-3 text-[13px]"
                 >
-                  다시 보이기
+                  숨김 해제
                 </button>
               </div>
             ))}
@@ -237,7 +237,7 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
   });
   const hide = async () => {
     if (visibleCount <= 1) return;
-    if (!(await ask({ title: `${c.name} 분류를 숨길까요?`, note: "이미 적은 기록은 그대로 남고, 숨긴 분류에서 다시 보이게 할 수 있어요", yes: "숨기기" }))) return;
+    if (!(await ask({ title: `${c.name} 분류를 숨길까요?`, note: "이미 적은 기록은 그대로 남고, 숨긴 분류에서 다시 보이게 할 수 있어요", yes: "숨김" }))) return;
     patch({ hidden: true });
     onBack();
   };
@@ -330,7 +330,7 @@ function Edit({ c, autoFocus, onBack }: { c: Category; autoFocus: boolean; onBac
         disabled={visibleCount <= 1}
         className="mt-auto min-h-12 text-[15px] text-accent disabled:text-sub"
       >
-        {visibleCount <= 1 ? "분류가 하나뿐이라 숨길 수 없어요" : "이 분류 숨기기"}
+        {visibleCount <= 1 ? "분류가 하나뿐이라 숨길 수 없어요" : "분류 숨김"}
       </button>
     </>
   );
@@ -359,7 +359,7 @@ function SubRow({ s, name, last, autoFocus, onRename, onRemove }: { s: Sub; name
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         className="h-10 min-w-0 flex-1 bg-transparent text-[15px]"
       />
-      <button onClick={onRemove} aria-label={`${s.name} 지우기`} className="flex h-11 w-11 items-center justify-center">
+      <button onClick={onRemove} aria-label={`${s.name} 삭제`} className="flex h-11 w-11 items-center justify-center">
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M2 2l10 10M12 2L2 12" stroke="#6B675F" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>
     </div>

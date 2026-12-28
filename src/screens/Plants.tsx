@@ -57,7 +57,7 @@ export function Plants({ list, editMode, onEdit, onOpen, onWater, onRule }: {
       {!editMode && waiting.length > 1 && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-lav py-2.5 pl-4 pr-2.5">
           <p className="text-[15px] font-bold">오늘 물 줄 식물 {waiting.length}개</p>
-          <button onClick={() => onWater({ ids: waiting.map((c) => c.id) })} className="h-10 shrink-0 rounded-[10px] bg-white px-3.5 text-[13px] font-bold text-lavInk">모두 물 줬어요</button>
+          <button onClick={() => onWater({ ids: waiting.map((c) => c.id) })} className="h-10 shrink-0 rounded-[10px] bg-white px-3.5 text-[13px] font-bold text-lavInk">모두 물 주기</button>
         </div>
       )}
 
@@ -99,7 +99,7 @@ function PlantRow({ c, now, first, onOpen, onWater }: { c: CareItem; now: number
       </button>
       {snoozed && <button onClick={() => change([c.id], unsnooze)} className="min-h-11 shrink-0 px-1.5 text-xs text-sub underline underline-offset-2">취소</button>}
       {due && <button onClick={() => change([c.id], (x) => snoozeToTomorrow(x, today))} className="h-10 shrink-0 rounded-[10px] border border-line px-2.5 text-[13px]">내일 다시</button>}
-      <button onClick={onWater} className={`h-10 shrink-0 rounded-[10px] px-2.5 text-[13px] font-bold ${due ? "text-[#24425C]" : "border border-line"}`} style={due ? { background: WATER } : undefined}>물 줬어요</button>
+      <button onClick={onWater} className={`h-10 shrink-0 rounded-[10px] px-2.5 text-[13px] font-bold ${due ? "text-[#24425C]" : "border border-line"}`} style={due ? { background: WATER } : undefined}>물 주기</button>
       </div>
       <button onClick={onOpen} tabIndex={-1} aria-hidden className="block w-full px-4 pb-3 pt-1"><Cycle c={c} today={today} /></button>
     </div>
@@ -203,7 +203,7 @@ export function WaterSheet({ target, plants, onClose }: { target: WaterTarget; p
           <button onClick={save} disabled={!!problem} className="h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
             {problem || (ids.length > 1 ? `${ids.length}개 저장` : "저장")}
           </button>
-          {editing !== undefined && <button onClick={remove} className="mt-1 min-h-11 text-sm text-sub">이 기록 지우기</button>}
+          {editing !== undefined && <button onClick={remove} className="mt-1 min-h-11 text-sm text-sub">삭제</button>}
         </div>
       </div>
     </div>
@@ -243,14 +243,14 @@ export function PlantDetail({ c, onClose, onEdit, onWater }: { c: CareItem; onCl
     <Layer label={c.name} onBack={onClose}>
       <div className="flex min-h-11 items-center justify-between">
         <button onClick={onClose} className="min-h-11 pr-4 text-[15px] text-accent">‹ 챙기기</button>
-        <button onClick={onEdit} className="min-h-11 pl-4 text-[15px] text-accent">고치기</button>
+        <button onClick={onEdit} className="min-h-11 pl-4 text-[15px] text-accent">수정</button>
       </div>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="break-words text-[26px] font-bold tracking-tight">{c.name}</h1>
           <p className="text-sm text-sub">{plantRule(c)}</p>
         </div>
-        <button onClick={() => onWater({ ids: [c.id] })} className="h-11 shrink-0 rounded-[12px] px-4 text-sm font-bold text-[#24425C]" style={{ background: WATER }}>물 줬어요</button>
+        <button onClick={() => onWater({ ids: [c.id] })} className="h-11 shrink-0 rounded-[12px] px-4 text-sm font-bold text-[#24425C]" style={{ background: WATER }}>물 주기</button>
       </div>
 
       <Cycle c={c} today={today} />
@@ -269,7 +269,7 @@ export function PlantDetail({ c, onClose, onEdit, onWater }: { c: CareItem; onCl
             if (!k.startsWith(prefix)) return <span key={k} />;
             const on = doneOn(c, k);
             return (
-              <button key={k} disabled={k > today} onClick={() => pick(k)} aria-label={`${keyKo(k)}${on ? " · 물 줬어요" : ""}`} className="flex h-11 items-center justify-center disabled:text-[#B8B3A9]">
+              <button key={k} disabled={k > today} onClick={() => pick(k)} aria-label={`${keyKo(k)}${on ? " · 물 준 날" : ""}`} className="flex h-11 items-center justify-center disabled:text-[#B8B3A9]">
                 <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm ${on ? "font-bold text-[#24425C]" : k === today ? "font-bold text-accent" : ""}`} style={on ? { background: WATER } : undefined}>{Number(k.slice(8))}</span>
               </button>
             );
@@ -376,7 +376,7 @@ export function RuleSheet({ plants, onClose }: { plants: CareItem[]; onClose: ()
           <RuleRow key={c.id} name={c.name} {...rules[c.id]} onEvery={(every) => patch([c.id], { every })} onTime={(time) => patch([c.id], { time })} />
         ))}
       </Card>
-      <button onClick={save} className="mb-2 mt-auto min-h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
+      <button onClick={save} className="mb-2 mt-auto min-h-[54px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장</button>
     </Sheet>
   );
 }

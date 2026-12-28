@@ -31,7 +31,7 @@ export function MemoBox({ value, onChange, label = "비고", placeholder = "설�
         className="block w-full resize-none rounded-[10px] border border-[#D9D4C9] bg-white py-2.5 pl-3 pr-11 text-[15px] leading-6 outline-none focus:border-lavStrong"
       />
       {value && (
-        <button type="button" aria-label={`${label} 지우기`} onClick={() => onChange("")} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center">
+        <button type="button" aria-label={`${label} 삭제`} onClick={() => onChange("")} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center">
           <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-full bg-[#B9B4A9]">
             <svg width="8" height="8" viewBox="0 0 8 8" stroke="#fff" strokeWidth="1.6" strokeLinecap="round"><path d="M1 1l6 6M7 1L1 7" /></svg>
           </span>

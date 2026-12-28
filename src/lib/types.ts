@@ -142,7 +142,7 @@ export interface LifeEntry {
 
 /**
  * 할 일 하나 (v1.22.121). 시간을 안 정한 일이에요 (시각이 있으면 일정)
- * 오늘(today) · 나중에 다시 보기(later, 그날부터 수집함) · 둘 다 없으면 수집함
+ * today면 오늘 할 일, 아니면 나중에 할 일
  */
 export interface Todo {
   id: string;
@@ -152,17 +152,20 @@ export interface Todo {
   at: number;
   /** 오늘 할 일. 못 끝내면 다음 날에도 오늘에 남아요 */
   today?: boolean;
-  /** 제일 중요 (오늘 할 일 중 하나만) */
-  top?: boolean;
-  /** 이 날짜 "YYYY-MM-DD"까지 숨겨요 */
+  /** 중요도 상 · 중 · 하. 없으면 표시 없음 (v1.23.122, 예전 "제일 중요" top은 상으로 읽어요) */
+  level?: Level;
+  /** 나중에 할 일: 다시 볼 날 "YYYY-MM-DD". 그날부터 맨 위로 */
   later?: string;
   cat?: string;
   sub?: string;
   /** 끝낸 시각 (ms) */
   done?: number;
-  /** 시작해서 만든 기록 (지금 하는 일이면 "하는 중") */
-  run?: { id: string; cat: string };
+  /** 시작해서 만든 기록 (지금 하는 일이면 "하는 중"). end = 완료하면서 같이 끝낸 시각, until = 그때 있던 끝 예정 (완료 취소 때 이어 써요) */
+  run?: { id: string; cat: string; end?: number; until?: number };
 }
+
+/** 할 일 중요도: 상 · 중 · 하 */
+export type Level = "high" | "mid" | "low";
 
 /** 인생 시기 (예: 학교 · 회사). 해 단위예요. to가 null이면 지금도 이어지는 중 */
 export interface LifeEra {

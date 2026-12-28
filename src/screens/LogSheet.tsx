@@ -31,7 +31,7 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 // - 지금 선 바로 아래를 누르거나 거기서 끌면 지금부터 잡혀요 (v0.12.78, blocks.ts nearNow)
 // - 지금 뒤 일정을 한 번 누르면 그 자리에서 손잡이가 생겨요 (v0.12.80, 탱이). 끌어 옮긴 시각은 저장을 눌러야 저장돼요 (v0.12.83, 탱이),
 //   한 번 더 누르면 일정 고치기. 고르던 기록 칸은 풀려요 (둘 다 고른 것처럼 보이지 않게, v0.12.81).
-//   아래 카드는 저장하기 · 이 일정 지우기 (v0.12.82). 오늘 화면에서 일정을 눌러도 이렇게 열려요
+//   아래 카드는 저장 · 일정 삭제 (v0.12.82). 오늘 화면에서 일정을 눌러도 이렇게 열려요
 //   반복 · 이미 시작한 · 자정을 넘기는 일정은 바로 일정 고치기 (plans.ts canDrag)
 // - 지금 뒤 시간도 고를 수 있고, 그것도 그냥 기록으로 저장돼요 (v0.10.65, 탱이. v0.8.34 ~ v0.10.64엔 예약이라는 일정이었어요).
 //   합계 · 정각 알림은 지금까지만 세고, 시작 시각이 되면 지금 하는 일 + 끝 예정이 돼요 (blocks.ts startDue).
@@ -759,8 +759,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
       {picked ? (
         <Card className="flex flex-col gap-1.5 p-3">
-          <button onClick={savePlan} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장하기</button>
-          <button onClick={removePlan} className="min-h-10 text-sm text-sub">이 일정 지우기</button>
+          <button onClick={savePlan} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk">저장</button>
+          <button onClick={removePlan} className="min-h-10 text-sm text-sub">일정 삭제</button>
         </Card>
       ) : sel ? (
         <Card className="flex flex-col gap-2.5 p-3">
@@ -817,7 +817,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                       <button onClick={() => { patch({ memo: sel.memo === m ? "" : m }); if (sel.memo === m) memoBox.hold(); else memoBox.show(); }} aria-pressed={sel.memo === m} className="max-w-[148px] truncate pl-3 pr-1">
                         {m}
                       </button>
-                      <button type="button" aria-label={`${m} 추천 지우기`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
+                      <button type="button" aria-label={`${m} 추천 삭제`} onClick={() => hideMemo(m)} className="flex w-8 shrink-0 items-center justify-center rounded-r-full">
                         <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="opacity-60"><path d="M1 1l6 6M7 1L1 7" /></svg>
                       </button>
                     </span>
@@ -845,9 +845,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           </div>
 
           <button onClick={save} disabled={!sel.cat || taken} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-            {taken ? "이미 기록이 있는 시간이에요" : !sel.cat ? "분류를 골라주세요" : "저장하기"}
+            {taken ? "이미 기록이 있는 시간이에요" : !sel.cat ? "분류를 골라주세요" : "저장"}
           </button>
-          {sel.editId && <button onClick={remove} className="-mt-1 min-h-10 text-sm text-sub">이 기록 지우기</button>}
+          {sel.editId && <button onClick={remove} className="-mt-1 min-h-10 text-sm text-sub">삭제</button>}
         </Card>
       ) : (
         <Card className="px-3.5 py-[18px] text-center text-sm leading-[22px] text-sub">

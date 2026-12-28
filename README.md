@@ -32,7 +32,7 @@
 | `src/lib/auto.ts` | 끝 예정 지난 일 끝내기 · 분류 있는 일정 · 미리 적은 기록 자동 시작 · 예전 예약 옮기기 |
 | `src/lib/care.ts` | 챙기기 계산: 영양제 하나하나 체크 · 식물 물 줄 차례(며칠마다 주기 · 내일 다시) · 물 준 기록 넣기/고치기/지우기 · "5일 3시간 전" · 기본 목록. 화면은 `screens/Care.tsx` · `screens/Plants.tsx`. 테스트 있음 |
 | `src/lib/plans.ts` | 일정 계산: 날짜 문자열 · 반복(매주 · 매년) 펼치기 · 그날 일정 · 다가오는 일정 · 달력 칸 · 기록과 겹치는지(hitsBlock). 테스트 있음 |
-| `src/lib/todos.ts` | 할 일 계산: 오늘 · 수집함 · 다시 볼 날 나누기, 시작(기록 켜기) · 완료(기록 끝내기), 서버에서 온 것 읽기. 화면은 `screens/Todos.tsx` · `screens/TodoCard.tsx`. 테스트 있음 |
+| `src/lib/todos.ts` | 할 일 계산: 오늘 · 나중에 나누기, 중요도 · 다시 볼 날 정렬, 시작(기록 켜기) · 완료(기록 끝내기) · 완료 취소(기록 잇기), 서버에서 온 것 읽기. 화면은 `screens/Todos.tsx` · `screens/TodoCard.tsx`. 테스트 있음 |
 | `src/lib/life.ts` | 인생 탭 계산: 세는나이 · 1년/한 달/하루 날짜 · 시기 · 서버에서 온 것 읽기. 테스트 있음 |
 | `src/lib/store.ts` | 저장 (localStorage) · 백업. 화면은 늘 이 기기 데이터를 봐요 |
 | `src/lib/syncState.ts` | 동기화 상태 · 아직 못 올린 기록 표시 (가벼워서 앱 시작부터 돌아요) |
