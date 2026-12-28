@@ -140,6 +140,17 @@ export function freeIn(blocks: Block[], from: number, to: number, now: number): 
   return out;
 }
 
+/**
+ * from ~ to에서 이미 적은 기록과 안 겹치는 가장 긴 자리 (v1.20.118). 안 겹치면 [from, to] 그대로, 자리가 없으면 null.
+ * 지금 하는 일 안에서 시작해 지금을 넘기는 칸은 "바꾸기"라 겹친 걸로 안 봐요 (startAt이 앞 칸을 그때 끝내요)
+ */
+export function freePart(blocks: Block[], from: number, to: number, now: number): [number, number] | null {
+  const busy = blocks.filter((b) => !(b.end === null && b.start <= from && from <= ceilStep(now) && to > floorStep(now)));
+  return freeIn(busy, from, to, now)
+    .filter(([s, e]) => e - s >= Math.min(STEP, to - from))
+    .reduce<[number, number] | null>((m, g) => (!m || g[1] - g[0] > m[1] - m[0] ? g : m), null);
+}
+
 /** 세부를 붙이거나 떼요 (빈 문자열이면 sub 칸을 아예 없애요) */
 export const withSub = (b: Block, sub = ""): Block => {
   const { sub: _old, ...rest } = b;

@@ -14,6 +14,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.118",
+    date: "12/28",
+    time: "11:12",
+    title: "늦게 들어온 기록을 덮지 않게",
+    items: [
+      { tag: "수정", text: "알림을 눌러 들어왔을 때 다른 기기에서 적은 기록 위로 새 칸이 겹치던 문제를 고쳤어요" },
+      { tag: "수정", text: "그렇게 겹친 칸을 지금 시각 뒤로 늘릴 수 없던 문제도 고쳤어요" },
+      { tag: "변경", text: "오래 열어둔 앱을 다시 보면 다른 기기 기록을 바로 받아와요" },
+      { tag: "변경", text: "이미 기록이 있는 시간에는 새 기록이 저장되지 않아요" }
+    ]
+  },
+  {
     version: "v1.20.117",
     date: "12/28",
     time: "10:35",

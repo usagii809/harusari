@@ -129,6 +129,39 @@ export function publish(p: Partial<SyncView>) {
 export const useSync = () =>
   useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, () => view);
 
+// ---- 서버 기록을 다 받았는지 (v1.20.118) ----
+// 화면은 기기 기록을 먼저 보여줘서, 다른 기기에서 적은 기록은 조금 늦게 들어와요. 알림에서 온 빠른 입력만 잠깐 기다려요
+
+let fresh = false;
+const waiters = new Set<() => void>();
+/** sync.ts가 알려줘요: 서버 기록(blocks)을 다 받았으면 true, 연결을 다시 하는 중이면 false */
+export function setFresh(v: boolean) {
+  fresh = v;
+  if (!v) return;
+  const w = [...waiters];
+  waiters.clear();
+  w.forEach((f) => f());
+}
+/** 노트북이 자다 깼으면 연결부터 다시 (sync.ts wake) */
+let wakeHook: (() => void) | null = null;
+export const onWake = (h: () => void) => { wakeHook = h; };
+
+/** 지금 보이는 기록을 믿어도 되는지. 동기화를 안 쓰거나 인터넷이 없으면 기다려도 안 와서 true */
+export function isFresh(): boolean {
+  if (view.status === "off" || view.status === "signedOut" || view.status === "error" || !navigator.onLine) return true;
+  wakeHook?.();
+  return fresh;
+}
+/** 서버 기록이 들어오거나 ms가 지나면 끝나요 */
+export function whenFresh(ms: number): Promise<void> {
+  if (isFresh()) return Promise.resolve();
+  return new Promise((done) => {
+    const end = () => { clearTimeout(t); waiters.delete(end); done(); };
+    const t = setTimeout(end, ms);
+    waiters.add(end);
+  });
+}
+
 // ---- Firebase 불러오기 ----
 
 type SyncModule = typeof import("./sync");

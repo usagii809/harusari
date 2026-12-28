@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catMemos, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, bedAhead, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
+import { catMemos, freePart, memoKey, dayTimeline, fillGaps, gapsIn, goalProgress, place, ratingTotals, replaceDay, roomAt, bedAhead, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
 import { selOf } from "./logOpen";
 import { hmEnd, lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
@@ -17,6 +17,23 @@ describe("시간", () => {
   });
   it("주는 월요일부터 (12/20은 일요일)", () => {
     expect(startOfWeek(at(11))).toBe(new Date(2026, 11, 14).getTime());
+  });
+});
+
+describe("freePart: 창을 연 뒤에 들어온 기록과 안 겹치게 (v1.20.118)", () => {
+  const now = at(11, 0) + 20_000;
+  const late = [blk("c", at(10), at(10, 15)), blk("d", at(10, 15), at(10, 30))];
+  it("안 겹치면 그대로, 겹치면 남는 가장 긴 자리, 없으면 null", () => {
+    expect(freePart([blk("b", at(9), at(10))], at(10), at(11), now)).toEqual([at(10), at(11)]);
+    expect(freePart(late, at(10), at(11), now)).toEqual([at(10, 30), at(11)]);
+    expect(freePart(late, at(10), at(12), now)).toEqual([at(10, 30), at(12)]);
+    expect(freePart(late, at(10), at(10, 25), now)).toBeNull();
+  });
+  it("지금 하는 일 안에서 시작해 지금을 넘기는 건 바꾸기라 괜찮고, 지난 부분만 고른 건 겹친 거예요", () => {
+    const run = [blk("r", at(9), null)];
+    expect(freePart(run, at(10), at(11, 30), now)).toEqual([at(10), at(11, 30)]);
+    expect(freePart(run, at(10), at(11), now)).toBeNull();
+    expect(freePart([blk("r", at(10, 30), null)], at(10), at(11), now)).toEqual([at(10), at(10, 30)]);
   });
 });
 

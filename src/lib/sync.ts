@@ -20,7 +20,9 @@ import {
 } from "firebase/auth";
 import {
   collection,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDocFromServer,
   getDocsFromServer,
   initializeFirestore,
@@ -41,7 +43,7 @@ import { fixRunning } from "./blocks";
 import { firebaseConfig } from "./firebaseConfig";
 import { applyRemote, getData, update } from "./store";
 import { applyRemoteProfile, CHANNELS, chunk, maxStamp, needsCatsUpload, profileOf, type Channel } from "./syncCore";
-import { EMPTY_META, getMeta, nextSeq, onDirty, publish, setMeta, type SyncMeta } from "./syncState";
+import { EMPTY_META, getMeta, nextSeq, onDirty, onWake, publish, setFresh, setMeta, type SyncMeta } from "./syncState";
 
 /** 다시 받을 때 cursor보다 조금 앞에서부터 받아요 (시각이 살짝 어긋나도 놓치지 않게) */
 const MARGIN = 5 * 60_000;
@@ -56,6 +58,11 @@ let serverOk = false;
 let broken = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
 const RETRY = 5 * 60_000;
+/** 이만큼 안 보고 있었으면 (숨은 탭 · 노트북 잠자기) 연결이 끊겨 있을 수 있어서 다시 걸어요 (v1.20.118) */
+const AWAY = 60_000;
+/** 마지막으로 화면을 보고 있던 시각 */
+let seen = Date.now();
+let reconnecting = false;
 /** 올리는 중인 것: id → 순번 (같은 순번을 두 번 올리지 않게) */
 const sent: Record<Channel["name"], Map<string, number>> = { blocks: new Map(), plans: new Map(), care: new Map(), lifeEntries: new Map(), lifeEras: new Map() };
 let sentProfile = 0;
@@ -81,11 +88,42 @@ export function init() {
   });
   window.addEventListener("offline", refresh);
   // 다시 볼 때: 끊긴 받기 잇기 · 못 올린 것 다시 올리기
+  // 화면을 끌 때: 막 적은 걸 바로 올려요 (아이폰은 앱을 닫으면 곧 멈춰서, 0.4초 뒤로 미루면 다음에 열 때까지 못 올라갈 수 있어요, v1.20.118)
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || !uid) return;
+    if (document.visibilityState !== "visible") { seen = Date.now(); clearTimeout(timer); flush(); return; }
+    if (!uid) return;
     if (broken) relisten();
-    else if (getMeta().uid === uid) schedule(0);
+    else if (getMeta().uid === uid) { wake(); schedule(0); }
   });
+  // 창을 띄워둔 채 노트북이 잠들면 visibilitychange가 안 와요. 20초마다 보다가 시간이 건너뛰었으면 깬 거예요
+  seen = Date.now();
+  setInterval(wake, 20_000);
+  onWake(wake);
+}
+
+/**
+ * 한동안 안 보다가 다시 보면 연결을 새로 걸어서, 그 사이 다른 기기에서 적은 걸 바로 받아요 (v1.20.118, 12/28 탱이).
+ * 쉬던 탭 · 자던 노트북의 연결은 끊긴 줄 모르고 한참 기다리기도 해요. 예전엔 다시 볼 때 올리기만 하고 받기는 저절로 이어지길 기다렸어요
+ */
+function wake() {
+  if (document.visibilityState !== "visible") return;
+  const away = Date.now() - seen;
+  seen = Date.now();
+  if (away > AWAY) void reconnect();
+}
+async function reconnect() {
+  if (!db || !uid || broken || reconnecting || getMeta().uid !== uid || !navigator.onLine) return;
+  reconnecting = true;
+  setFresh(false);
+  try {
+    await disableNetwork(db);
+  } catch { /* 끊기를 못 했으면 있던 연결 그대로 */ }
+  try {
+    await enableNetwork(db);
+  } catch { /* Firestore가 저절로 다시 이어요 */ }
+  reconnecting = false;
+  // 탭이 둘이면 받기는 한쪽만 해서 이쪽엔 "다 받았어요"가 다시 안 올 수 있어요
+  setTimeout(() => { if (serverOk) setFresh(true); }, 10_000);
 }
 
 const colOf = (u: string, c: Channel) => collection(db!, "users", u, c.name);
@@ -179,6 +217,7 @@ function listen(u: string) {
           // 화면에 보이는 "맞춰졌어요"는 기록 기준이에요
           if (c.name === "blocks") {
             serverOk = fresh;
+            setFresh(fresh);
             if (fresh) publish({ lastSync: Date.now(), error: undefined });
             refresh();
           }
@@ -277,6 +316,7 @@ function stop(signedOut = true) {
   broken = false;
   uid = null;
   serverOk = false;
+  setFresh(false);
   for (const c of CHANNELS) sent[c.name].clear();
   sentProfile = 0;
   if (signedOut) publish({ status: "signedOut", email: undefined, error: undefined });

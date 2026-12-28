@@ -18,6 +18,8 @@ const fake = vi.hoisted(() => {
     listeners: new Set<unknown>(),
     clock: 1000,
     failWrites: false,
+    asleep: false, // 연결이 끊긴 줄 모르는 상태 (쉬던 탭 · 자던 노트북): 서버가 바뀌어도 안 와요
+    networks: [] as string[],
     onAuth: (_: unknown) => { /* 준비 전 */ }
   };
 });
@@ -31,6 +33,7 @@ const snapOf = (path: string) => {
 const listeners = () => [...fake.listeners] as Listener[];
 
 function tell(l: Listener) {
+  if (fake.asleep) return;
   if (l.col.endsWith("/profile")) { l.next(snapOf(l.col) as unknown as Snap); return; }
   const docs = [...fake.server.keys()].filter((p) => colOf(p) === l.col && (fake.server.get(p)!.u as { ms: number }).ms > l.since);
   const changed = docs.filter((p) => l.known.get(p) !== (fake.server.get(p)!.u as { ms: number }).ms);
@@ -53,6 +56,8 @@ vi.mock("firebase/auth", () => ({
 }));
 vi.mock("firebase/firestore", () => ({
   Timestamp: fake.Timestamp,
+  disableNetwork: async () => { fake.networks.push("off"); },
+  enableNetwork: async () => { fake.networks.push("on"); fake.asleep = false; for (const l of listeners()) tell(l); },
   initializeFirestore: () => ({}), persistentLocalCache: () => ({}), persistentMultipleTabManager: () => ({}),
   collection: (_: unknown, ...p: string[]) => p.join("/"),
   doc: (a: unknown, ...p: string[]) => (typeof a === "string" ? [a, ...p] : p).join("/"),
@@ -112,6 +117,8 @@ beforeEach(() => {
   fake.listeners.clear(); // 앞 시험의 앱이 새 disk에 쓰지 않게
   fake.clock = 1000;
   fake.failWrites = false;
+  fake.asleep = false;
+  fake.networks = [];
   disk = new Map();
   win = new EventTarget();
   vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) });
@@ -200,6 +207,58 @@ describe("동기화", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await settle();
     expect(local()).toEqual([["a", ""], ["z", "노트북"]]);
+  });
+
+  // ---- 늦게 들어오는 기록 (v1.20.118) ----
+  const show = (v: "visible" | "hidden") => { (document as unknown as { visibilityState: string }).visibilityState = v; document.dispatchEvent(new Event("visibilitychange")); };
+
+  it("한참 안 보던 탭을 다시 보면 연결을 새로 걸어서 밀린 기록을 바로 받아요", async () => {
+    await open();
+    show("hidden");
+    fake.asleep = true;
+    put(`${U}/blocks/z`, bdoc(9, 10, "폰"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(local()).toEqual([]);
+    show("visible");
+    expect(state.isFresh()).toBe(false);
+    const got = state.whenFresh(2000).then(() => local());
+    await settle();
+    expect(await got).toEqual([["z", "폰"]]);
+    expect(fake.networks).toEqual(["off", "on"]);
+    expect(state.isFresh()).toBe(true);
+  });
+
+  it("창을 띄워둔 채 노트북이 자다 깨도 알아채요. 잠깐 다른 탭에 갔다 온 건 그대로", async () => {
+    await open();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(30_000);
+    show("visible");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(fake.networks).toEqual([]);
+    vi.setSystemTime(Date.now() + 3_600_000); // 자는 동안 타이머는 안 돌고 시각만 가요
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fake.networks).toEqual(["off", "on"]);
+  });
+
+  it("서버에서 안 오면 정한 시간까지만 기다리고, 인터넷이 없으면 안 기다려요", async () => {
+    await open();
+    state.setFresh(false);
+    let done = false;
+    void state.whenFresh(2000).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toBe(true);
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(state.isFresh()).toBe(true);
+  });
+
+  it("적자마자 화면을 꺼도 바로 올려요", async () => {
+    await open();
+    store.setBlocks(() => [blk("a", 1, 2, "막 적음")]);
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.server.get(`${U}/blocks/a`)).toMatchObject({ memo: "막 적음" });
   });
 
   // ---- 인생 (v0.16.99) ----

@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
-import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
+import { catMemos, clip, endOf, freePart, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, MIN, NEXT, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, hmEnd, startOfDay } from "../lib/time";
 import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
 import { canDrag, cutAtSpots, cutForPlan, dragEdge, dragRoom, keyOf, planSpots, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
+import { isFresh, whenFresh } from "../lib/syncState";
 import type { Block } from "../lib/types";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
 import { Card, Sheet, tint } from "../ui/parts";
@@ -41,6 +42,11 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 // - 분류 있는 일정은 시작하면 하던 일을 끊으니까, 기록 칸도 그 시작에서 끝나 보이고 못 넘어요 (v1.20.117, 탱이 "식사 일정이었다면?").
 //   분류 없는 일정은 기록과 겹쳐도 돼서, 겹치면 기록 위 오른쪽에 작은 점선 칸으로 보여요
 
+// - 창을 연 뒤에 다른 기기 기록이 들어와 고른 칸과 겹치면 (v1.20.118, 탱이 "기존 기록이 덮혀"): 저절로 골라둔 칸이면 다시 고르고,
+//   직접 고친 칸이면 안 겹치는 데까지 줄여요. 분류 · 비고는 그대로. 남는 자리가 없으면 저장을 막아요
+//   알림에서 왔을 땐 서버 기록을 잠깐 (WAIT) 기다렸다가 골라요
+
+const WAIT = 2_000;
 const MORE = 3 * HOUR; // "더 보기" 한 번에 늘어나는 길이
 const EDGE = 14; // 손잡이를 잡았다고 볼 거리 (px)
 
@@ -63,9 +69,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   // 끝 예정이 막 지난 일은 저절로 정리되기(20초마다) 전에도 끝난 걸로 봐요. 안 그러면 그 끝부터 새로 고를 수 없어요 (v0.12.78)
   const spots = useMemo(() => planSpots(plans, now), [plans, now]);
   const blocks = useMemo(() => cutAtSpots(startDue(stored, now), spots), [stored, now, spots]);
-  const [first] = useState(() => opening(target, blocks, plans, Date.now()));
+  const [openedAt] = useState(() => Date.now());
+  const [first] = useState(() => opening(target, blocks, plans, openedAt));
+  /** 알림에서 왔는데 서버 기록을 아직 다 못 받았어요: 받고 나서 빈 칸을 골라요 */
+  const [waiting, setWaiting] = useState(() => target.kind === "new" && !target.next && target.day === undefined && !isFresh());
   const [day, setDay] = useState(first.day);
-  const [sel, setSel] = useState<Sel | null>(first.sel);
+  const [sel, setSel] = useState<Sel | null>(waiting ? null : first.sel);
   const [win, setWin] = useState<[number, number]>(() => {
     const t = Date.now();
     const o = target.kind === "plan" ? plansOn(plans, keyOf(t)).timed.find((x) => x.plan.id === target.id) : undefined;
@@ -215,6 +224,55 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const rows = Math.round((win[1] - win[0]) / STEP);
   const height = rows * RH;
   const yOf = (t: number) => yIn(win, t);
+
+  // ---- 창을 연 뒤에 들어온 기록 (v1.20.118) ----
+  /** 저절로 골라둔 칸. 시각을 하나도 안 바꿨으면 새로 온 기록에 맞춰 다시 골라요 */
+  const auto = useRef(waiting ? null : first.sel);
+  const known = useRef(stored);
+  /** 고른 칸이 넘보면 안 되는 기록 (고치는 기록 자신은 빼고) */
+  const rivals = (bs: Block[], s: Sel) => bs.filter((b) => b.id !== s.editId && b.id !== s.overId);
+  const clear = (bs: Block[], s: Sel) => {
+    const f = s.end === null ? null : freePart(rivals(bs, s), s.start, s.end, now);
+    return s.end === null || (!!f && f[0] === s.start && f[1] === s.end);
+  };
+  /** 새로 적는 칸이 이미 적은 기록과 겹쳐 있어요 (줄일 자리도 없을 때). 저장을 막아요 */
+  const taken = !!sel && !sel.editId && !sel.overId && !clear(blocks, sel);
+
+  useEffect(() => {
+    if (!waiting) return;
+    let on = true;
+    void whenFresh(WAIT).then(() => { if (on) setWaiting(false); });
+    return () => { on = false; };
+  }, [waiting]);
+  const wasWaiting = useRef(waiting);
+  useEffect(() => {
+    if (waiting) return;
+    const before = known.current;
+    known.current = stored;
+    const again = () => {
+      const r = opening(target, blocks, plans, openedAt);
+      auto.current = r.sel;
+      if (r.day !== day) { setDay(r.day); setWin(initialWin(r.day, r.sel, openedAt)); }
+      return r.sel;
+    };
+    if (wasWaiting.current) {
+      wasWaiting.current = false;
+      // 기다리는 동안 직접 고른 게 있으면 그대로
+      if (!sel && !adding && !pickedId && day === first.day) setSel(again());
+      return;
+    }
+    if (before === stored || !sel || sel.end === null || clear(blocks, sel) || !clear(before, sel)) return;
+    const a = auto.current;
+    if (target.kind === "new" && a && !sel.editId && sel.start === a.start && sel.end === a.end) {
+      const next = again();
+      const draft = sel.cat !== a.cat || !!sel.memo || !!sel.rating;
+      if (next) setSel({ ...next, cat: sel.cat, sub: sel.sub, memo: sel.memo, rating: sel.rating });
+      else if (!draft) setSel(null);
+      return; // 적던 게 있는데 자리가 없으면 그대로 두고 저장만 막아요 (taken)
+    }
+    const f = freePart(rivals(blocks, sel), sel.start, sel.end, now);
+    if (f) setSel({ ...sel, start: f[0], end: f[1] });
+  }, [stored, waiting]);
 
   const changeDay = (d: number) => {
     setDay(d);
@@ -379,7 +437,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     }
     if (sel && t >= sel.start && t < selEnd) return;
     const pick = (s: Sel) => {
-      setSel(s);
+      setSel(taken ? { ...s, ...d.keep } : s); // 자리를 뺏긴 칸을 옮기는 거면 적던 건 그대로
       setWheel(null);
       setAdding(false);
     };
@@ -489,7 +547,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   /** 시작한 일이면 진행 중이어도 평가할 수 있어요 (v0.12). 아직 안 온 시간이면 안 물어요 */
   const showRating = !!sel && !(isToday && sel.start >= planFrom);
   const save = () => {
-    if (!sel?.cat) return;
+    if (!sel?.cat || taken) return;
     const name = label(sel.cat, sel.sub);
     const memo = sel.memo.trim();
     const rating = showRating ? sel.rating : undefined;
@@ -588,7 +646,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
           </button>
           <button
             onClick={picked ? savePlan : save}
-            disabled={!picked && !sel?.cat}
+            disabled={!picked && (!sel?.cat || taken)}
             className="ml-1 h-9 rounded-full bg-peach px-3.5 text-[14px] font-bold text-peachInk disabled:opacity-40"
           >
             저장
@@ -639,9 +697,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             {sel && (
               <div
                 className="pointer-events-none absolute -inset-x-0.5 rounded-[10px] border-[2.5px] border-lavStrong px-3 pt-0.5 text-[13px] font-bold"
-                style={{ top: yOf(sel.start), height: Math.max(RH, yOf(selEnd) - yOf(sel.start)), background: sel.cat ? tint(cat(sel.cat).color) : "#F3F0FA" }}
+                style={{ top: yOf(sel.start), height: Math.max(RH, yOf(selEnd) - yOf(sel.start)), background: taken ? "transparent" : sel.cat ? tint(cat(sel.cat).color) : "#F3F0FA" }}
               >
-                {yOf(selEnd) - yOf(sel.start) >= 20 && (sel.cat ? label(sel.cat, sel.sub) : "")}
+                {!taken && yOf(selEnd) - yOf(sel.start) >= 20 && (sel.cat ? label(sel.cat, sel.sub) : "")}
                 <Handles off={handleOff} />
               </div>
             )}
@@ -758,8 +816,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             </div>}
           </div>
 
-          <button onClick={save} disabled={!sel.cat} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
-            {!sel.cat ? "분류를 골라주세요" : "저장하기"}
+          <button onClick={save} disabled={!sel.cat || taken} className="h-[50px] rounded-[14px] bg-peach text-base font-bold text-peachInk disabled:opacity-50">
+            {taken ? "이미 기록이 있는 시간이에요" : !sel.cat ? "분류를 골라주세요" : "저장하기"}
           </button>
           {sel.editId && <button onClick={remove} className="-mt-1 min-h-10 text-sm text-sub">이 기록 지우기</button>}
         </Card>
@@ -771,7 +829,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             </>
           ) : (
             <>
-              <div className="text-base font-bold text-ink">시간을 골라주세요</div>
+              <div className="text-base font-bold text-ink">{waiting ? "기록을 불러오는 중이에요" : "시간을 골라주세요"}</div>
             </>
           )}
         </Card>
