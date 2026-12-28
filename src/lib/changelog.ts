@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.20.117",
+    date: "12/28",
+    time: "10:35",
+    title: "기록에 가려지던 일정",
+    items: [
+      { tag: "변경", text: "식사처럼 분류 있는 일정이 있으면 기록 칸이 그 시작에서 끝나요" },
+      { tag: "변경", text: "분류 없는 일정이 기록과 겹치면 기록 위에 작은 칸으로 보여요" },
+      { tag: "수정", text: "손잡이를 오른쪽으로 옮겨서 옆 칸 제목을 가리지 않아요" }
+    ]
+  },
+  {
     version: "v1.20.116",
     date: "12/28",
     time: "00:42",

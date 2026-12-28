@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { settle, isLegacyEnd } from "./auto";
-import { startedAfterEdit } from "./plans";
+import { cutAtSpots, planSpots, startedAfterEdit } from "./plans";
 import type { AppData, Block, Plan } from "./types";
 
 const at = (h: number, m = 0, d = 21) => new Date(2026, 11, d, h, m).getTime();
@@ -155,5 +155,26 @@ describe("이미 시작한 일정을 같은 날 뒤로 미루면 (v0.12.91)", ()
     const k = ["2026-12-21"];
     expect(startedAfterEdit(plan("p", "14:00", 60), k, at(15))).toEqual(k);
     expect(startedAfterEdit(plan("p", "17:00", 60, { repeat: "weekly" }), k, at(15))).toEqual(k);
+  });
+});
+
+describe("기록 창에서 분류 있는 일정 앞까지만 (v1.20.117)", () => {
+  const meal = plan("m", "11:45", 60, { cat: "meal", title: "식사" });
+  const now = at(10, 30);
+  it("보이는 끝이 실제로 끝나는 시각과 같아요 (지금 하는 일 · 미리 적은 기록)", () => {
+    for (const w of [blk("w", at(10, 15), null, "work", { until: at(12, 30) }), blk("w", at(11), at(12, 30))]) {
+      const seen = cutAtSpots([w], planSpots([meal], now))[0];
+      expect(seen.end ?? seen.until).toBe(at(11, 45));
+      const real = settle(data([w], [meal]), at(11, 46), opts).blocks;
+      expect(real.map((b) => [b.cat, b.end ?? b.until])).toEqual([["work", at(11, 45)], ["meal", at(12, 45)]]);
+    }
+  });
+  it("분류 없는 일정 · 이미 시작한 일정은 안 막아요", () => {
+    expect(planSpots([{ ...meal, cat: undefined }], now)).toEqual([]);
+    expect(planSpots([meal], at(12))).toEqual([]);
+  });
+  it("일정 안에서 시작한 기록 · 끝 예정 없는 일은 그대로", () => {
+    const bs = [blk("a", at(10, 15), null), blk("b", at(12), at(13))];
+    expect(cutAtSpots(bs, planSpots([meal], now))).toEqual(bs);
   });
 });

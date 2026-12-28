@@ -3,14 +3,15 @@ import { RATINGS, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { catMemos, clip, endOf, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, MIN, NEXT, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, hmEnd, startOfDay } from "../lib/time";
 import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
-import { canDrag, cutForPlan, dragEdge, dragRoom, keyOf, plansOn, retime } from "../lib/plans";
+import { canDrag, cutAtSpots, cutForPlan, dragEdge, dragRoom, keyOf, planSpots, plansOn, retime } from "../lib/plans";
 import { setBlocks, setPlans, update, useData, useNow } from "../lib/store";
+import type { Block } from "../lib/types";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
 import { Card, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { useReveal } from "../ui/useReveal";
 import { Wheel } from "../ui/Wheel";
-import LogTimeline, { RH, yIn } from "./LogTimeline";
+import LogTimeline, { PlanChips, RH, yIn } from "./LogTimeline";
 import PlanSheet, { type PlanTarget } from "./PlanSheet";
 
 // 빠른 입력 (v0.6.0, 시안 "A+B안")
@@ -37,16 +38,18 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 //   지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고, 그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 // - 끝은 24:00을 넘어 다음 날 낮 12시까지 (v1.20, 탱이: 야간 작업). 시작은 늘 보고 있는 날 안이에요. 끝이 24:00에 닿으면
 //   타임라인이 다음 날로 한 시간씩 저절로 늘어나요. 다음 날에 시작한 기록은 보이기만 하고, 고치기는 그날 화면에서
+// - 분류 있는 일정은 시작하면 하던 일을 끊으니까, 기록 칸도 그 시작에서 끝나 보이고 못 넘어요 (v1.20.117, 탱이 "식사 일정이었다면?").
+//   분류 없는 일정은 기록과 겹쳐도 돼서, 겹치면 기록 위 오른쪽에 작은 점선 칸으로 보여요
 
 const MORE = 3 * HOUR; // "더 보기" 한 번에 늘어나는 길이
 const EDGE = 14; // 손잡이를 잡았다고 볼 거리 (px)
 
-/** 칸 위아래 손잡이: 잡는 곳은 보이는 것보다 넓게 (위아래 8px · 좌우 10px), 여기만 touch-none */
+/** 칸 위아래 손잡이 (오른쪽, v1.20.117. 가운데 있으면 옆 칸 제목을 가려요): 잡는 곳은 보이는 것보다 넓게 (위아래 8px · 좌우 10px), 여기만 touch-none */
 function Handles({ off, prefix = "" }: { off: number; prefix?: string }) {
   return (
     <>
       {(["start", "end"] as const).map((k) => (
-        <div key={k} data-h={prefix + k} className="pointer-events-auto absolute left-1/2 -ml-8 flex h-8 w-16 touch-none items-center justify-center" style={{ [k === "start" ? "top" : "bottom"]: -off - 8 }}>
+        <div key={k} data-h={prefix + k} className="pointer-events-auto absolute right-0 flex h-8 w-16 touch-none items-center justify-center" style={{ [k === "start" ? "top" : "bottom"]: -off - 8 }}>
           <div className="flex h-4 w-11 items-center justify-center rounded-lg bg-lavStrong"><span className="h-0.5 w-[18px] rounded-sm bg-white" /></div>
         </div>
       ))}
@@ -58,7 +61,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const { blocks: stored, plans, cats: catList0, hiddenMemos } = useData();
   const now = useNow(30_000);
   // 끝 예정이 막 지난 일은 저절로 정리되기(20초마다) 전에도 끝난 걸로 봐요. 안 그러면 그 끝부터 새로 고를 수 없어요 (v0.12.78)
-  const blocks = useMemo(() => startDue(stored, now), [stored, now]);
+  const spots = useMemo(() => planSpots(plans, now), [plans, now]);
+  const blocks = useMemo(() => cutAtSpots(startDue(stored, now), spots), [stored, now, spots]);
   const [first] = useState(() => opening(target, blocks, plans, Date.now()));
   const [day, setDay] = useState(first.day);
   const [sel, setSel] = useState<Sel | null>(first.sel);
@@ -150,7 +154,18 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const pv = picked ? preview ?? { start: picked.start, end: picked.end } : null;
 
   // 고른 칸이 넘으면 안 되는 기록들 (고치는 기록 · 날을 넘는 기록 자신은 빼요)
-  const walls = useMemo(() => others.filter((b) => b.id !== sel?.overId), [others, sel?.overId]);
+  // 분류 있는 일정도 기록처럼 막아요. 고른 칸이 그 일정 안에서 시작하면(미리 적은 기록) 일정 시작보다 앞으로만 못 가게
+  const selStart = sel?.start;
+  const walls = useMemo(
+    () => [
+      ...others.filter((b) => b.id !== sel?.overId),
+      ...spots.map(([s, e], i): Block => {
+        const inside = selStart !== undefined && s <= selStart && selStart < e;
+        return { id: `plan-${i}`, start: inside ? s - 1 : s, end: inside ? s : e, cat: "", memo: "" };
+      })
+    ],
+    [others, sel?.overId, spots, selStart]
+  );
   // 고치는 기록은 빼고 봐요 (지금 하는 일을 고칠 때는 그 칸이 늘릴 수 있는 칸이라서, v0.9.47)
   const cur = running(walls);
   /**
@@ -212,7 +227,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // ---- 타임라인 끌기 ----
   const track = useRef<HTMLDivElement>(null);
-  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; anchor: number; r: number; moved: boolean; made?: boolean; keep: Omit<Sel, "start" | "end"> };
+  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; plan?: string; anchor: number; r: number; moved: boolean; made?: boolean; keep: Omit<Sel, "start" | "end"> };
   const drag = useRef<Drag | null>(null);
   const rowAt = (clientY: number) => {
     const r = track.current!.getBoundingClientRect();
@@ -261,7 +276,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     }
     // 새로 끌면 고른 분류는 그대로 둬요 (분류 먼저 누르고 시간을 고쳐도 되게). 고치던 기록이면 새로
     const keep = sel && !sel.editId ? { cat: sel.cat, sub: sel.sub, memo: sel.memo, rating: sel.rating } : { cat: "", sub: "", memo: "" };
-    drag.current = { mode: "new", anchor: Math.floor(r), r, moved: false, keep };
+    const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-plan]")?.dataset.plan;
+    drag.current = { mode: "new", plan: chip, anchor: Math.floor(r), r, moved: false, keep };
   };
 
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -350,6 +366,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     }
     // 한 번 누르기: 칸이면 그 기록 고치기, 빈 시간이면 통째로 고르기, 지금 뒤면 그 기록 · 일정 보기, 비어 있으면 한 시간 고르기
     const t = tAt(Math.floor(d.r)) + 1;
+    // 기록 위에 뜬 일정 칸
+    const chip = d.plan && chips.find((x) => x.plan.id === d.plan);
+    if (chip) return tapPlan(chip);
     if (picked && pv) {
       const at = tAt(d.r);
       if (pv.start <= at && at < pv.end) return tapPlan(picked);
@@ -373,7 +392,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     // 지금 선 바로 아래를 누르면 지금부터 한 시간 (v0.12.78). 일정이 있는 자리면 아래에서 일정을 열어요
     const near = isToday && exact > now && !futurePlans.some((x) => x.start <= exact && exact < x.end) ? nearNow(blocks, exact, now) : null;
     if (near !== null) {
-      const next = blocks.reduce((m, b) => (b.start > near && b.start < m ? b.start : m), de);
+      const next = walls.reduce((m, b) => (b.start > near && b.start < m ? b.start : m), de);
       if (next > near) return pick(blank(near, Math.min(next, near + HOUR)));
     }
     if (isToday && t >= planFrom) {
@@ -529,6 +548,15 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   const planSpread = Math.max(0, (22 - planH) / 2);
   const planOff = planH < 34 ? 17 : 9;
 
+  /** 기록 · 고른 칸과 겹친 분류 없는 일정 (오늘 것만) */
+  const chips = futurePlans.filter((o) => {
+    if (o === picked || o.plan.cat) return false;
+    const from = Math.max(o.start, planFrom);
+    return (!!sel && sel.start < o.end && selEnd > from) || shown.some((b) => b.start < o.end && Math.max(endOf(b, now), b.until ?? 0) > from);
+  });
+  /** 고른 칸 끝이 지금 선 바로 위아래면 손잡이가 "지금" 글자를 가려요 */
+  const nearLine = [sel?.start, sel && selEnd, pv?.start, pv?.end].some((t) => typeof t === "number" && Math.abs(yOf(t) - yOf(now)) < 30);
+
   const hours: number[] = [];
   for (let t = ceilHour(win[0]); t <= win[1]; t += HOUR) hours.push(t);
 
@@ -607,7 +635,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             role="group"
             aria-label={adding ? "타임라인. 끌어서 시간을 골라요" : "타임라인. 칸을 눌러 고르거나 고쳐요"}
           >
-            <LogTimeline win={win} ds={ds} de={de} now={now} isToday={isToday} planFrom={planFrom} plans={[...futurePlans.filter((o) => o !== picked), ...nextPlans]} gaps={gaps} blocks={shown} />
+            <LogTimeline win={win} ds={ds} de={de} now={now} isToday={isToday} planFrom={planFrom} plans={[...futurePlans.filter((o) => o !== picked && !chips.includes(o)), ...nextPlans]} gaps={gaps} blocks={shown} hideNow={nearLine} />
             {sel && (
               <div
                 className="pointer-events-none absolute -inset-x-0.5 rounded-[10px] border-[2.5px] border-lavStrong px-3 pt-0.5 text-[13px] font-bold"
@@ -617,6 +645,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 <Handles off={handleOff} />
               </div>
             )}
+            <PlanChips win={win} planFrom={planFrom} plans={chips} />
             {picked && pv && (
               <div
                 className="pointer-events-none absolute -inset-x-0.5 flex items-baseline gap-1.5 overflow-visible rounded-[10px] border-[2.5px] border-lavStrong px-2 text-[13px]"

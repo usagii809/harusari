@@ -11,7 +11,7 @@ export const RH = 6; // 5분 한 줄 높이 (px). 10분에 12px로 예전과 같
 export const yIn = (win: [number, number], t: number) => ((Math.max(win[0], Math.min(win[1], t)) - win[0]) / STEP) * RH;
 
 /** 빠른 입력 타임라인의 그림: 눈금 · 지금 뒤 바탕 · 일정 · 빈 시간 · 기록 · 지금 선. 누르기 · 끌기는 LogSheet가 해요 */
-export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans, gaps, blocks }: {
+export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans, gaps, blocks, hideNow }: {
   win: [number, number];
   ds: number;
   de: number;
@@ -21,6 +21,8 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
   plans: Occ[];
   gaps: [number, number][];
   blocks: Block[];
+  /** 고른 칸의 손잡이가 "지금" 글자 자리에 있으면 글자는 빼요 (선은 그대로) */
+  hideNow: boolean;
 }) {
   const yOf = (t: number) => yIn(win, t);
   const rows = Math.round((win[1] - win[0]) / STEP);
@@ -55,7 +57,7 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
                 <span className="min-w-0 truncate font-bold">{o.plan.title}</span>
                 <span className="truncate text-xs text-[#4A4740]">{c ? cat(c).name : ""}</span>
                 {/* 보이는 범위에서 잘리면 끝 시각을 적어요 (v0.12.80, 15시까지인데 13시에 끝나 보이던 것) */}
-                {o.end > win[1] && <span className="ml-auto shrink-0 text-xs text-[#4A4740]">~{hm(o.end, ds)}</span>}
+                {o.end > win[1] && <span className="ml-auto mr-[52px] shrink-0 text-xs text-[#4A4740]">~{hm(o.end, ds)}</span>}
               </>
             )}
           </div>
@@ -100,9 +102,30 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
       {isToday && now >= win[0] && now <= win[1] && (
         <>
           <div className="pointer-events-none absolute -left-1.5 right-0 border-t-2 border-accent" style={{ top: yOf(now) }} />
-          <div className="pointer-events-none absolute right-0 bg-white px-1 text-[11px] font-bold text-accent" style={{ top: yOf(now) - 15 }}>지금 {hm(now)}</div>
+          {!hideNow && <div className="pointer-events-none absolute right-0 bg-white px-1 text-[11px] font-bold text-accent" style={{ top: yOf(now) - 15 }}>지금 {hm(now)}</div>}
         </>
       )}
+    </>
+  );
+}
+
+/** 기록과 겹친 분류 없는 일정: 기록 위 오른쪽에 작은 점선 칸 (v1.20.117). 오른쪽 끝은 손잡이 자리라 비워요 */
+export function PlanChips({ win, planFrom, plans }: { win: [number, number]; planFrom: number; plans: Occ[] }) {
+  return (
+    <>
+      {plans.filter((o) => o.end > win[0] && o.start < win[1]).map((o) => {
+        const top = yIn(win, Math.max(o.start, planFrom));
+        return (
+          <div
+            key={o.plan.id + o.start}
+            data-plan={o.plan.id}
+            className="absolute left-[22%] right-[60px] flex items-center overflow-hidden rounded-lg border-[1.5px] border-dashed border-lavStrong bg-white/90 px-2 text-xs font-bold"
+            style={{ top: top + 1, height: Math.max(18, yIn(win, o.end) - top - 2) }}
+          >
+            <span className="min-w-0 truncate">{o.plan.title}</span>
+          </div>
+        );
+      })}
     </>
   );
 }

@@ -1,7 +1,7 @@
 // 일정 계산: 날짜 문자열 · 반복 펼치기 · 그날 일정 · 다가오는 일정
 // 날짜는 "YYYY-MM-DD"(기기 현지 날짜), 시각은 "HH:MM"으로 저장해요. types.ts의 Plan 설명 참고.
 import { close } from "./blocks";
-import { startOfDay, STEP } from "./time";
+import { ceilStep, floorStep, startOfDay, STEP } from "./time";
 import type { Block, Plan, Repeat } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -186,6 +186,32 @@ export function cutForPlan(blocks: Block[], start: number, was: number, now: num
       return b.until !== undefined && b.until > start ? { ...b, until: start } : b;
     }
     return b.end > start && b.end <= was ? { ...b, end: start } : b;
+  });
+}
+
+/**
+ * 아직 시작 안 한 분류 있는 일정들의 자리 [시작, 끝] (5분에 맞춰서, 오늘 · 내일). v1.20.117
+ * 시작하면 하던 일이 끊기고 저절로 기록되니까(auto.ts applyOcc), 기록 창에서도 기록처럼 못 넘게 해요
+ */
+export function planSpots(plans: Plan[], now: number): [number, number][] {
+  const today = keyOf(now);
+  return [today, addKey(today, 1)]
+    .flatMap((k) => plansOn(plans, k).timed)
+    .filter((o) => o.plan.cat && !o.plan.slot && o.start > now && !o.plan.started?.includes(o.startKey))
+    .map((o): [number, number] => [floorStep(o.start), ceilStep(o.end)]);
+}
+
+/**
+ * 그 일정들 앞에서 시작해 일정 시작을 넘는 기록을 일정 시작까지만 (v1.20.117, 보여주기용. 그때가 되면 정말 거기서 끝나요).
+ * 일정 안에서 시작하는 미리 적은 기록은 그대로 (기록이 이겨요). 끝 예정 없는 지금 하는 일도 그대로
+ */
+export function cutAtSpots(blocks: Block[], spots: [number, number][]): Block[] {
+  if (!spots.length) return blocks;
+  return blocks.map((b) => {
+    const end = b.end ?? b.until;
+    if (end === undefined) return b;
+    const t = spots.reduce((m, [s]) => (s > b.start && s < m ? s : m), end);
+    return t === end ? b : b.end === null ? { ...b, until: t } : { ...b, end: t };
   });
 }
 
