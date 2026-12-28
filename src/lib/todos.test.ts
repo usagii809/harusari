@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { switchTo } from "./blocks";
-import { dayNo, doingOf, finishTodo, listsOf, placeOf, putTodo, readTodo, reopenTodo, sameTodo, startTodo, todoToDoc, toToday } from "./todos";
+import { place, switchTo } from "./blocks";
+import { dayNo, doingMs, doingOf, finishTodo, listsOf, placeOf, putTodo, readTodo, reopenTodo, sameTodo, startTodo, todoToDoc, toToday } from "./todos";
 import type { AppData, Block, Todo } from "./types";
 
 const at = (h: number, m = 0, d = 28) => new Date(2026, 11, d, h, m).getTime();
@@ -51,6 +51,19 @@ describe("시작 · 완료", () => {
     expect(run(d)!.until).toBeUndefined();
     expect(d.todos![0].today).toBe(true);
     expect(doingOf(d.todos!, d.blocks)?.id).toBe("a");
+  });
+  it("가운데에 다른 기록을 넣으면 그 시간만 빼고 나뉜 앞쪽까지 더해요", () => {
+    // 아침에 같은 제목으로 적은 기록은 이번에 시작한 게 아니라 안 세요
+    const d = startTodo(data([todo("a", { cat: "work" })], [blk("old", at(10), at(11), "work", { memo: "a" })]), "a", at(14));
+    const t = d.todos![0];
+    expect(doingMs(t, d.blocks, at(15, 30))).toBe(90 * 60_000);
+    const cut = place(d.blocks, [blk("r", at(14, 30), at(14, 45), "rest")], at(15, 30));
+    expect(doingMs(t, cut, at(15, 30))).toBe(75 * 60_000);
+    const twice = place(cut, [blk("s", at(15), at(15, 10), "meal")], at(15, 30));
+    expect(doingMs(t, twice, at(15, 30))).toBe(65 * 60_000);
+    // 앞부분을 덮거나 다른 일로 바꿨을 때
+    expect(doingMs(t, place(d.blocks, [blk("r", at(14), at(14, 30), "rest")], at(15, 30)), at(15, 30))).toBe(60 * 60_000);
+    expect(doingMs(t, switchTo(d.blocks, "rest", at(15)), at(15, 30))).toBe(0);
   });
   it("분류가 없으면 시작 안 해요", () => {
     const d = data([todo("a")]);

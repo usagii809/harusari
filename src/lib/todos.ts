@@ -57,6 +57,19 @@ export function isDoing(t: Todo, blocks: Block[]): boolean {
 }
 export const doingOf = (todos: Todo[], blocks: Block[]): Todo | undefined => todos.find((t) => isDoing(t, blocks));
 
+/**
+ * 지금 하는 할 일을 얼마나 했는지 (v1.23.124). 가운데에 다른 기록을 끼워 넣어 나뉜 앞쪽 칸까지 더하고, 끼운 시간은 빼요.
+ * 이번에 시작한 칸부터만 세요. 그 칸이 지워졌으면 지금 칸만
+ */
+export function doingMs(t: Todo, blocks: Block[], now: number): number {
+  const cur = running(blocks);
+  if (!cur || !isDoing(t, blocks)) return 0;
+  const from = blocks.find((b) => b.id === t.run!.id)?.start ?? cur.start;
+  return blocks
+    .filter((b) => b === cur || b.id === t.run!.id || (b.cat === cur.cat && b.memo === cur.memo && b.start >= from && b.start < cur.start))
+    .reduce((sum, b) => sum + Math.max(0, Math.min(b.end ?? now, now) - b.start), 0);
+}
+
 export const putTodo = (todos: Todo[], t: Todo): Todo[] => (todos.some((y) => y.id === t.id) ? todos.map((y) => (y.id === t.id ? t : y)) : [...todos, t]);
 
 function without(t: Todo, ...keys: ("later" | "done" | "run" | "from")[]): Todo {

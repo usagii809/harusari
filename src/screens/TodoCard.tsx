@@ -2,8 +2,7 @@ import { label } from "../lib/categories";
 import { keyOf } from "../lib/plans";
 import { todosOf, useData, useNow } from "../lib/store";
 import { durKo } from "../lib/time";
-import { running } from "../lib/blocks";
-import { dayNo, doingOf, LEVELS, listsOf } from "../lib/todos";
+import { dayNo, doingMs, doingOf, LEVELS, listsOf } from "../lib/todos";
 import type { Level } from "../lib/types";
 import { Card } from "../ui/parts";
 
@@ -38,7 +37,7 @@ export const DoneCircle = ({ title, done, onClick }: { title: string; done?: boo
 
 /**
  * 오늘 화면의 할 일 칸 (v1.22.121, 예전 목표 자리). 기록 목록 자리를 덜 뺏게 두 줄만:
- * 지금 하는 할 일, 없으면 오늘 할 일의 맨 위(중요도 순) + 오늘 몇 개 끝냈는지. 줄 모양은 할 일 화면과 같아요
+ * 제목 "오늘 할 일" + 오늘 몇 개 끝냈는지 (v1.23.124), 그 아래 지금 하는 할 일, 없으면 오늘 할 일의 맨 위(중요도 순). 줄 모양은 할 일 화면과 같아요
  */
 export function TodoCard({ onOpen, onStart, onDone }: { onOpen: () => void; onStart: (id: string) => void; onDone: (id: string) => void }) {
   const d = useData();
@@ -48,18 +47,23 @@ export function TodoCard({ onOpen, onStart, onDone }: { onOpen: () => void; onSt
   const doing = doingOf(todos, d.blocks);
   const t = doing ?? today[0];
   const total = today.length + done.length;
-  const run = doing && running(d.blocks);
   const days = t ? dayNo(t, keyOf(now)) : 1;
   const info = t ? [days > 1 ? `${days}일째` : "", t.cat ? label(t.cat, t.sub) : ""].filter(Boolean).join(" · ") : "";
   return (
-    <Card className="shrink-0 divide-y divide-[#EFECE5] px-3.5">
-      {t && (
+    <section className="flex shrink-0 flex-col">
+      <button onClick={onOpen} className="flex min-h-11 w-full items-center gap-2 text-left">
+        <h2 className="text-[17px] font-bold">오늘 할 일</h2>
+        {total > 0 && <span className="text-[13px] text-sub">{done.length} / {total}</span>}
+        <span className="ml-auto text-sm font-medium text-accent">전체 ›</span>
+      </button>
+      <Card className="px-3.5">
+      {t ? (
         <div className="flex min-h-[56px] items-center py-1.5">
           <DoneCircle title={t.title} onClick={() => onDone(t.id)} />
           <button onClick={onOpen} className="min-h-11 min-w-0 flex-1 text-left">
             <span className="block truncate text-[15px] font-medium">{t.title}</span>
-            {run
-              ? <span className="block truncate text-xs text-sub"><b className="text-accent">하는 중</b> · {durKo(Math.max(0, now - run.start))}째</span>
+            {doing
+              ? <span className="block truncate text-xs text-sub"><b className="text-accent">하는 중</b> · {durKo(doingMs(doing, d.blocks, now))}째</span>
               : info && <span className="block truncate text-xs text-sub">{info}</span>}
           </button>
           <span className="flex shrink-0 items-center gap-2.5 pl-2.5">
@@ -69,11 +73,12 @@ export function TodoCard({ onOpen, onStart, onDone }: { onOpen: () => void; onSt
             </button>
           </span>
         </div>
+      ) : (
+        <button onClick={onOpen} className="min-h-11 w-full text-left text-[13px] text-sub">
+          {total ? "오늘 할 일을 다 했어요" : later.length ? `나중에 할 일 ${later.length}` : "오늘 할 일이 없어요"}
+        </button>
       )}
-      <button onClick={onOpen} className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-[13px] text-sub">
-        <span>{total ? `오늘 할 일 ${done.length} / ${total}` : later.length ? `나중에 할 일 ${later.length}` : "오늘 할 일이 없어요"}</span>
-        <span className="font-medium text-accent">할 일 ›</span>
-      </button>
-    </Card>
+      </Card>
+    </section>
   );
 }
