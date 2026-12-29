@@ -3,13 +3,13 @@ import { RATINGS, ratingLabel, visibleCats, cat, label, subsOf } from "../lib/ca
 import { hitsOf, rowsOf, type Hit } from "../lib/diff";
 import { catMemos, clip, endOf, freePart, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
 import { HOUR, MIN, NEXT, STEP, addDays, ceilHour, ceilStep, dateShort, durKo, endOfDay, floorHour, floorStep, hm, hmEnd, startOfDay } from "../lib/time";
-import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel } from "../lib/logOpen";
+import { blank, initialWin, nextSpan, opening, planWin, selOf, type LogTarget, type Sel, unsaved } from "../lib/logOpen";
 import { canDrag, cutAtSpots, cutForPlan, dragEdge, dragRoom, keyOf, planSpots, plansOn, retime } from "../lib/plans";
 import { getData, setBlocks, setPlans, update, useData, useNow } from "../lib/store";
 import { isFresh, whenFresh } from "../lib/syncState";
 import type { Block } from "../lib/types";
 import { CatGrid, Colon, NudgeRow, SubChips, TimeButton, WheelBox } from "../ui/entry";
-import { askEdit, askRemove, askReplace } from "../ui/Confirm";
+import { ask, askEdit, askRemove, askReplace } from "../ui/Confirm";
 import { Card, Sheet, tint } from "../ui/parts";
 import { MemoBox } from "../ui/MemoBox";
 import { useReveal } from "../ui/useReveal";
@@ -40,7 +40,7 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 //   끝 10분 전에 알려드리고, 그 시각이 되면 저절로 끝나요. 예전(v0.9.41)엔 "독서 끝" 일정을 따로 만들었어요.
 //   지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고, 그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 // - 끝은 24:00을 넘어 다음 날 낮 12시까지 (v1.20, 탱이: 야간 작업). 시작은 늘 보고 있는 날 안이에요. 끝이 24:00에 닿으면
-//   타임라인이 다음 날로 한 시간씩 저절로 늘어나요. 다음 날에 시작한 기록은 보이기만 하고, 고치기는 그날 화면에서
+//   타임라인이 다음 날로 한 시간씩 저절로 늘어나요. 다음 날에 시작한 기록을 누르면 그날 화면으로 가서 골라요 (v1.23.125)
 // - 분류 있는 일정은 시작하면 하던 일을 끊으니까, 기록 칸도 그 시작에서 끝나 보이고 못 넘어요 (v1.20.117, 탱이 "식사 일정이었다면?").
 //   분류 없는 일정은 기록과 겹쳐도 돼서, 겹치면 기록 위 오른쪽에 작은 점선 칸으로 보여요
 
@@ -285,6 +285,18 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     pickPlan(null);
   };
 
+  /** 다음 날에 시작한 기록을 누르면 그날 화면으로 가서 골라요 (v1.23.125, 탱이 "오늘의 수면 시간 수정을 못 하네?") */
+  const openNextDay = async (b: Block) => {
+    if ((picked && preview) || unsaved(sel, blocks, ds)) {
+      const ok = await ask({ title: `${dateShort(de)}로 이동할까요?`, note: "저장하지 않은 내용은 사라져요", yes: "이동" });
+      if (!ok) return;
+    }
+    const s = selOf(b, de);
+    changeDay(de);
+    setSel(s);
+    setWin(initialWin(de, s, Date.now()));
+  };
+
   // ---- 타임라인 끌기 ----
   const track = useRef<HTMLDivElement>(null);
   type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; plan?: string; anchor: number; r: number; moved: boolean; made?: boolean; keep: Omit<Sel, "start" | "end"> };
@@ -451,10 +463,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
       setAdding(false);
     };
     const exact = tAt(d.r);
-    // 다음 날 자리: 그날부터 이어진 기록만 고를 수 있어요 (v1.20)
+    // 다음 날 자리: 그날부터 이어진 기록은 여기서, 다음 날에 시작한 기록은 그날 화면으로 가서
     if (exact >= de) {
       const over = shown.find((x) => x.start < de && t < Math.max(endOf(x, now), x.until ?? 0));
-      return over ? pickBlock(over.id) : undefined;
+      if (over) return pickBlock(over.id);
+      // 눌린 시각으로 찾아요. 아직 안 온 날(오늘의 다음 날)은 못 가요
+      const next = !isToday && blocks.find((x) => x.start >= de && x.start <= exact && exact < endOf(x, now));
+      if (next) void openNextDay(next);
+      return;
     }
     // 지금 선 바로 아래를 누르면 지금부터 한 시간 (v0.12.78). 일정이 있는 자리면 아래에서 일정을 열어요
     const near = isToday && exact > now && !futurePlans.some((x) => x.start <= exact && exact < x.end) ? nearNow(blocks, exact, now) : null;

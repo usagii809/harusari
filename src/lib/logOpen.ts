@@ -38,6 +38,18 @@ export function selOf(b: Block, ds: number): Sel {
 }
 
 /**
+ * 고른 칸에 저장 안 한 게 있는지 (다른 날로 넘어가기 전에 물을지, v1.23.125)
+ * 새 칸은 분류 · 비고 · 평가를 적었을 때만 (저절로 골라진 빈 칸은 버려도 돼요)
+ */
+export function unsaved(sel: Sel | null, blocks: Block[], ds: number): boolean {
+  if (!sel) return false;
+  const b = blocks.find((x) => x.id === (sel.editId ?? sel.overId));
+  if (!b) return !!(sel.cat || sel.memo.trim() || sel.rating);
+  const was = selOf(b, ds);
+  return (["start", "end", "cat", "sub", "rating"] as const).some((k) => sel[k] !== was[k]) || sel.memo.trim() !== was.memo.trim();
+}
+
+/**
  * "+ 기록 추가" · "+ 추가"를 누르면 골라둘 칸 (v0.12.84, 탱이 · 막 끝난 뒤에도 v0.12.85)
  * - 지금 하는 일에 끝 예정이 있으면 그 뒤 한 시간
  * - 없으면 지난 한두 시간의 빈 칸 (10분 이상). 빈 칸도 없으면 방금 끝난 시각 (지금)부터 한 시간
