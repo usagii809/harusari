@@ -109,7 +109,7 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
   );
 }
 
-/** 기록과 겹친 분류 없는 일정: 기록 위 오른쪽에 작은 점선 칸 (v1.20.117). 오른쪽 끝은 손잡이 자리라 비워요 */
+/** 기록과 겹친 분류 없는 일정: 기록 위 오른쪽에 작은 점선 칸 (v1.20.117). 오른쪽 끝은 Now 버튼 자리라 비워요 */
 export function PlanChips({ win, planFrom, plans }: { win: [number, number]; planFrom: number; plans: Occ[] }) {
   return (
     <>

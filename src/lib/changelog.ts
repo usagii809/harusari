@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.23.126",
+    date: "12/29",
+    time: "12:47",
+    title: "Now 버튼",
+    items: [
+      { tag: "신규", text: "기록을 고르면 오른쪽 위 Now로 끝을 지금 시간에 바로 맞춰요" },
+      { tag: "변경", text: "시간 손잡이가 가운데로 오고, 위아래 테두리 어디를 잡아도 끌 수 있어요" }
+    ]
+  },
+  {
     version: "v1.23.125",
     date: "12/29",
     time: "09:12",

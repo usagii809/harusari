@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RATINGS, ratingLabel, visibleCats, cat, label, subsOf } from "../lib/categories";
 import { hitsOf, rowsOf, type Hit } from "../lib/diff";
 import { catMemos, clip, endOf, freePart, frequentCats, gapsIn, memoKey, nearNow, newId, place, editDay, roomAt, running, startAt, startDue, withSub } from "../lib/blocks";
@@ -41,6 +41,7 @@ import PlanSheet, { type PlanTarget } from "./PlanSheet";
 //   지금 하는 일이 있으면 그 시작보다 앞으로는 못 가고, 그 안에서 고르면 지금을 꼭 넘겨요 (지금 하는 일을 중간만 덮어쓰지 않게)
 // - 끝은 24:00을 넘어 다음 날 낮 12시까지 (v1.20, 탱이: 야간 작업). 시작은 늘 보고 있는 날 안이에요. 끝이 24:00에 닿으면
 //   타임라인이 다음 날로 한 시간씩 저절로 늘어나요. 다음 날에 시작한 기록을 누르면 그날 화면으로 가서 골라요 (v1.23.125)
+// - 고른 칸 오른쪽 위 Now: 끝을 지금(5분 내림)으로 (v1.23.126, 탱이). 지금까지 이어질 수 있는 칸에만 보여요. 저장은 저장 버튼으로
 // - 분류 있는 일정은 시작하면 하던 일을 끊으니까, 기록 칸도 그 시작에서 끝나 보이고 못 넘어요 (v1.20.117, 탱이 "식사 일정이었다면?").
 //   분류 없는 일정은 기록과 겹쳐도 돼서, 겹치면 기록 위 오른쪽에 작은 점선 칸으로 보여요
 
@@ -52,15 +53,25 @@ const WAIT = 2_000;
 const MORE = 3 * HOUR; // "더 보기" 한 번에 늘어나는 길이
 const EDGE = 14; // 손잡이를 잡았다고 볼 거리 (px)
 
-/** 칸 위아래 손잡이 (오른쪽, v1.20.117. 가운데 있으면 옆 칸 제목을 가려요): 잡는 곳은 보이는 것보다 넓게 (위아래 8px · 좌우 10px), 여기만 touch-none */
-function Handles({ off, prefix = "" }: { off: number; prefix?: string }) {
+/**
+ * 칸 위아래 손잡이 (가운데, v1.23.126 탱이. v1.20.117 ~ v1.23.125엔 오른쪽): 잡는 곳은 보이는 것보다 넓게 (위아래 8px · 좌우 10px)
+ * 손잡이가 아니어도 위아래 테두리 어디든 잡아서 끌 수 있어요 (data-edge). 테두리를 끌지 않고 누르기만 하면 그 자리를 누른 걸로 봐요
+ */
+function Handles({ off, h, prefix = "" }: { off: number; h: number; prefix?: string }) {
+  const inner = Math.min(8, h / 2);
   return (
     <>
-      {(["start", "end"] as const).map((k) => (
-        <div key={k} data-h={prefix + k} className="pointer-events-auto absolute right-0 flex h-8 w-16 touch-none items-center justify-center" style={{ [k === "start" ? "top" : "bottom"]: -off - 8 }}>
-          <div className="flex h-4 w-11 items-center justify-center rounded-lg bg-lavStrong"><span className="h-0.5 w-[18px] rounded-sm bg-white" /></div>
-        </div>
-      ))}
+      {(["start", "end"] as const).map((k) => {
+        const side = k === "start" ? "top" : "bottom";
+        return (
+          <Fragment key={k}>
+            <div data-h={prefix + k} data-edge className="pointer-events-auto absolute inset-x-0 touch-none" style={{ [side]: -12, height: 12 + inner }} />
+            <div data-h={prefix + k} className="pointer-events-auto absolute left-1/2 z-10 -ml-8 flex h-8 w-16 touch-none items-center justify-center" style={{ [side]: -off - 8 }}>
+              <div className="flex h-4 w-11 items-center justify-center rounded-lg bg-lavStrong"><span className="h-0.5 w-[18px] rounded-sm bg-white" /></div>
+            </div>
+          </Fragment>
+        );
+      })}
     </>
   );
 }
@@ -299,7 +310,10 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
 
   // ---- 타임라인 끌기 ----
   const track = useRef<HTMLDivElement>(null);
-  type Drag = { mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } | { mode: "start" } | { mode: "end" } | { mode: "new"; plan?: string; anchor: number; r: number; moved: boolean; made?: boolean; keep: Omit<Sel, "start" | "end"> };
+  type Tap = { mode: "new"; plan?: string; anchor: number; r: number; moved: boolean; made?: boolean; keep: Omit<Sel, "start" | "end"> };
+  /** off = 잡은 곳과 실제 시각의 차이 (줄 수, 잡자마자 튀지 않게) · tap = 테두리를 잡았다가 안 끌고 떼면 이 자리를 누른 걸로 */
+  type Grab = { off?: number; y?: number; tap?: Tap };
+  type Drag = ({ mode: "plan"; edge: "start" | "end"; id: string; before: { start: number; end: number } | null } & Grab) | ({ mode: "start" } & Grab) | ({ mode: "end" } & Grab) | Tap;
   const drag = useRef<Drag | null>(null);
   const rowAt = (clientY: number) => {
     const r = track.current!.getBoundingClientRect();
@@ -320,17 +334,20 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const r = rowAt(e.clientY);
     const y = r * RH;
     // 손잡이는 언제나 잡을 수 있어요 (손잡이만 touch-none이라 화면이 같이 안 움직여요)
-    const h = (e.target as HTMLElement).closest<HTMLElement>("[data-h]")?.dataset.h;
-    if (picked && (h === "plan-start" || h === "plan-end")) {
+    const grip = (e.target as HTMLElement).closest<HTMLElement>("[data-h]");
+    const h = grip?.dataset.h;
+    // 새로 끌면 고른 분류는 그대로 둬요 (분류 먼저 누르고 시간을 고쳐도 되게). 고치던 기록이면 새로
+    const keep = sel && !sel.editId ? { cat: sel.cat, sub: sel.sub, memo: sel.memo, rating: sel.rating } : { cat: "", sub: "", memo: "" };
+    const tap: Tap = { mode: "new", anchor: Math.floor(r), r, moved: false, keep };
+    const grab = (t: number): Grab => ({ off: r - (t - win[0]) / STEP, y: e.clientY, ...(grip?.dataset.edge !== undefined ? { tap } : {}) });
+    if (picked && pv && (h === "plan-start" || h === "plan-end")) {
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { mode: "plan", edge: h === "plan-start" ? "start" : "end", id: picked.plan.id, before: preview };
+      drag.current = { mode: "plan", edge: h === "plan-start" ? "start" : "end", id: picked.plan.id, before: preview, ...grab(h === "plan-start" ? pv.start : pv.end) };
       return;
     }
     if (sel && (h === "start" || h === "end")) {
       e.currentTarget.setPointerCapture(e.pointerId);
-      // 지금 하는 일의 끝 손잡이를 잡으면 끝을 지금으로 두고 늘려요 (지금 뒤로 끌면 끝 알림, v0.9.47)
-      if (h === "end" && sel.end === null) setSel({ ...sel, end: selEnd });
-      drag.current = { mode: h };
+      drag.current = { mode: h, ...grab(h === "start" ? sel.start : selEnd) };
       return;
     }
     // 추가 모드가 아니면 화면 스크롤에 맡겨요 (손을 떼면 한 번 누르기로만 봐요)
@@ -346,16 +363,21 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
         return;
       }
     }
-    // 새로 끌면 고른 분류는 그대로 둬요 (분류 먼저 누르고 시간을 고쳐도 되게). 고치던 기록이면 새로
-    const keep = sel && !sel.editId ? { cat: sel.cat, sub: sel.sub, memo: sel.memo, rating: sel.rating } : { cat: "", sub: "", memo: "" };
     const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-plan]")?.dataset.plan;
-    drag.current = { mode: "new", plan: chip, anchor: Math.floor(r), r, moved: false, keep };
+    drag.current = { ...tap, plan: chip };
   };
 
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
-    const r = rowAt(e.clientY);
+    if (d.mode !== "new" && d.y !== undefined) {
+      if (Math.abs(e.clientY - d.y) < 4) return; // 손가락이 조금 떨린 건 끌기로 안 봐요
+      d.y = undefined;
+      d.tap = undefined;
+      // 지금 하는 일의 끝을 끌면 끝을 지금으로 두고 늘려요 (지금 뒤로 끌면 끝 알림, v0.9.47)
+      if (d.mode === "end") setSel((s) => (s && s.end === null ? { ...s, end: selEnd } : s));
+    }
+    const r = rowAt(e.clientY) - (d.mode === "new" ? 0 : d.off ?? 0);
     if (d.mode === "plan") {
       if (!picked || !pv || picked.plan.id !== d.id) return;
       setPreview(dragEdge(pv, d.edge, snap(r), dragRoom(picked, blocks, planFrom, de, now)));
@@ -434,8 +456,9 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     onClose(`${title} 일정을 지웠어요`);
   };
   const onUp = () => {
-    const d = drag.current;
+    const held = drag.current;
     drag.current = null;
+    const d = held && held.mode !== "new" && held.tap ? held.tap : held;
     if (!d) return;
     if (d.mode !== "new") return setAdding(false); // 골라둔 칸을 늘이고 줄였으면 다 고른 거예요
     if (d.moved) {
@@ -538,6 +561,14 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
     const last = Math.min(de, sel.end === null ? Math.max(sel.start, floorStep(now)) + STEP : sel.end) - STEP;
     return v >= lo && v <= last ? v : null;
   };
+
+  // ---- Now (v1.23.126, 탱이) ----
+  /** 고른 칸의 끝을 지금(5분 내림)으로 옮길 수 있으면 그 시각. 사이에 다른 기록이 있거나 · 이미 지금이거나 · 아직 시작 전이면 null */
+  const nowEnd = (() => {
+    if (!isToday || !sel || sel.end === null || sel.end === recEnd || recEnd < sel.start + STEP) return null;
+    const rm = room(sel.start);
+    return rm && rm[1] >= recEnd && forceCross({ ...sel, end: recEnd }).end === recEnd ? recEnd : null;
+  })();
 
   // ---- 분류 · 세부 · 비고 ----
   const cats = useMemo(() => frequentCats(blocks, now, visibleCats().map((c) => c.id)), [blocks, now, catList0]);
@@ -732,7 +763,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             onPointerMove={onMove}
             onPointerUp={onUp}
             onPointerCancel={() => { if (drag.current?.mode === "plan") setPreview(drag.current.before); drag.current = null; }}
-            className={`relative flex-1 select-none ${adding ? "touch-none rounded-lg outline outline-2 outline-offset-2 outline-lavStrong/50" : "touch-pan-y"}`}
+            className={`relative isolate flex-1 select-none ${adding ? "touch-none rounded-lg outline outline-2 outline-offset-2 outline-lavStrong/50" : "touch-pan-y"}`}
             style={{ height }}
             role="group"
             aria-label={adding ? "타임라인. 끌어서 시간을 골라요" : "타임라인. 칸을 눌러 고르거나 고쳐요"}
@@ -744,7 +775,18 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                 style={{ top: yOf(sel.start), height: Math.max(RH, yOf(selEnd) - yOf(sel.start)), background: taken ? "transparent" : sel.cat ? tint(cat(sel.cat).color) : "#F3F0FA" }}
               >
                 {!taken && yOf(selEnd) - yOf(sel.start) >= 20 && (sel.cat ? label(sel.cat, sel.sub) : "")}
-                <Handles off={handleOff} />
+                <Handles off={handleOff} h={selH} />
+                {nowEnd !== null && (
+                  <button
+                    type="button"
+                    aria-label={`끝을 지금 ${hm(nowEnd, ds)}으로`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => setEnd(nowEnd)}
+                    className="pointer-events-auto absolute -right-0.5 -top-[22px] z-10 flex h-10 w-16 items-center justify-center"
+                  >
+                    <span className="flex h-6 items-center rounded-full bg-lavStrong px-3 text-xs font-bold text-white">Now</span>
+                  </button>
+                )}
               </div>
             )}
             <PlanChips win={win} planFrom={planFrom} plans={chips} />
@@ -759,7 +801,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
                     <span className="ml-auto shrink-0 text-xs text-[#4A4740]">{durKo(pv.end - pv.start)}</span>
                   </>
                 )}
-                <Handles off={planOff} prefix="plan-" />
+                <Handles off={planOff} h={planH} prefix="plan-" />
               </div>
             )}
           </div>
