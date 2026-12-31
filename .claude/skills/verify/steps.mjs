@@ -172,6 +172,34 @@ export const STEPS = [
     }
   },
   {
+    name: "전날부터 이어 적기",
+    // 어제 23:35에 끝난 살림 → 비어 있다가 → 오늘 03:50부터 수면
+    state: (d) => ({
+      ...d,
+      blocks: [...d.blocks.filter((b) => b.id !== "s1"), block("c1", at("22:30", YESTERDAY), at("23:35", YESTERDAY), "chore", { memo: "점검 청소" }), block("s1", at("03:50"), at("07:30"), "sleep")].sort((a, b) => a.start - b.start)
+    }),
+    run: async (t) => {
+      await t.tap(row(t, /빈 시간/).filter({ hasText: "00:00" }));
+      const box = t.dialog("기록 추가");
+      await box.getByText("점검 청소").waitFor();
+      await box.getByText("전날", { exact: true }).waitFor();
+      // 시작 손잡이를 위로 끝까지: 어제 기록이 끝난 23:35에서 멈춰요
+      const h = box.locator('[data-h="start"]:not([data-edge])');
+      const r = await h.boundingBox();
+      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+      await t.page.mouse.move(x, y);
+      await t.page.mouse.down();
+      for (let i = 1; i <= 15; i++) await t.page.mouse.move(x, y - i * 4);
+      await t.page.mouse.up();
+      await box.getByRole("button", { name: /전날 시작\s*23:35/ }).waitFor();
+      await t.shot("전날로 늘린 칸");
+      await box.getByRole("button", { name: "회사", exact: true }).tap();
+      await box.getByRole("button", { name: "저장", exact: true }).last().tap();
+      await t.see("전날 23:35 – 03:50 회사 저장했어요");
+      await t.saved("어제 23:35 ~ 오늘 03:50 한 기록", (d) => d.blocks.some((b) => b.cat === "work" && b.start === at("23:35", YESTERDAY) && b.end === at("03:50")) && d.blocks.find((b) => b.id === "c1").end === at("23:35", YESTERDAY));
+    }
+  },
+  {
     name: "기록 수정 · 삭제",
     run: async (t) => {
       const open = async () => { await t.tap(row(t, /점검 메일/)); await t.dialog("기록 수정").waitFor(); };

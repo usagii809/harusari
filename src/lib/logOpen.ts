@@ -2,7 +2,7 @@
 import { endOf, gapsIn, nextHour, running, startBase } from "./blocks";
 import { visibleCats } from "./categories";
 import { keyOf, plansOn } from "./plans";
-import { ceilHour, endOfDay, floorHour, HOUR, lastHour, NEXT, startOfDay, STEP } from "./time";
+import { ceilHour, endOfDay, floorHour, HOUR, lastHour, NEXT, PREV, startOfDay, STEP } from "./time";
 import type { Block, Plan, Rating } from "./types";
 
 const WIN = 4 * HOUR; // 처음 보여줄 길이
@@ -28,12 +28,13 @@ const fromBlock = (b: Block, keepId: boolean): Sel => ({
  * 기록 하나를 그날 화면에서 고를 때
  * - 그날 시작한 기록은 다음 날로 넘어가도 통째로 (다음 날 낮 12시까지, v1.20)
  * - 전날에서 넘어온 기록은 그날 부분만 (저장은 blocks.ts editDay)
+ * - 단 타임라인에 전날이 펼쳐져 있으면 전날 부분까지 통째로 (from = 그 기록의 시작, v1.24)
  */
-export function selOf(b: Block, ds: number): Sel {
+export function selOf(b: Block, ds: number, from = ds): Sel {
   const de = endOfDay(ds);
   const hi = de + NEXT;
   if (b.end === null && b.until && b.until > hi) b = { ...b, until: hi };
-  if (b.start >= ds && (b.end === null || b.end <= hi)) return fromBlock(b, true);
+  if (b.start >= from && (b.end === null || b.end <= hi)) return fromBlock(b, true);
   return { ...fromBlock({ ...b, start: Math.max(b.start, ds), end: b.end !== null && b.end > hi ? de : b.end }, false), overId: b.id };
 }
 
@@ -45,7 +46,7 @@ export function unsaved(sel: Sel | null, blocks: Block[], ds: number): boolean {
   if (!sel) return false;
   const b = blocks.find((x) => x.id === (sel.editId ?? sel.overId));
   if (!b) return !!(sel.cat || sel.memo.trim() || sel.rating);
-  const was = selOf(b, ds);
+  const was = selOf(b, ds, sel.editId ? b.start : ds);
   return (["start", "end", "cat", "sub", "rating"] as const).some((k) => sel[k] !== was[k]) || sel.memo.trim() !== was.memo.trim();
 }
 
@@ -114,7 +115,9 @@ export function initialWin(day: number, sel: Sel | null, now: number): [number, 
   // 고른 칸이 지금에서 멀지 않으면 지금까지 보여줘요 (지금 하는 일 · 지금 선이 같이 보이게)
   let end = sel && limit - floorHour(sel.start) > WIN + 2 * HOUR ? Math.min(limit, ceilHour(sel.end ?? now) + HOUR) : limit;
   end = Math.min(limit, Math.max(end, day + WIN));
-  const start = Math.max(day, Math.min(end - WIN, sel ? floorHour(sel.start) : end));
+  let start = Math.max(day, Math.min(end - WIN, sel ? floorHour(sel.start) : end));
+  // 고른 칸이 0시에 닿으면 전날 한 시간도 보여줘서 이어서 끌 수 있게 (v1.24)
+  if (sel && !sel.overId && sel.start <= day) start = Math.max(day - PREV, floorHour(sel.start) - HOUR);
   return [start, Math.max(end, start + STEP)];
 }
 

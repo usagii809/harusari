@@ -101,6 +101,8 @@ function startBed(blocks: Block[], now: number): Block[] {
 
 const BED = "bed-";
 export const isBed = (b: Block) => b.cat === SLEEP && b.id.startsWith(BED);
+/** 이미 잔 잠을 24:00에 끝난 걸로 고치면 여느 기록 id로 바꿔요. bed- 그대로 두면 startBed가 다시 수면 중으로 이어요 (v1.24) */
+export const unbed = (b: Block, now: number): Block => (isBed(b) && b.start <= now && b.end === endOfDay(b.start) ? { ...b, id: newId() } : b);
 
 /** 미리 정해둔 잘 시각을 빼요 (다시 정할 때). 그 시각에 맞춰 둔 지금 하는 일의 끝 예정도 같이 */
 export function dropBed(blocks: Block[], now: number): Block[] {
@@ -456,7 +458,7 @@ export function replaceDay(blocks: Block[], id: string, ds: number, de: number, 
   const rest = blocks.flatMap((b) => {
     if (b.id !== id) return [b];
     const out: Block[] = [];
-    if (b.start < ds) out.push(close(b, ds));
+    if (b.start < ds) out.push(unbed(close(b, ds), now));
     if (b.end === null ? now >= de : b.end > de) out.push({ ...b, id: out.length ? newId() : b.id, start: de });
     return out;
   });

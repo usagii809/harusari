@@ -14,6 +14,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.24.128",
+    date: "1/1",
+    time: "08:45",
+    title: "전날 기록 이어 보기",
+    items: [
+      { tag: "신규", text: "기록 추가에서 0시 위로 더보기를 누르면 전날 기록이 이어서 보여요" },
+      { tag: "신규", text: "전날 밤부터 자정을 넘긴 시간도 다음 날 화면에서 한 번에 적을 수 있어요" },
+      { tag: "수정", text: "취침으로 시작한 수면을 0시에서 끊거나 나누면 다시 이어지던 문제를 고쳤어요" }
+    ]
+  },
+  {
     version: "v1.23.126",
     date: "12/29",
     time: "12:47",

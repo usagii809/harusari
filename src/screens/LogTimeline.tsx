@@ -34,7 +34,8 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
         if (off % (2 * STEP) !== 0) return null;
         return <div key={i} className={`absolute inset-x-0 border-t ${off === 0 ? "border-line" : "border-[#F3F0EA]"}`} style={{ top: i * RH }} />;
       })}
-      {/* 여기부터 다음 날 (v1.20) */}
+      {/* 여기까지 전날 (v1.24) · 여기부터 다음 날 (v1.20) */}
+      {win[0] < ds && <div className="absolute inset-x-0 border-t-2 border-lavLine" style={{ top: yOf(ds) - 1 }} />}
       {win[1] > de && <div className="absolute inset-x-0 border-t-2 border-lavLine" style={{ top: yOf(de) - 1 }} />}
       {/* 지금 뒤 (연한 보라 바탕) */}
       {isToday && planFrom < win[1] && planFrom < de && (

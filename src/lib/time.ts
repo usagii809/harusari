@@ -5,6 +5,8 @@ export const HOUR = 60 * MIN;
 export const DAY = 24 * HOUR;
 /** 한 기록이 그날 24:00을 넘어 이어질 수 있는 길이: 다음 날 낮 12시까지 (v1.20, 야간 작업) */
 export const NEXT = 12 * HOUR;
+/** 빠른 입력에서 전날로 거슬러 보고 적을 수 있는 길이: 전날 낮 12시부터 (v1.24, 탱이) */
+export const PREV = 12 * HOUR;
 
 /** 가장 가까운 5분으로 (11:32 → 11:30, 11:33 → 11:35) */
 export const roundStep = (t: number) => Math.round(t / STEP) * STEP;
@@ -62,6 +64,7 @@ export function hm(t: number, dayStart?: number): string {
 /** 끝 시각: 그날을 넘으면 "다음 날 03:00" (v1.20) */
 export const hmEnd = (t: number, dayStart: number) => (t > endOfDay(dayStart) ? `다음 날 ${hm(t)}` : hm(t, dayStart));
 
+
 /** 분 → "1:05" (시간:분) */
 export function dur(ms: number): string {
   const m = Math.max(0, Math.floor(ms / MIN));
@@ -86,6 +89,11 @@ export function dateShort(t: number): string {
   const d = new Date(t);
   return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
 }
+
+/** 그날(0시)보다 앞이면 "전날 ", 더 앞이면 "1월 3일 ", 그날이면 빈 글자 (v1.24) */
+export const dayBefore = (t: number, dayStart: number) => (t >= dayStart ? "" : t >= addDays(dayStart, -1) ? "전날 " : `${new Date(t).getMonth() + 1}월 ${new Date(t).getDate()}일 `);
+/** 시작 시각: 그날보다 앞이면 "전날 23:35" (v1.24) */
+export const hmStart = (t: number, dayStart: number) => dayBefore(t, dayStart) + hm(t);
 
 /** 지난 한 시간 칸 (11:32 → 10:00~11:00) */
 export function lastHour(now: number): [number, number] {

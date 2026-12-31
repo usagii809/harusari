@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catMemos, freePart, memoKey, dayTimeline, fillGaps, gapsIn, place, ratingTotals, replaceDay, roomAt, bedAhead, sleepButton, sleepGuess, sleepRange, sleptFrom, startAt, startBase, startDue, stopRunning, subTotals, switchTo, totals, undoChange, wakeUp, bedAt, editDay } from "./blocks";
-import { selOf } from "./logOpen";
+import { blank, initialWin, selOf, unsaved } from "./logOpen";
 import { hmEnd, lastHour, roundStep, startOfWeek } from "./time";
 import type { Block } from "./types";
 
@@ -311,6 +311,24 @@ describe("잘 거예요 · 일어났어요", () => {
       expect(selOf(night, d20)).toMatchObject({ start: at(22, 0, 20), end: at(3, 0, 21), editId: "w" });
       expect(selOf(night, d21)).toMatchObject({ start: d21, end: at(3, 0, 21), overId: "w" });
       expect(selOf({ ...night, end: null, until: at(3, 0, 21) }, d20)).toMatchObject({ end: at(3, 0, 21), editId: "w" });
+    });
+    it("다음 날 화면에 전날이 펼쳐져 있으면 통째로 (v1.24)", () => {
+      const s = selOf(night, d21, night.start);
+      expect(s).toMatchObject({ start: at(22, 0, 20), end: at(3, 0, 21), editId: "w" });
+      expect(unsaved(s, [night], d21)).toBe(false);
+      expect(unsaved({ ...s, start: at(22, 30, 20) }, [night], d21)).toBe(true);
+    });
+    it("취침 버튼으로 잔 잠을 나눠도 0시에서 다시 이어지지 않아요 (v1.24)", () => {
+      const bed = blk("bed-x", at(23, 0, 20), at(7, 0, 21), "sleep");
+      const out = editDay([bed], "bed-x", d21, at(0, 0, 22), { id: "n", start: at(0, 30, 21), end: at(7, 0, 21), cat: "sleep", memo: "" }, at(8, 24, 21));
+      expect(out.map((b) => [b.start, b.end])).toEqual([[at(23, 0, 20), d21], [at(0, 30, 21), at(7, 0, 21)]]);
+    });
+    it("고른 칸이 0시에 닿으면 전날 한 시간부터 보여줘요 (v1.24)", () => {
+      const now = at(8, 24, 21);
+      expect(initialWin(d21, blank(d21, at(3, 50, 21)), now)[0]).toBe(at(23, 0, 20));
+      expect(initialWin(d21, blank(at(1, 0, 21), at(3, 50, 21)), now)[0]).toBe(at(1, 0, 21));
+      // 날을 넘는 기록의 그날 부분만 고칠 땐 0시부터
+      expect(initialWin(d21, selOf(night, d21), now)[0]).toBe(d21);
     });
     it("다음 날 낮 12시보다 길면 예전처럼 그날 부분만", () => {
       expect(selOf({ ...night, end: at(13, 0, 21) }, d20)).toMatchObject({ end: d21, overId: "w" });
