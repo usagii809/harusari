@@ -148,7 +148,7 @@ const isLocal = (url) => /^(http:\/\/127\.0\.0\.1:\d+\/|data:|blob:|about:)/.tes
 const blocked = new Map();
 const leaked = new Set();
 
-async function newPage(browser, { login = true, state } = {}) {
+async function newPage(browser, { login = true, state, now: clock = NOW } = {}) {
   const ctx = await browser.newContext({
     viewport: SIZE, screen: SIZE, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "ko-KR", timezoneId: "Asia/Seoul",
     serviceWorkers: "block", // 서비스 워커의 요청은 가로챌 수 없어서 아예 꺼요
@@ -172,7 +172,7 @@ async function newPage(browser, { login = true, state } = {}) {
   }, disk);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
-  await page.clock.install({ time: NOW });
+  await page.clock.install({ time: clock });
   return page;
 }
 
@@ -268,7 +268,7 @@ async function runStep(browser, step, url, dir) {
     ok: (cond, what) => { if (!cond) throw new Error(what); },
     /** 화면 사진 + 어느 화면에서나 지켜야 하는 것 확인 */
     shot: async (name) => {
-      const at = Number(NOW) + (shots.length + 1) * TICK;
+      const at = Number(step.now ?? NOW) + (shots.length + 1) * TICK;
       const now = await page.evaluate(() => Date.now());
       await page.clock.pauseAt(at > now ? at : now + 1000);
       await page.evaluate(() => document.fonts.ready.then(() => true));

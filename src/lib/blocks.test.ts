@@ -330,6 +330,14 @@ describe("잘 거예요 · 일어났어요", () => {
       // 날을 넘는 기록의 그날 부분만 고칠 땐 0시부터
       expect(initialWin(d21, selOf(night, d21), now)[0]).toBe(d21);
     });
+    it("자정이 막 지났으면 전날 화면도 지금까지 보여줘요 (v1.24.129)", () => {
+      const s = blank(at(20, 35), at(23, 50));
+      expect(initialWin(d20, s, at(0, 20, 21))).toEqual([at(20), at(1, 0, 21)]);
+      expect(initialWin(d20, null, at(1, 20, 21))).toEqual([at(20), at(2, 0, 21)]);
+      // 두 시간이 지나면 · 더 지난 날이면 예전처럼 24:00까지
+      expect(initialWin(d20, s, at(2, 0, 21))).toEqual([at(20), d21]);
+      expect(initialWin(d20, s, at(0, 20, 22))).toEqual([at(20), d21]);
+    });
     it("다음 날 낮 12시보다 길면 예전처럼 그날 부분만", () => {
       expect(selOf({ ...night, end: at(13, 0, 21) }, d20)).toMatchObject({ end: d21, overId: "w" });
     });

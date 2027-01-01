@@ -83,7 +83,7 @@ const agree = async (t, title, yes) => {
 
 /**
  * 단계 하나 = { name, run(t) }. t에 있는 것은 verify.mjs runStep
- * login: false = 로그인 안 한 채 · closed: true = 앱을 직접 열기 (t.open("?log=1")) · state = 가짜 기록 바꾸기 (seed 위 설명)
+ * login: false = 로그인 안 한 채 · closed: true = 앱을 직접 열기 (t.open("?log=1")) · state = 가짜 기록 바꾸기 (seed 위 설명) · now = 이 단계만 다른 시계 (Date)
  */
 export const STEPS = [
   {
@@ -197,6 +197,24 @@ export const STEPS = [
       await box.getByRole("button", { name: "저장", exact: true }).last().tap();
       await t.see("전날 23:35 – 03:50 회사 저장했어요");
       await t.saved("어제 23:35 ~ 오늘 03:50 한 기록", (d) => d.blocks.some((b) => b.cat === "work" && b.start === at("23:35", YESTERDAY) && b.end === at("03:50")) && d.blocks.find((b) => b.id === "c1").end === at("23:35", YESTERDAY));
+    }
+  },
+  {
+    name: "자정 뒤 전날 화면의 지금 선",
+    now: new Date("2027-01-05T00:20:00+09:00"),
+    state: (d) => ({ ...d, blocks: [block("n1", at("20:35", YESTERDAY), at("23:50", YESTERDAY), "project", { memo: "점검 밤 작업" })] }),
+    run: async (t) => {
+      await t.tap("전날");
+      await t.tap(row(t, /점검 밤 작업/));
+      const box = t.dialog("기록 수정");
+      await box.getByText("지금 00:20").waitFor();
+      await t.shot("전날 화면의 지금 선");
+      await box.getByRole("button", { name: /끝을 지금 00:20/ }).tap();
+      await box.getByRole("button", { name: /다음 날 끝.*00:20/ }).waitFor();
+      await t.shot("Now를 누른 뒤");
+      await box.getByRole("button", { name: "저장", exact: true }).last().tap();
+      await agree(t, "이렇게 수정할까요?", "수정");
+      await t.saved("어제 20:35 ~ 오늘 00:20 한 기록", (d) => { const b = d.blocks.find((x) => x.id === "n1"); return d.blocks.length === 1 && b.start === at("20:35", YESTERDAY) && b.end === at("00:20") ? true : d.blocks; });
     }
   },
   {

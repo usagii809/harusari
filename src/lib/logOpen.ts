@@ -6,6 +6,7 @@ import { ceilHour, endOfDay, floorHour, HOUR, lastHour, NEXT, PREV, startOfDay, 
 import type { Block, Plan, Rating } from "./types";
 
 const WIN = 4 * HOUR; // 처음 보여줄 길이
+const LATE = 2 * HOUR; // 자정 뒤 이만큼은 전날 화면도 지금까지 보여줘요
 
 export type LogTarget =
   | { kind: "new"; cat?: string; day?: number; next?: boolean } // next: "+ 기록 추가"를 누른 것 (지금 하는 일이 끝난 뒤를 골라둬요, 알림에서 온 건 지난 빈 칸) · day: 지난 날 화면에서 "+ 기록 추가"를 눌렀을 때 그날로 열어요 (v0.11)
@@ -108,14 +109,15 @@ export function opening(target: LogTarget, blocks: Block[], plans: Plan[], now: 
   return g ? { day: startOfDay(g[0]), sel: { ...blank(g[0], g[1]), cat: pre } } : { day: today, sel: null };
 }
 
-/** 처음 보여줄 타임라인 범위: 고른 칸을 넣고 4시간쯤 (오늘은 지금 뒤 두 시간까지, 일정도 바로 고를 수 있게) */
+/** 처음 보여줄 타임라인 범위: 고른 칸을 넣고 4시간쯤 (오늘은 지금 뒤 두 시간까지, 일정도 바로 고를 수 있게 · 자정이 막 지났으면 전날도 지금 선까지, v1.24.129) */
 export function initialWin(day: number, sel: Sel | null, now: number): [number, number] {
   const de = endOfDay(day);
-  const limit = now < de ? Math.min(de, floorHour(now) + 2 * HOUR) : de;
+  const justPast = now >= de && now - de < LATE;
+  const limit = now < de ? Math.min(de, floorHour(now) + 2 * HOUR) : justPast ? floorHour(now) + HOUR : de;
   // 고른 칸이 지금에서 멀지 않으면 지금까지 보여줘요 (지금 하는 일 · 지금 선이 같이 보이게)
   let end = sel && limit - floorHour(sel.start) > WIN + 2 * HOUR ? Math.min(limit, ceilHour(sel.end ?? now) + HOUR) : limit;
   end = Math.min(limit, Math.max(end, day + WIN));
-  let start = Math.max(day, Math.min(end - WIN, sel ? floorHour(sel.start) : end));
+  let start = Math.max(day, Math.min((justPast ? Math.min(end, de) : end) - WIN, sel ? floorHour(sel.start) : end));
   // 고른 칸이 0시에 닿으면 전날 한 시간도 보여줘서 이어서 끌 수 있게 (v1.24)
   if (sel && !sel.overId && sel.start <= day) start = Math.max(day - PREV, floorHour(sel.start) - HOUR);
   return [start, Math.max(end, start + STEP)];

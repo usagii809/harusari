@@ -14,6 +14,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "v1.24.129",
+    date: "1/2",
+    time: "00:45",
+    title: "전날 화면의 지금 선",
+    items: [
+      { tag: "수정", text: "자정이 지난 뒤 전날 기록을 열면 지금 선이 안 보이던 문제를 고쳤어요" },
+      { tag: "수정", text: "전날 기록의 끝도 Now 버튼으로 지금까지 늘릴 수 있어요" }
+    ]
+  },
+  {
     version: "v1.24.128",
     date: "1/1",
     time: "08:45",

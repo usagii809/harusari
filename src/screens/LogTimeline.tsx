@@ -11,12 +11,11 @@ export const RH = 6; // 5분 한 줄 높이 (px). 10분에 12px로 예전과 같
 export const yIn = (win: [number, number], t: number) => ((Math.max(win[0], Math.min(win[1], t)) - win[0]) / STEP) * RH;
 
 /** 빠른 입력 타임라인의 그림: 눈금 · 지금 뒤 바탕 · 일정 · 빈 시간 · 기록 · 지금 선. 누르기 · 끌기는 LogSheet가 해요 */
-export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans, gaps, blocks, hideNow }: {
+export default function LogTimeline({ win, ds, de, now, planFrom, plans, gaps, blocks, hideNow }: {
   win: [number, number];
   ds: number;
   de: number;
   now: number;
-  isToday: boolean;
   planFrom: number;
   plans: Occ[];
   gaps: [number, number][];
@@ -37,8 +36,8 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
       {/* 여기까지 전날 (v1.24) · 여기부터 다음 날 (v1.20) */}
       {win[0] < ds && <div className="absolute inset-x-0 border-t-2 border-lavLine" style={{ top: yOf(ds) - 1 }} />}
       {win[1] > de && <div className="absolute inset-x-0 border-t-2 border-lavLine" style={{ top: yOf(de) - 1 }} />}
-      {/* 지금 뒤 (연한 보라 바탕) */}
-      {isToday && planFrom < win[1] && planFrom < de && (
+      {/* 지금 뒤 (연한 보라 바탕). 전날 화면을 다음 날로 펼쳤을 때도 (v1.24.129) */}
+      {now < win[1] && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#F9F7FD]" style={{ top: yOf(now) }} />
       )}
       {plans.map((o) => {
@@ -100,7 +99,7 @@ export default function LogTimeline({ win, ds, de, now, isToday, planFrom, plans
           </div>
         );
       })}
-      {isToday && now >= win[0] && now <= win[1] && (
+      {now >= win[0] && now <= win[1] && (
         <>
           <div className="pointer-events-none absolute -left-1.5 right-0 border-t-2 border-accent" style={{ top: yOf(now) }} />
           {!hideNow && <div className="pointer-events-none absolute right-0 bg-white px-1 text-[11px] font-bold text-accent" style={{ top: yOf(now) - 15 }}>지금 {hm(now)}</div>}

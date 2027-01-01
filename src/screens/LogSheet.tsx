@@ -598,11 +598,12 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
   };
 
   // ---- Now (v1.23.126, 탱이) ----
-  /** 고른 칸의 끝을 지금(5분 내림)으로 옮길 수 있으면 그 시각. 사이에 다른 기록이 있거나 · 이미 지금이거나 · 아직 시작 전이면 null */
+  /** 고른 칸의 끝을 지금(5분 내림)으로 옮길 수 있으면 그 시각. 사이에 다른 기록이 있거나 · 너무 지난 날이거나 · 이미 지금이거나 · 아직 시작 전이면 null */
   const nowEnd = (() => {
-    if (!isToday || !sel || sel.end === null || sel.end === recEnd || recEnd < sel.start + STEP) return null;
+    const t = floorStep(now); // 전날 화면에서도 다음 날 낮 12시 전이면 돼요 (v1.24.129)
+    if (!sel || sel.end === null || sel.end === t || t < sel.start + STEP) return null;
     const rm = room(sel.start);
-    return rm && rm[1] >= recEnd && forceCross({ ...sel, end: recEnd }).end === recEnd ? recEnd : null;
+    return rm && rm[1] >= t && forceCross({ ...sel, end: t }).end === t ? t : null;
   })();
 
   // ---- 분류 · 세부 · 비고 ----
@@ -785,7 +786,8 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             ))}
             {prevOpen && dayTag(win[0], "전날")}
             {prevOpen && dayTag(ds, isToday ? "오늘" : dateShort(ds).replace(/ \(.*/, ""))}
-            {win[1] > de && <div className="absolute right-1.5 text-[11px] font-bold text-lavInk" style={{ top: yOf(de) + (sel && Math.abs(selEnd - de) < 2 * STEP ? 9 + spread : 8) }}>다음 날</div>}
+            {/* 끝 시각표가 글자를 반쯤 덮는 자리(00:10 ~ 00:25)면 빼요 */}
+            {win[1] > de && !(sel && selEnd >= de + 2 * STEP && yOf(selEnd) + spread - yOf(de) < 35) && <div className="absolute right-1.5 text-[11px] font-bold text-lavInk" style={{ top: yOf(de) + (sel && Math.abs(selEnd - de) < 2 * STEP ? 9 + spread : 8) }}>다음 날</div>}
             {pv && [pv.start, pv.end].map((t, i) => (
               <div key={i} className="absolute right-0.5 -mt-2.5 flex h-5 items-center rounded-md bg-lavStrong px-1.5 text-xs font-bold text-white" style={{ top: yOf(t) + (i ? planSpread : -planSpread) }}>{hm(t, ds)}</div>
             ))}
@@ -811,7 +813,7 @@ export default function LogSheet({ target, onClose }: { target: LogTarget; onClo
             role="group"
             aria-label={adding ? "타임라인. 끌어서 시간을 골라요" : "타임라인. 칸을 눌러 고르거나 고쳐요"}
           >
-            <LogTimeline win={win} ds={ds} de={de} now={now} isToday={isToday} planFrom={planFrom} plans={[...futurePlans.filter((o) => o !== picked && !chips.includes(o)), ...nextPlans]} gaps={gaps} blocks={shown} hideNow={nearLine} />
+            <LogTimeline win={win} ds={ds} de={de} now={now} planFrom={planFrom} plans={[...futurePlans.filter((o) => o !== picked && !chips.includes(o)), ...nextPlans]} gaps={gaps} blocks={shown} hideNow={nearLine} />
             {sel && (
               <div
                 className="pointer-events-none absolute -inset-x-0.5 rounded-[10px] border-[2.5px] border-lavStrong px-3 pt-0.5 text-[13px] font-bold"
